@@ -1,0 +1,82 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(YinYeng VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(YINYENG_BUILD_PLUGIN "Build JUCE plug-in targets" ON)
+option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
+
+add_library(YinYengDSP STATIC
+    Source/DSP/YinYengDSP.cpp
+)
+target_include_directories(YinYengDSP PUBLIC Source)
+target_compile_features(YinYengDSP PUBLIC cxx_std_20)
+target_compile_options(YinYengDSP PRIVATE -Wall -Wextra -Wpedantic)
+
+if(YINYENG_BUILD_TESTS)
+    enable_testing()
+    add_executable(YinYengDSPTests Tests/DSPTests.cpp)
+    target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengDSPTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengDSPTests COMMAND YinYengDSPTests)
+endif()
+
+if(YINYENG_BUILD_PLUGIN)
+    if(DEFINED ENV{JUCE_DIR})
+        set(JUCE_ROOT "$ENV{JUCE_DIR}")
+    elseif(EXISTS "/Users/sungha/JUCE")
+        set(JUCE_ROOT "/Users/sungha/JUCE")
+    endif()
+
+    if(JUCE_ROOT)
+        add_subdirectory("${JUCE_ROOT}" juce)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(JUCE
+            GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+            GIT_TAG 8.0.14
+        )
+        FetchContent_MakeAvailable(JUCE)
+    endif()
+
+    juce_add_plugin(YinYeng
+        COMPANY_NAME "EON Audio Systems"
+        COMPANY_WEBSITE "https://eonaudio.systems"
+        COMPANY_EMAIL "dev@eonaudio.systems"
+        PLUGIN_MANUFACTURER_CODE Eons
+        PLUGIN_CODE Yy01
+        FORMATS VST3 AU Standalone
+        PRODUCT_NAME "YinYeng"
+        BUNDLE_ID com.eonaudio.yinyeng
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        NEEDS_MIDI_OUTPUT FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        VST3_AUTO_MANIFEST FALSE
+    )
+    juce_generate_juce_header(YinYeng)
+    target_sources(YinYeng PRIVATE
+        Source/PluginProcessor.cpp
+        Source/PluginEditor.cpp
+    )
+    target_include_directories(YinYeng PRIVATE Source)
+    target_link_libraries(YinYeng PRIVATE
+        YinYengDSP
+        juce::juce_audio_basics
+        juce::juce_audio_processors
+        juce::juce_audio_plugin_client
+        juce::juce_audio_utils
+        juce::juce_audio_devices
+        juce::juce_gui_basics
+    )
+    target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    if(APPLE)
+        set_target_properties(YinYeng PROPERTIES
+            XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-"
+            XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Manual"
+        )
+    endif()
+endif()
