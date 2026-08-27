@@ -29,10 +29,44 @@ void testExactPublicHostParameterIds() {
         require(ranged->getParameterID() == expected[index], "host parameter ID or order changed");
     }
 }
+
+juce::RangedAudioParameter& parameterWithId(juce::AudioProcessor& processor, const juce::String& id) {
+    for (auto* parameter : processor.getParameters()) {
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
+            ranged != nullptr && ranged->getParameterID() == id) {
+            return *ranged;
+        }
+    }
+
+    std::cerr << "FAIL: missing host parameter " << id << '\n';
+    std::exit(EXIT_FAILURE);
+}
+
+void testForeignStateIsRejected() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    auto& yin = parameterWithId(*processor, "yin");
+    yin.setValueNotifyingHost(yin.convertTo0to1(0.75f));
+    const auto expectedYin = yin.convertFrom0to1(yin.getValue());
+
+    juce::XmlElement foreignState("FOREIGN_PARAMETERS");
+    juce::MemoryBlock foreignData;
+    juce::AudioPluginInstance::copyXmlToBinary(foreignState, foreignData);
+    processor->setStateInformation(foreignData.getData(), static_cast<int>(foreignData.getSize()));
+
+    juce::MemoryBlock restoredData;
+    processor->getStateInformation(restoredData);
+    const auto restoredState = juce::AudioPluginInstance::getXmlFromBinary(
+        restoredData.getData(), static_cast<int>(restoredData.getSize()));
+
+    require(restoredState != nullptr, "state restore produced no XML");
+    require(restoredState->hasTagName("PARAMETERS"), "foreign state root replaced APVTS state");
+    require(yin.convertFrom0to1(yin.getValue()) == expectedYin, "foreign state changed current parameter");
+}
 }
 
 int main() {
     testExactPublicHostParameterIds();
-    std::cout << "PASS: exact public host parameter IDs\n";
+    testForeignStateIsRejected();
+    std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

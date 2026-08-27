@@ -2,8 +2,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace yinyeng {
+
+namespace {
+float multiplyFinite(float value, float gain) noexcept {
+    const auto maximum = std::numeric_limits<float>::max();
+    if (value == 0.0f || gain == 0.0f)
+        return 0.0f;
+
+    if (std::abs(value) > maximum / std::abs(gain))
+        return std::signbit(value) == std::signbit(gain) ? maximum : -maximum;
+
+    return value * gain;
+}
+}
 
 void Processor::prepare(double, std::size_t) {
     reset();
@@ -29,13 +43,13 @@ float Processor::dbToGain(float db) noexcept {
 }
 
 float Processor::processSample(float input) const noexcept {
-    const auto dry = input * dbToGain(parameters.inputDb);
+    const auto dry = multiplyFinite(input, dbToGain(parameters.inputDb));
     const auto macroDrive = 1.0f + 4.0f * (parameters.yin + parameters.yang);
     const auto wet = parameters.yin == 0.0f && parameters.yang == 0.0f
         ? dry
-        : std::tanh(dry * macroDrive);
-    const auto mixed = dry + parameters.mix * (wet - dry);
-    return mixed * dbToGain(parameters.outputDb);
+        : std::tanh(multiplyFinite(dry, macroDrive));
+    const auto mixed = dry * (1.0f - parameters.mix) + wet * parameters.mix;
+    return multiplyFinite(mixed, dbToGain(parameters.outputDb));
 }
 
 void Processor::processStereo(float* left, float* right, std::size_t numSamples) {

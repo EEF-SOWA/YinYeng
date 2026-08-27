@@ -66,7 +66,7 @@ void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationDa
 void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (const auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr) {
         const auto state = juce::ValueTree::fromXml(*xml);
-        if (state.isValid())
+        if (state.isValid() && state.getType() == parameters.state.getType())
             parameters.replaceState(state);
     }
 }

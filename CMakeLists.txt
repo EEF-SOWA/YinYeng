@@ -73,6 +73,18 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_gui_basics
     )
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+
+    if(YINYENG_BUILD_TESTS)
+        add_executable(YinYengPluginTests Tests/PluginTests.cpp)
+        target_link_libraries(YinYengPluginTests PRIVATE
+            YinYeng
+            juce::juce_audio_processors
+        )
+        target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_compile_options(YinYengPluginTests PRIVATE -Wall -Wextra -Wpedantic)
+        add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
+    endif()
+
     if(APPLE)
         set_target_properties(YinYeng PROPERTIES
             XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-"
