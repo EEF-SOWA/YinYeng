@@ -157,16 +157,17 @@ void testCommercialQualityModesAndSwitching() {
 
     float maxStep = 0.0f;
     std::unique_ptr<juce::AudioProcessor> switchingProcessor(createPluginFilter());
-    switchingProcessor->prepareToPlay(48000.0, 128);
     setParameter(*switchingProcessor, "yin", 1.0f);
     setParameter(*switchingProcessor, "yang", 1.0f);
     setParameter(*switchingProcessor, "mix", 1.0f);
     setParameter(*switchingProcessor, "autoGain", 0.0f);
+    setParameter(*switchingProcessor, "quality", 0.0f);
+    switchingProcessor->prepareToPlay(48000.0, 128);
     float previous = 0.0f;
-    for (int blockIndex = 0; blockIndex < 80; ++blockIndex) {
-        if (blockIndex == 20) setParameter(*switchingProcessor, "quality", 1.0f);
-        if (blockIndex == 40) setParameter(*switchingProcessor, "quality", 2.0f);
-        if (blockIndex == 60) setParameter(*switchingProcessor, "quality", 0.0f);
+    for (int blockIndex = 0; blockIndex < 12; ++blockIndex) {
+        if (blockIndex == 1) setParameter(*switchingProcessor, "quality", 1.0f);
+        if (blockIndex == 2) setParameter(*switchingProcessor, "quality", 2.0f);
+        if (blockIndex == 3) setParameter(*switchingProcessor, "quality", 0.0f);
         juce::AudioBuffer<float> block(2, 128);
         for (int sample = 0; sample < 128; ++sample) {
             const auto index = blockIndex * 128 + sample;
@@ -184,7 +185,7 @@ void testCommercialQualityModesAndSwitching() {
             previous = value;
         }
     }
-    require(maxStep < 0.75f, "quality switching produced a discontinuity");
+    require(maxStep < 0.40f, "rapid quality switching produced a discontinuity");
 }
 }
 

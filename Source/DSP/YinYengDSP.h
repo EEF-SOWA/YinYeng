@@ -24,6 +24,7 @@ public:
     void reset();
     void setParameters(const Parameters& parameters);
     const Parameters& getParameters() const noexcept { return parameters; }
+    double getSampleRate() const noexcept { return sampleRate; }
 
     void processStereo(float* left, float* right, std::size_t numSamples);
 

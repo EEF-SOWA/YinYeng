@@ -97,6 +97,17 @@ void testParameterNormalization() {
     require(finiteAndClose(actual.mix, 1.0f), "mix normalization failed");
 }
 
+void testPrepareRetainsRequestedSampleRate() {
+    yinyeng::Processor processor;
+    processor.prepare(96000.0, 256);
+    require(processor.getSampleRate() == 96000.0,
+            "processor prepare discarded the requested sample rate");
+
+    processor.prepare(-1.0, 256);
+    require(processor.getSampleRate() == 48000.0,
+            "processor prepare did not fall back for an invalid sample rate");
+}
+
 void testFiniteExtremeSamplesDoNotOverflow() {
     yinyeng::Processor processor;
     yinyeng::Parameters parameters;
@@ -254,6 +265,7 @@ void testTransientAndSustainPreserved() {
 int main() {
     testTwoMacroParameterContract();
     testParameterNormalization();
+    testPrepareRetainsRequestedSampleRate();
     testFiniteExtremeSamplesDoNotOverflow();
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();

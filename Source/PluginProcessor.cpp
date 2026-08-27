@@ -98,6 +98,7 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     transitionTo = activeQuality;
     transitionSamples = juce::jmax(1, juce::roundToInt(sampleRate * 0.015));
     transitionPosition = 0;
+    pendingQuality = -1;
     crossfadingQuality = false;
     setLatencySamples(maximumLatency);
 }
@@ -131,10 +132,12 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         if (requestedQuality == transitionFrom) {
             std::swap(transitionFrom, transitionTo);
             transitionPosition = transitionSamples - transitionPosition;
+            pendingQuality = -1;
         } else {
-            transitionFrom = transitionTo;
-            transitionTo = requestedQuality;
-            transitionPosition = 0;
+            // Keep the two currently audible paths running through their
+            // completed equal-power fade. A third request is queued instead
+            // of replacing either component mid-transition.
+            pendingQuality = requestedQuality;
         }
     }
 
@@ -156,6 +159,8 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         if (++transitionPosition >= transitionSamples) {
             activeQuality = transitionTo;
             crossfadingQuality = false;
+            if (pendingQuality == activeQuality)
+                pendingQuality = -1;
             transitionEndedAt = sample + 1;
             break;
         }
@@ -165,6 +170,12 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             for (int channel = 0; channel < channels; ++channel)
                 buffer.setSample(channel, sample, transitionScratch.getSample(channel, sample));
         }
+    }
+
+    if (!crossfadingQuality && pendingQuality >= 0) {
+        const auto nextQuality = pendingQuality;
+        pendingQuality = -1;
+        startQualityTransition(nextQuality);
     }
 }
 

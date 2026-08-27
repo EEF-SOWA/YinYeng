@@ -38,11 +38,11 @@ float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
 }
 }
 
-void Processor::prepare(double, std::size_t) {
-    sampleRate = 48000.0;
+void Processor::prepare(double newSampleRate, std::size_t) {
+    sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
     for (auto& engine : harmonicEngines)
-        engine.prepare(48000.0);
-    levelMatcher.prepare(48000.0);
+        engine.prepare(sampleRate);
+    levelMatcher.prepare(sampleRate);
     reset();
 }
 

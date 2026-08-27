@@ -67,6 +67,7 @@ private:
     int transitionTo = 1;
     int transitionSamples = 1;
     int transitionPosition = 0;
+    int pendingQuality = -1;
     bool crossfadingQuality = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessor)
 };
