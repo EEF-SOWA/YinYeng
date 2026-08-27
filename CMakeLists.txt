@@ -11,6 +11,7 @@ option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 
 add_library(YinYengDSP STATIC
     Source/DSP/YinYengDSP.cpp
+    Source/DSP/HarmonicEngine.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
@@ -70,9 +71,37 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_audio_plugin_client
         juce::juce_audio_utils
         juce::juce_audio_devices
+        juce::juce_dsp
         juce::juce_gui_basics
     )
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    # JUCE 8.0.14 ships VST2 inside juce_audio_plugin_client; this new plugin
+    # has no released VST2 version, so the VST2/VST3 parameter-ID automation
+    # conflict guard is silenced for the VST3 build.
+    target_compile_definitions(YinYeng PRIVATE
+        JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING=1)
+
+    if(YINYENG_BUILD_TESTS)
+        add_executable(YinYengPluginTests Tests/PluginTests.cpp)
+        target_link_libraries(YinYengPluginTests PRIVATE
+            YinYeng
+            juce::juce_audio_processors
+            juce::juce_dsp
+        )
+        target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_compile_options(YinYengPluginTests PRIVATE -Wall -Wextra -Wpedantic)
+        add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
+
+        add_executable(YinYengUIShot Tests/UIShot.cpp)
+        target_link_libraries(YinYengUIShot PRIVATE
+            YinYeng
+            juce::juce_audio_processors
+            juce::juce_gui_basics
+            juce::juce_graphics
+        )
+        target_compile_definitions(YinYengUIShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    endif()
+
     if(APPLE)
         set_target_properties(YinYeng PROPERTIES
             XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-"
