@@ -1,5 +1,8 @@
 #pragma once
 
+#include "DSP/HarmonicEngine.h"
+
+#include <array>
 #include <cstddef>
 
 namespace yinyeng {
@@ -24,10 +27,11 @@ public:
     void processStereo(float* left, float* right, std::size_t numSamples);
 
 private:
-    float processSample(float input) const noexcept;
+    float processSample(float input, int channel) noexcept;
     static float dbToGain(float db) noexcept;
 
     Parameters parameters;
+    std::array<HarmonicEngine, 2> harmonicEngines;
 };
 
 } // namespace yinyeng
