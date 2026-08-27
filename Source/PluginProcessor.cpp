@@ -381,31 +381,50 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
     auto sanitized = state.createCopy();
     if (!sanitized.getChildWithName("PRESETS").isValid())
         sanitized.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
+
+    const auto sanitize = [](const juce::RangedAudioParameter& parameter, float value) {
+        const auto fallback = parameter.convertFrom0to1(parameter.getDefaultValue());
+        if (!std::isfinite(value))
+            return fallback;
+        const auto range = parameter.getNormalisableRange();
+        return juce::jlimit(range.start, range.end, value);
+    };
+
+    // APVTS stores each public parameter as a PARAM child; a corrupt or foreign
+    // session can carry NaN or out-of-range values here, so validate them before
+    // they reach replaceState().
+    for (auto child : sanitized) {
+        if (child.getType() != juce::Identifier("PARAM"))
+            continue;
+        const auto id = child.getProperty("id").toString();
+        const auto* parameter = parameters.getParameter(id);
+        if (parameter == nullptr) {
+            continue;
+        }
+        child.setProperty("value", sanitize(*parameter, static_cast<float>(child.getProperty("value"))),
+                          nullptr);
+    }
+
     for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
         if (sanitized.hasProperty(id)) {
             if (const auto* parameter = parameters.getParameter(id)) {
-                const auto fallback = parameter->convertFrom0to1(parameter->getValue());
-                const auto value = static_cast<float>(sanitized.getProperty(id));
-                const auto range = parameter->getNormalisableRange();
-                sanitized.setProperty(id, std::isfinite(value)
-                                                ? juce::jlimit(range.start, range.end, value)
-                                                : fallback,
+                sanitized.setProperty(id, sanitize(*parameter, static_cast<float>(sanitized.getProperty(id))),
                                       nullptr);
             }
         }
     }
-    for (auto preset : sanitized.getChildWithName("PRESETS")) {
-        if (preset.getType() != juce::Identifier("PRESET"))
+    for (auto presetTree : sanitized) {
+        if (presetTree.getType() != juce::Identifier("PRESETS"))
             continue;
-        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
-            if (const auto* parameter = parameters.getParameter(id)) {
-                const auto fallback = parameter->convertFrom0to1(parameter->getValue());
-                const auto actual = static_cast<float>(preset.getProperty(id, fallback));
-                const auto range = parameter->getNormalisableRange();
-                preset.setProperty(id, std::isfinite(actual)
-                                                ? juce::jlimit(range.start, range.end, actual)
-                                                : fallback,
-                                   nullptr);
+        for (auto preset : presetTree) {
+            if (preset.getType() != juce::Identifier("PRESET"))
+                continue;
+            for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+                if (const auto* parameter = parameters.getParameter(id)) {
+                    const auto fallback = parameter->convertFrom0to1(parameter->getDefaultValue());
+                    const auto actual = static_cast<float>(preset.getProperty(id, fallback));
+                    preset.setProperty(id, sanitize(*parameter, actual), nullptr);
+                }
             }
         }
     }

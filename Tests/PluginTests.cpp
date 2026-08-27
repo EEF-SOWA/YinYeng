@@ -6,12 +6,16 @@
 #include <cstdlib>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <vector>
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 struct PluginTestAccess {
+    static juce::ValueTree validatedState(const YinYengAudioProcessor& processor, const juce::ValueTree& state) {
+        return processor.validatedState(state);
+    }
     static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
     static int pendingQuality(const YinYengAudioProcessor& processor) { return processor.pendingQuality; }
     static bool isCrossfading(const YinYengAudioProcessor& processor) { return processor.crossfadingQuality; }
@@ -155,18 +159,27 @@ void testBypassIsLatencyAlignedAndSoft() {
     require(latency > 0, "bypass test requires a reported processing latency");
 
     constexpr int blockSize = 128;
-    constexpr int blocks = 48;
+    constexpr int blocks = 72;
+    constexpr int bypassOnBlock = 10;
+    constexpr int bypassOffBlock = 40;
+    constexpr float toneAmplitude = 0.31f;
+    constexpr float toneHz = 701.0f;
     std::vector<float> dry(static_cast<std::size_t>(blocks * blockSize));
     float maximumStep = 0.0f;
+    float onTransitionStep = 0.0f;
+    float offTransitionStep = 0.0f;
+    float steadyWetStep = 0.0f;
     float previous = 0.0f;
     for (int blockIndex = 0; blockIndex < blocks; ++blockIndex) {
-        if (blockIndex == 10)
+        if (blockIndex == bypassOnBlock)
             setParameter(*processor, "bypass", 1.0f);
+        if (blockIndex == bypassOffBlock)
+            setParameter(*processor, "bypass", 0.0f);
         juce::AudioBuffer<float> block(2, blockSize);
         for (int sample = 0; sample < blockSize; ++sample) {
             const auto index = blockIndex * blockSize + sample;
-            const auto value = 0.31f * std::sin(2.0f * static_cast<float>(M_PI) * 701.0f
-                                                * static_cast<float>(index) / 48000.0f);
+            const auto value = toneAmplitude * std::sin(2.0f * static_cast<float>(M_PI) * toneHz
+                                                        * static_cast<float>(index) / 48000.0f);
             dry[static_cast<std::size_t>(index)] = value;
             block.setSample(0, sample, value);
             block.setSample(1, sample, value);
@@ -175,17 +188,38 @@ void testBypassIsLatencyAlignedAndSoft() {
         processor->processBlock(block, midi);
         for (int sample = 0; sample < blockSize; ++sample) {
             const auto output = block.getSample(0, sample);
-            if (blockIndex != 0 || sample != 0)
-                maximumStep = juce::jmax(maximumStep, std::abs(output - previous));
+            if (blockIndex != 0 || sample != 0) {
+                const auto step = std::abs(output - previous);
+                maximumStep = juce::jmax(maximumStep, step);
+                if (blockIndex >= 4 && blockIndex < bypassOnBlock)
+                    steadyWetStep = juce::jmax(steadyWetStep, step);
+                if (blockIndex >= bypassOnBlock && blockIndex < bypassOnBlock + 8)
+                    onTransitionStep = juce::jmax(onTransitionStep, step);
+                if (blockIndex >= bypassOffBlock && blockIndex < bypassOffBlock + 8)
+                    offTransitionStep = juce::jmax(offTransitionStep, step);
+            }
             previous = output;
             const auto index = blockIndex * blockSize + sample;
-            if (blockIndex >= 18 && index >= latency) {
+            if (blockIndex >= 18 && blockIndex < bypassOffBlock && index >= latency) {
                 require(std::abs(output - dry[static_cast<std::size_t>(index - latency)]) < 1.0e-4f,
                         "bypass output is not aligned to the reported dry latency");
             }
         }
     }
-    require(maximumStep < 0.18f, "bypass automation introduced a discontinuity");
+
+    // Bound the allowed step from the steepest slope either crossfade branch can
+    // produce: the plugin's own steady wet output before the transition, and the
+    // delayed dry tone. Equal-power mixing of two coherent branches can raise the
+    // local slope by at most sqrt(2), so anything beyond that is a real click.
+    const auto drySlope = toneAmplitude * 2.0f * static_cast<float>(M_PI) * toneHz / 48000.0f;
+    require(steadyWetStep > 0.0f, "steady wet reference slope was not measured");
+    const auto bound = juce::jmax(steadyWetStep, drySlope) * std::sqrt(2.0f) * 1.05f;
+    require(onTransitionStep > 0.0f && offTransitionStep > 0.0f,
+            "bypass transitions produced no measurable signal movement");
+    require(onTransitionStep < bound, "engaging bypass exceeded the equal-power slope bound");
+    require(offTransitionStep < bound, "releasing bypass exceeded the equal-power slope bound");
+    require(maximumStep < bound, "bypass automation introduced a discontinuity");
+    require(bound < 0.18f, "derived bypass bound is looser than the previous fixed threshold");
 }
 
 void testUserPresetSurvivesStateRoundTrip() {
@@ -211,6 +245,138 @@ void testUserPresetSurvivesStateRoundTrip() {
 void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value) {
     auto& parameter = parameterWithId(processor, id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+}
+
+void testCorruptStateValuesAreSanitized() {
+    YinYengAudioProcessor probe;
+    auto poisoned = probe.parameters.copyState();
+    require(poisoned.getNumChildren() > 0, "APVTS state has no PARAM children to poison");
+
+    int poisonedParams = 0;
+    for (auto child : poisoned) {
+        if (child.getType() != juce::Identifier("PARAM"))
+            continue;
+        const auto id = child.getProperty("id").toString();
+        if (id == "yin")
+            child.setProperty("value", std::numeric_limits<double>::quiet_NaN(), nullptr);
+        else if (id == "yang")
+            child.setProperty("value", std::numeric_limits<double>::infinity(), nullptr);
+        else if (id == "input")
+            child.setProperty("value", -1.0e9, nullptr);
+        else if (id == "output")
+            child.setProperty("value", 1.0e9, nullptr);
+        else if (id == "mix")
+            child.setProperty("value", 42.0, nullptr);
+        else if (id == "quality")
+            child.setProperty("value", 99.0, nullptr);
+        else
+            continue;
+        ++poisonedParams;
+    }
+    require(poisonedParams == 6, "state poisoning did not reach the expected parameters");
+
+    auto poisonedPreset = juce::ValueTree("PRESET");
+    poisonedPreset.setProperty("name", "Corrupt", nullptr);
+    poisonedPreset.setProperty("yin", std::numeric_limits<double>::quiet_NaN(), nullptr);
+    poisonedPreset.setProperty("yang", 500.0, nullptr);
+    auto presetTree = poisoned.getChildWithName("PRESETS");
+    if (!presetTree.isValid()) {
+        presetTree = juce::ValueTree("PRESETS");
+        poisoned.addChild(presetTree, -1, nullptr);
+    }
+    presetTree.addChild(poisonedPreset, -1, nullptr);
+
+    const auto sanitized = PluginTestAccess::validatedState(probe, poisoned);
+    for (auto child : sanitized) {
+        if (child.getType() != juce::Identifier("PARAM"))
+            continue;
+        const auto id = child.getProperty("id").toString();
+        const auto* parameter = probe.parameters.getParameter(id);
+        require(parameter != nullptr, "sanitized state references an unknown parameter");
+        const auto value = static_cast<float>(child.getProperty("value"));
+        const auto range = parameter->getNormalisableRange();
+        require(std::isfinite(value), "sanitized state kept a non-finite parameter value");
+        require(value >= range.start - 1.0e-6f && value <= range.end + 1.0e-6f,
+                "sanitized state kept an out-of-range parameter value");
+    }
+
+    const auto sanitizedPreset = sanitized.getChildWithName("PRESETS")
+                                     .getChildWithProperty("name", juce::var("Corrupt"));
+    require(sanitizedPreset.isValid(), "sanitized state dropped the user preset tree");
+    for (const auto& id : { "yin", "yang" }) {
+        const auto* parameter = probe.parameters.getParameter(id);
+        const auto value = static_cast<float>(sanitizedPreset.getProperty(id));
+        const auto range = parameter->getNormalisableRange();
+        require(std::isfinite(value) && value >= range.start - 1.0e-6f && value <= range.end + 1.0e-6f,
+                "sanitized user preset kept a corrupt value");
+    }
+
+    juce::MemoryBlock poisonedData;
+    juce::AudioPluginInstance::copyXmlToBinary(*poisoned.createXml(), poisonedData);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(poisonedData.getData(), static_cast<int>(poisonedData.getSize()));
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+        auto& parameter = parameterWithId(restored, id);
+        const auto value = parameter.convertFrom0to1(parameter.getValue());
+        const auto range = parameter.getNormalisableRange();
+        require(std::isfinite(value), "restoring corrupt state left a non-finite live parameter");
+        require(value >= range.start - 1.0e-6f && value <= range.end + 1.0e-6f,
+                "restoring corrupt state left an out-of-range live parameter");
+    }
+
+    restored.prepareToPlay(48000.0, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    for (int sample = 0; sample < 128; ++sample) {
+        const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 220.0f
+                                            * static_cast<float>(sample) / 48000.0f);
+        block.setSample(0, sample, value);
+        block.setSample(1, sample, value);
+    }
+    juce::MidiBuffer midi;
+    restored.processBlock(block, midi);
+    for (int sample = 0; sample < 128; ++sample)
+        require(std::isfinite(block.getSample(0, sample)) && std::isfinite(block.getSample(1, sample)),
+                "restoring corrupt state produced non-finite audio");
+}
+
+float peakAfterSilentRun(int blockSize, int totalSilentSamples) {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 0.0f);
+    setParameter(*processor, "yang", 0.0f);
+    setParameter(*processor, "mix", 0.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", 0.0f);
+    processor->prepareToPlay(48000.0, blockSize);
+
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> excite(2, blockSize);
+    for (int sample = 0; sample < blockSize; ++sample) {
+        excite.setSample(0, sample, 0.9f);
+        excite.setSample(1, sample, 0.9f);
+    }
+    processor->processBlock(excite, midi);
+
+    for (int rendered = 0; rendered < totalSilentSamples; rendered += blockSize) {
+        juce::AudioBuffer<float> silence(2, blockSize);
+        silence.clear();
+        processor->processBlock(silence, midi);
+    }
+    return dynamic_cast<const YinYengAudioProcessor&>(*processor).getInputPeak();
+}
+
+void testMeterDecayIsBlockSizeIndependent() {
+    constexpr int totalSilentSamples = 24576;
+    const auto smallBlockPeak = peakAfterSilentRun(64, totalSilentSamples);
+    const auto largeBlockPeak = peakAfterSilentRun(512, totalSilentSamples);
+    require(smallBlockPeak > 0.0f && largeBlockPeak > 0.0f, "meter decayed to zero before comparison");
+    require(smallBlockPeak < 0.9f && largeBlockPeak < 0.9f, "meter did not decay during silence");
+    const auto relative = std::abs(smallBlockPeak - largeBlockPeak)
+        / juce::jmax(smallBlockPeak, largeBlockPeak);
+    require(relative < 0.05f, "meter decay depends on the host block size");
+
+    const auto expected = 0.9f * std::exp(-static_cast<float>(totalSilentSamples) / (48000.0f * 0.350f));
+    require(std::abs(smallBlockPeak - expected) / expected < 0.15f,
+            "meter decay does not follow the 350 ms time constant");
 }
 
 std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality) {
@@ -530,6 +696,8 @@ int main() {
     testMetersExposeFiniteSnapshots();
     testBypassIsLatencyAlignedAndSoft();
     testUserPresetSurvivesStateRoundTrip();
+    testCorruptStateValuesAreSanitized();
+    testMeterDecayIsBlockSizeIndependent();
     testCommercialQualityModesAndQueuedSwitching();
     testQueuedQualityCompletionAndCancellation();
     testRapidQualityReversal();
