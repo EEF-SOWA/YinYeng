@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/HarmonicEngine.h"
+#include "DSP/LevelMatcher.h"
 
 #include <array>
 #include <cstddef>
@@ -27,7 +28,12 @@ public:
     void processStereo(float* left, float* right, std::size_t numSamples);
 
 private:
-    float processSample(float input, int channel) noexcept;
+    struct ShapedSample {
+        float dry = 0.0f;
+        float wet = 0.0f;
+    };
+
+    ShapedSample shapeChannel(float input, int channel) noexcept;
     static float dbToGain(float db) noexcept;
 
     struct ShapingState {
@@ -39,6 +45,7 @@ private:
     Parameters parameters;
     std::array<HarmonicEngine, 2> harmonicEngines;
     std::array<ShapingState, 2> shapingStates;
+    LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
 };
 

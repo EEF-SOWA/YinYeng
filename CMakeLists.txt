@@ -12,6 +12,7 @@ option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 add_library(YinYengDSP STATIC
     Source/DSP/YinYengDSP.cpp
     Source/DSP/HarmonicEngine.cpp
+    Source/DSP/LevelMatcher.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
@@ -23,6 +24,11 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
     target_compile_options(YinYengDSPTests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME YinYengDSPTests COMMAND YinYengDSPTests)
+
+    add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
+    target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengLevelMatcherTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengLevelMatcherTests COMMAND YinYengLevelMatcherTests)
 endif()
 
 if(YINYENG_BUILD_PLUGIN)

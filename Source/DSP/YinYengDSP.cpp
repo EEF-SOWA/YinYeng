@@ -42,6 +42,7 @@ void Processor::prepare(double, std::size_t) {
     sampleRate = 48000.0;
     for (auto& engine : harmonicEngines)
         engine.prepare(48000.0);
+    levelMatcher.prepare(48000.0);
     reset();
 }
 
@@ -50,6 +51,7 @@ void Processor::reset() {
         engine.reset();
     for (auto& state : shapingStates)
         state = ShapingState{};
+    levelMatcher.reset();
 }
 
 void Processor::setParameters(const Parameters& newParameters) {
@@ -72,7 +74,7 @@ float Processor::dbToGain(float db) noexcept {
     return std::pow(10.0f, db / 20.0f);
 }
 
-float Processor::processSample(float input, int channel) noexcept {
+Processor::ShapedSample Processor::shapeChannel(float input, int channel) noexcept {
     const auto dry = multiplyFinite(input, dbToGain(parameters.inputDb));
     float wet = dry;
     if (std::isfinite(dry) && !(parameters.yin == 0.0f && parameters.yang == 0.0f)) {
@@ -108,8 +110,7 @@ float Processor::processSample(float input, int channel) noexcept {
         const auto residual = shapedWet - shapedInput;
         wet = std::isfinite(residual) ? dry + residual : dry;
     }
-    const auto mixed = dry * (1.0f - parameters.mix) + wet * parameters.mix;
-    return multiplyFinite(mixed, dbToGain(parameters.outputDb));
+    return ShapedSample{ dry, wet };
 }
 
 void Processor::processStereo(float* left, float* right, std::size_t numSamples) {
@@ -118,9 +119,26 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
 
     const auto mono = left == right;
     for (std::size_t index = 0; index < numSamples; ++index) {
-        left[index] = processSample(left[index], 0);
+        const auto leftShaped = shapeChannel(left[index], 0);
+        const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1);
+
+        // One linked stereo correction: observe the summed dry/wet energy
+        // across both channels so Auto Gain reacts to overall program
+        // loudness rather than drifting the stereo image.
+        const auto linkedDry = mono ? leftShaped.dry : 0.5f * (leftShaped.dry + rightShaped.dry);
+        const auto linkedWet = mono ? leftShaped.wet : 0.5f * (leftShaped.wet + rightShaped.wet);
+        levelMatcher.observe(linkedDry, linkedWet);
+        const auto compensation = levelMatcher.processGain(parameters.autoGain);
+
+        const auto finishChannel = [this, compensation](const ShapedSample& shaped) noexcept {
+            const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
+            const auto mixed = shaped.dry * (1.0f - parameters.mix) + compensatedWet * parameters.mix;
+            return multiplyFinite(mixed, dbToGain(parameters.outputDb));
+        };
+
+        left[index] = finishChannel(leftShaped);
         if (!mono)
-            right[index] = processSample(right[index], 1);
+            right[index] = finishChannel(rightShaped);
     }
 }
 
