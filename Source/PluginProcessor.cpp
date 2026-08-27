@@ -129,8 +129,10 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     const auto requestedQuality = qualityIndex(getParam(parameters, "quality"));
     if (!crossfadingQuality && requestedQuality != activeQuality)
         startQualityTransition(requestedQuality);
-    else if (crossfadingQuality && requestedQuality != transitionTo) {
-        if (requestedQuality == transitionFrom) {
+    else if (crossfadingQuality) {
+        if (requestedQuality == transitionTo) {
+            pendingQuality = -1;
+        } else if (requestedQuality == transitionFrom) {
             std::swap(transitionFrom, transitionTo);
             transitionPosition = transitionSamples - transitionPosition;
             pendingQuality = -1;

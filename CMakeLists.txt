@@ -89,6 +89,10 @@ if(YINYENG_BUILD_PLUGIN)
             juce::juce_audio_processors
             juce::juce_dsp
         )
+        target_include_directories(YinYengPluginTests PRIVATE
+            Source
+            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
+        )
         target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
         target_compile_options(YinYengPluginTests PRIVATE -Wall -Wextra -Wpedantic)
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)

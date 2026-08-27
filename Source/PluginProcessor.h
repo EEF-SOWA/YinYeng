@@ -6,6 +6,8 @@
 
 #include <array>
 
+struct PluginTestAccess;
+
 class YinYengAudioProcessor final : public juce::AudioProcessor {
 public:
     YinYengAudioProcessor();
@@ -35,6 +37,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
+    friend struct PluginTestAccess;
     struct QualityPath {
         explicit QualityPath(std::size_t stages);
 

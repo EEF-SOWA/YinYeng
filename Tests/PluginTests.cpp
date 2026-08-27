@@ -1,5 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "../Source/PluginProcessor.h"
+
 #include <cstdlib>
 #include <cmath>
 #include <iostream>
@@ -7,6 +9,12 @@
 #include <vector>
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
+struct PluginTestAccess {
+    static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
+    static int pendingQuality(const YinYengAudioProcessor& processor) { return processor.pendingQuality; }
+    static bool isCrossfading(const YinYengAudioProcessor& processor) { return processor.crossfadingQuality; }
+};
 
 namespace {
 void require(bool condition, const char* message) {
@@ -67,6 +75,48 @@ void testForeignStateIsRejected() {
 void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value) {
     auto& parameter = parameterWithId(processor, id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+}
+
+std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality) {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 1.0f);
+    setParameter(*processor, "yang", 1.0f);
+    setParameter(*processor, "mix", 1.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", static_cast<float>(quality));
+    processor->prepareToPlay(48000.0, 128);
+    return processor;
+}
+
+void renderToneBlock(juce::AudioProcessor& processor, int blockIndex, std::vector<float>& output,
+                     float frequencyHz = 997.0f) {
+    juce::AudioBuffer<float> block(2, 128);
+    for (int sample = 0; sample < 128; ++sample) {
+        const auto index = blockIndex * 128 + sample;
+        const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * frequencyHz
+                                            * static_cast<float>(index) / 48000.0f);
+        block.setSample(0, sample, value);
+        block.setSample(1, sample, value);
+    }
+    juce::MidiBuffer midi;
+    processor.processBlock(block, midi);
+    for (int sample = 0; sample < 128; ++sample)
+        output[static_cast<std::size_t>(blockIndex * 128 + sample)] = block.getSample(0, sample);
+}
+
+std::vector<float> renderStaticQuality(int quality, int blocks, float frequencyHz = 997.0f) {
+    auto processor = makePreparedQualityProcessor(quality);
+    std::vector<float> output(static_cast<std::size_t>(blocks * 128));
+    for (int blockIndex = 0; blockIndex < blocks; ++blockIndex)
+        renderToneBlock(*processor, blockIndex, output, frequencyHz);
+    return output;
+}
+
+void requireBlockMatches(const std::vector<float>& actual, const std::vector<float>& expected,
+                         int blockIndex, const char* message) {
+    const auto firstSample = static_cast<std::size_t>(blockIndex * 128);
+    for (std::size_t sample = firstSample; sample < firstSample + 128; ++sample)
+        require(std::abs(actual[sample] - expected[sample]) < 1.0e-5f, message);
 }
 
 std::vector<float> renderQuality(int quality, float frequencyHz, std::size_t samples,
@@ -191,6 +241,51 @@ void testCommercialQualityModesAndQueuedSwitching() {
     require(maxStep < 0.40f, "queued quality switching produced a discontinuity");
 }
 
+void testQueuedQualityCompletionAndCancellation() {
+    constexpr int blocks = 22;
+    const auto highReference = renderStaticQuality(2, blocks);
+    const auto ecoReference = renderStaticQuality(0, blocks);
+    auto queuedProcessor = makePreparedQualityProcessor(0);
+    std::vector<float> queuedOutput(static_cast<std::size_t>(blocks * 128));
+    for (int blockIndex = 0; blockIndex < blocks; ++blockIndex) {
+        if (blockIndex == 1) setParameter(*queuedProcessor, "quality", 1.0f);
+        if (blockIndex == 2) setParameter(*queuedProcessor, "quality", 2.0f);
+        if (blockIndex == 14) setParameter(*queuedProcessor, "quality", 0.0f);
+        renderToneBlock(*queuedProcessor, blockIndex, queuedOutput);
+        if (blockIndex == 13) {
+            const auto& highState = dynamic_cast<const YinYengAudioProcessor&>(*queuedProcessor);
+            require(PluginTestAccess::activeQuality(highState) == 2
+                        && !PluginTestAccess::isCrossfading(highState),
+                    "queued High did not become the active completed quality");
+        }
+    }
+    const auto& queuedState = dynamic_cast<const YinYengAudioProcessor&>(*queuedProcessor);
+    require(PluginTestAccess::activeQuality(queuedState) == 0
+                && !PluginTestAccess::isCrossfading(queuedState),
+            "Eco did not complete after queued High");
+    requireBlockMatches(queuedOutput, highReference, 13,
+                        "queued High did not become the active completed quality");
+    requireBlockMatches(queuedOutput, ecoReference, 20,
+                        "Eco did not become the active completed quality");
+
+    const auto normalReference = renderStaticQuality(1, 14, 14000.0f);
+    auto cancellationProcessor = makePreparedQualityProcessor(0);
+    std::vector<float> cancellationOutput(14 * 128);
+    for (int blockIndex = 0; blockIndex < 14; ++blockIndex) {
+        if (blockIndex == 1) setParameter(*cancellationProcessor, "quality", 1.0f);
+        if (blockIndex == 2) setParameter(*cancellationProcessor, "quality", 2.0f);
+        if (blockIndex == 3) setParameter(*cancellationProcessor, "quality", 1.0f);
+        renderToneBlock(*cancellationProcessor, blockIndex, cancellationOutput, 14000.0f);
+        if (blockIndex == 3) {
+            const auto& cancellationState = dynamic_cast<const YinYengAudioProcessor&>(*cancellationProcessor);
+            require(PluginTestAccess::pendingQuality(cancellationState) == -1,
+                    "restoring Normal did not cancel queued High");
+        }
+    }
+    requireBlockMatches(cancellationOutput, normalReference, 10,
+                        "restoring Normal did not cancel queued High");
+}
+
 void testRapidQualityReversal() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     setParameter(*processor, "yin", 1.0f);
@@ -230,6 +325,7 @@ int main() {
     testExactPublicHostParameterIds();
     testForeignStateIsRejected();
     testCommercialQualityModesAndQueuedSwitching();
+    testQueuedQualityCompletionAndCancellation();
     testRapidQualityReversal();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
