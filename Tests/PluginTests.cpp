@@ -1,6 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstdlib>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -62,11 +63,135 @@ void testForeignStateIsRejected() {
     require(restoredState->hasTagName("PARAMETERS"), "foreign state root replaced APVTS state");
     require(yin.convertFrom0to1(yin.getValue()) == expectedYin, "foreign state changed current parameter");
 }
+
+void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value) {
+    auto& parameter = parameterWithId(processor, id);
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+}
+
+std::vector<float> renderQuality(int quality, float frequencyHz, std::size_t samples,
+                                 float* largestStep = nullptr) {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    constexpr double sampleRate = 48000.0;
+    processor->prepareToPlay(sampleRate, 128);
+    setParameter(*processor, "yin", 1.0f);
+    setParameter(*processor, "yang", 1.0f);
+    setParameter(*processor, "mix", 1.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", static_cast<float>(quality));
+
+    std::vector<float> output(samples);
+    float previous = 0.0f;
+    float maxStep = 0.0f;
+    for (std::size_t offset = 0; offset < samples; offset += 128) {
+        const auto count = static_cast<int>(std::min<std::size_t>(128, samples - offset));
+        juce::AudioBuffer<float> block(2, count);
+        for (int sample = 0; sample < count; ++sample) {
+            const auto index = offset + static_cast<std::size_t>(sample);
+            const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * frequencyHz
+                                                * static_cast<float>(index) / static_cast<float>(sampleRate));
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+
+        juce::MidiBuffer midi;
+        processor->processBlock(block, midi);
+        for (int sample = 0; sample < count; ++sample) {
+            const auto value = block.getSample(0, sample);
+            output[offset + static_cast<std::size_t>(sample)] = value;
+            if (offset + static_cast<std::size_t>(sample) > 0)
+                maxStep = std::max(maxStep, std::abs(value - previous));
+            previous = value;
+        }
+    }
+    if (largestStep != nullptr)
+        *largestStep = maxStep;
+    return output;
+}
+
+float toneMagnitude(const std::vector<float>& signal, std::size_t start, float frequencyHz) {
+    constexpr float sampleRate = 48000.0f;
+    double cosine = 0.0;
+    double sine = 0.0;
+    const auto count = signal.size() - start;
+    for (std::size_t index = start; index < signal.size(); ++index) {
+        const auto phase = 2.0 * M_PI * static_cast<double>(frequencyHz)
+            * static_cast<double>(index) / static_cast<double>(sampleRate);
+        cosine += static_cast<double>(signal[index]) * std::cos(phase);
+        sine += static_cast<double>(signal[index]) * std::sin(phase);
+    }
+    return static_cast<float>(std::sqrt(cosine * cosine + sine * sine) / static_cast<double>(count));
+}
+
+void testCommercialQualityModesAndSwitching() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    const auto* quality = dynamic_cast<const juce::AudioParameterChoice*>(&parameterWithId(*processor, "quality"));
+    require(quality != nullptr, "quality is not a choice parameter");
+    require(quality->choices == juce::StringArray { "Eco", "Normal", "High" },
+            "quality choices are not Eco, Normal, High");
+
+    constexpr std::size_t samples = 16384;
+    const auto eco = renderQuality(0, 14000.0f, samples);
+    const auto normal = renderQuality(1, 14000.0f, samples);
+    const auto high = renderQuality(2, 14000.0f, samples);
+    const auto aliasEnergy = [](const std::vector<float>& signal) {
+        return toneMagnitude(signal, 4096, 16000.0f);
+    };
+    require(aliasEnergy(normal) < aliasEnergy(eco) * 0.90f,
+            "Normal quality did not reduce alias energy against Eco");
+    require(aliasEnergy(high) < aliasEnergy(normal) * 0.90f,
+            "High quality did not reduce alias energy against Normal");
+
+    int reportedLatency = -1;
+    for (int qualityIndex = 0; qualityIndex < 3; ++qualityIndex) {
+        std::unique_ptr<juce::AudioProcessor> latencyProcessor(createPluginFilter());
+        setParameter(*latencyProcessor, "quality", static_cast<float>(qualityIndex));
+        latencyProcessor->prepareToPlay(48000.0, 128);
+        const auto latency = latencyProcessor->getLatencySamples();
+        require(latency > 0, "quality modes report no latency");
+        if (reportedLatency < 0)
+            reportedLatency = latency;
+        else
+            require(latency == reportedLatency, "quality modes report unequal latency");
+    }
+
+    float maxStep = 0.0f;
+    std::unique_ptr<juce::AudioProcessor> switchingProcessor(createPluginFilter());
+    switchingProcessor->prepareToPlay(48000.0, 128);
+    setParameter(*switchingProcessor, "yin", 1.0f);
+    setParameter(*switchingProcessor, "yang", 1.0f);
+    setParameter(*switchingProcessor, "mix", 1.0f);
+    setParameter(*switchingProcessor, "autoGain", 0.0f);
+    float previous = 0.0f;
+    for (int blockIndex = 0; blockIndex < 80; ++blockIndex) {
+        if (blockIndex == 20) setParameter(*switchingProcessor, "quality", 1.0f);
+        if (blockIndex == 40) setParameter(*switchingProcessor, "quality", 2.0f);
+        if (blockIndex == 60) setParameter(*switchingProcessor, "quality", 0.0f);
+        juce::AudioBuffer<float> block(2, 128);
+        for (int sample = 0; sample < 128; ++sample) {
+            const auto index = blockIndex * 128 + sample;
+            const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 997.0f
+                                                * static_cast<float>(index) / 48000.0f);
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        juce::MidiBuffer midi;
+        switchingProcessor->processBlock(block, midi);
+        for (int sample = 0; sample < 128; ++sample) {
+            const auto value = block.getSample(0, sample);
+            if (blockIndex != 0 || sample != 0)
+                maxStep = std::max(maxStep, std::abs(value - previous));
+            previous = value;
+        }
+    }
+    require(maxStep < 0.75f, "quality switching produced a discontinuity");
+}
 }
 
 int main() {
     testExactPublicHostParameterIds();
     testForeignStateIsRejected();
+    testCommercialQualityModesAndSwitching();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

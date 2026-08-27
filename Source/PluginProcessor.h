@@ -4,6 +4,8 @@
 
 #include "DSP/YinYengDSP.h"
 
+#include <array>
+
 class YinYengAudioProcessor final : public juce::AudioProcessor {
 public:
     YinYengAudioProcessor();
@@ -33,7 +35,39 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
-    yinyeng::Processor dsp;
+    struct QualityPath {
+        explicit QualityPath(std::size_t stages);
+
+        void prepare(double sampleRate, int maxBlockSize, int channels);
+        void reset();
+        void process(const juce::AudioBuffer<float>& input, juce::AudioBuffer<float>& output,
+                     int numSamples, int channels, const yinyeng::Parameters& values);
+
+        std::size_t stages = 1;
+        juce::dsp::Oversampling<float> oversampler;
+        yinyeng::Processor dsp;
+        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { 8192 };
+        juce::AudioBuffer<float> scratch;
+        int latencySamples = 0;
+        int compensationSamples = 0;
+    };
+
+    void startQualityTransition(int requestedQuality);
+    static int qualityIndex(float value) noexcept;
+    yinyeng::Parameters currentParameters() const;
+
+    QualityPath ecoPath { 1 };
+    QualityPath normalPath { 2 };
+    QualityPath highPath { 3 };
+    std::array<QualityPath*, 3> qualityPaths { &ecoPath, &normalPath, &highPath };
+    juce::AudioBuffer<float> inputScratch;
+    juce::AudioBuffer<float> transitionScratch;
+    int activeQuality = 1;
+    int transitionFrom = 1;
+    int transitionTo = 1;
+    int transitionSamples = 1;
+    int transitionPosition = 0;
+    bool crossfadingQuality = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessor)
 };
 
