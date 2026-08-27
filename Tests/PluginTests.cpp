@@ -1,6 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "../Source/PluginProcessor.h"
+#include "../Source/Presets/FactoryPresets.h"
 
 #include <cstdlib>
 #include <cmath>
@@ -57,6 +58,9 @@ juce::RangedAudioParameter& parameterWithId(juce::AudioProcessor& processor, con
     std::exit(EXIT_FAILURE);
 }
 
+void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value);
+std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality);
+
 void testForeignStateIsRejected() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     auto& yin = parameterWithId(*processor, "yin");
@@ -76,6 +80,132 @@ void testForeignStateIsRejected() {
     require(restoredState != nullptr, "state restore produced no XML");
     require(restoredState->hasTagName("PARAMETERS"), "foreign state root replaced APVTS state");
     require(yin.convertFrom0to1(yin.getValue()) == expectedYin, "foreign state changed current parameter");
+}
+
+void testFactoryProgramApi() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    const auto factoryPresets = yinyeng::presets::all();
+    require(processor->getNumPrograms() == static_cast<int>(factoryPresets.size()),
+            "factory program count does not match the preset bank");
+    for (int index = 0; index < processor->getNumPrograms(); ++index) {
+        require(processor->getProgramName(index) == factoryPresets[static_cast<std::size_t>(index)].name,
+                "factory program name does not match the preset bank");
+    }
+
+    processor->setCurrentProgram(3);
+    require(std::abs(parameterWithId(*processor, "yin").convertFrom0to1(
+                         parameterWithId(*processor, "yin").getValue()) - factoryPresets[3].yin) < 1.0e-6f,
+            "factory program did not apply its Yin value");
+}
+
+void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
+    std::unique_ptr<juce::AudioProcessor> source(createPluginFilter());
+    source->setCurrentProgram(7);
+    setParameter(*source, "yin", 0.713f);
+    setParameter(*source, "yang", 0.286f);
+    setParameter(*source, "input", -4.37f);
+    setParameter(*source, "mix", 0.642f);
+    setParameter(*source, "output", 1.91f);
+    setParameter(*source, "autoGain", 0.0f);
+    setParameter(*source, "quality", 2.0f);
+    setParameter(*source, "bypass", 1.0f);
+
+    juce::MemoryBlock stateData;
+    source->getStateInformation(stateData);
+    const auto xml = juce::AudioPluginInstance::getXmlFromBinary(stateData.getData(), stateData.getSize());
+    require(xml != nullptr && xml->getChildByName("PRESETS") != nullptr,
+            "serialized state does not retain the user preset tree");
+
+    std::unique_ptr<juce::AudioProcessor> restored(createPluginFilter());
+    restored->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+        const auto& expected = parameterWithId(*source, id);
+        const auto& actual = parameterWithId(*restored, id);
+        require(std::abs(expected.getValue() - actual.getValue()) < 1.0e-6f,
+                "state round trip changed a public parameter");
+    }
+    require(restored->getCurrentProgram() == 7, "state round trip changed selected factory preset");
+}
+
+void testMetersExposeFiniteSnapshots() {
+    auto processor = makePreparedQualityProcessor(1);
+    juce::AudioBuffer<float> block(2, 128);
+    for (int sample = 0; sample < block.getNumSamples(); ++sample) {
+        const auto value = 0.25f * std::sin(2.0f * static_cast<float>(M_PI) * 440.0f
+                                            * static_cast<float>(sample) / 48000.0f);
+        block.setSample(0, sample, value);
+        block.setSample(1, sample, value);
+    }
+    juce::MidiBuffer midi;
+    processor->processBlock(block, midi);
+    const auto& concrete = dynamic_cast<const YinYengAudioProcessor&>(*processor);
+    require(std::isfinite(concrete.getInputPeak()) && concrete.getInputPeak() > 0.0f,
+            "input meter did not receive audio-thread peak data");
+    require(std::isfinite(concrete.getOutputPeak()) && concrete.getOutputPeak() > 0.0f,
+            "output meter did not receive audio-thread peak data");
+    require(std::isfinite(concrete.getAutoGainCompensationDb()),
+            "Auto Gain meter did not expose a finite compensation value");
+}
+
+void testBypassIsLatencyAlignedAndSoft() {
+    auto processor = makePreparedQualityProcessor(2);
+    setParameter(*processor, "yin", 0.82f);
+    setParameter(*processor, "yang", 0.63f);
+    const auto latency = processor->getLatencySamples();
+    require(latency > 0, "bypass test requires a reported processing latency");
+
+    constexpr int blockSize = 128;
+    constexpr int blocks = 48;
+    std::vector<float> dry(static_cast<std::size_t>(blocks * blockSize));
+    float maximumStep = 0.0f;
+    float previous = 0.0f;
+    for (int blockIndex = 0; blockIndex < blocks; ++blockIndex) {
+        if (blockIndex == 10)
+            setParameter(*processor, "bypass", 1.0f);
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto index = blockIndex * blockSize + sample;
+            const auto value = 0.31f * std::sin(2.0f * static_cast<float>(M_PI) * 701.0f
+                                                * static_cast<float>(index) / 48000.0f);
+            dry[static_cast<std::size_t>(index)] = value;
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        juce::MidiBuffer midi;
+        processor->processBlock(block, midi);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto output = block.getSample(0, sample);
+            if (blockIndex != 0 || sample != 0)
+                maximumStep = juce::jmax(maximumStep, std::abs(output - previous));
+            previous = output;
+            const auto index = blockIndex * blockSize + sample;
+            if (blockIndex >= 18 && index >= latency) {
+                require(std::abs(output - dry[static_cast<std::size_t>(index - latency)]) < 1.0e-4f,
+                        "bypass output is not aligned to the reported dry latency");
+            }
+        }
+    }
+    require(maximumStep < 0.18f, "bypass automation introduced a discontinuity");
+}
+
+void testUserPresetSurvivesStateRoundTrip() {
+    YinYengAudioProcessor source;
+    setParameter(source, "yin", 0.333f);
+    setParameter(source, "yang", 0.777f);
+    setParameter(source, "quality", 2.0f);
+    source.saveUserPreset("My Yin Yang");
+    setParameter(source, "yin", 0.0f);
+    setParameter(source, "yang", 0.0f);
+
+    juce::MemoryBlock stateData;
+    source.getStateInformation(stateData);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    require(restored.loadUserPreset("My Yin Yang"), "user preset was not restored with processor state");
+    require(std::abs(parameterWithId(restored, "yin").convertFrom0to1(parameterWithId(restored, "yin").getValue()) - 0.333f) < 1.0e-6f,
+            "restored user preset changed Yin");
+    require(std::abs(parameterWithId(restored, "yang").convertFrom0to1(parameterWithId(restored, "yang").getValue()) - 0.777f) < 1.0e-6f,
+            "restored user preset changed Yang");
 }
 
 void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value) {
@@ -395,6 +525,11 @@ void testQualityTransitionUsesLiteralEqualPowerGains() {
 int main() {
     testExactPublicHostParameterIds();
     testForeignStateIsRejected();
+    testFactoryProgramApi();
+    testStateRoundTripPreservesAllPublicParametersAndPresetTree();
+    testMetersExposeFiniteSnapshots();
+    testBypassIsLatencyAlignedAndSoft();
+    testUserPresetSurvivesStateRoundTrip();
     testCommercialQualityModesAndQueuedSwitching();
     testQueuedQualityCompletionAndCancellation();
     testRapidQualityReversal();

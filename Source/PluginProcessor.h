@@ -3,8 +3,10 @@
 #include <JuceHeader.h>
 
 #include "DSP/YinYengDSP.h"
+#include "Presets/FactoryPresets.h"
 
 #include <array>
+#include <atomic>
 #include <utility>
 
 struct PluginTestAccess;
@@ -26,16 +28,21 @@ public:
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram(int) override;
+    const juce::String getProgramName(int) override;
     void changeProgramName(int, const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
 
     juce::AudioProcessorValueTreeState parameters;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    float getInputPeak() const noexcept { return inputPeak.load(std::memory_order_relaxed); }
+    float getOutputPeak() const noexcept { return outputPeak.load(std::memory_order_relaxed); }
+    float getAutoGainCompensationDb() const noexcept { return autoGainCompensationDb.load(std::memory_order_relaxed); }
+    void saveUserPreset(const juce::String& name);
+    bool loadUserPreset(const juce::String& name);
 
 private:
     friend struct PluginTestAccess;
@@ -62,6 +69,11 @@ private:
     void startQualityTransition(int requestedQuality, const yinyeng::Parameters& values);
     void primeQualityPath(int quality, int channels, const yinyeng::Parameters& values);
     void appendInputHistory(int numSamples, int channels);
+    void updateMeters(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<float>& output,
+                      int numSamples, int channels) noexcept;
+    void applyPreset(const yinyeng::presets::FactoryPreset& preset);
+    void setParameterValue(const juce::String& id, float value);
+    juce::ValueTree validatedState(const juce::ValueTree& state) const;
     static int qualityIndex(float value) noexcept;
     static std::pair<float, float> equalPowerGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
@@ -76,6 +88,8 @@ private:
     juce::AudioBuffer<float> qualityWarmupScratch;
     juce::AudioBuffer<float> inputHistory;
     juce::AudioBuffer<float> primingScratch;
+    juce::AudioBuffer<float> bypassScratch;
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> bypassDelay { 8192 };
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
     int inputHistorySize = 0;
@@ -86,6 +100,13 @@ private:
     int transitionPosition = 0;
     int pendingQuality = -1;
     bool crossfadingQuality = false;
+    int currentProgram = 0;
+    float bypassDryMix = 0.0f;
+    float bypassMixStep = 1.0f;
+    float meterDecay = 0.0f;
+    std::atomic<float> inputPeak { 0.0f };
+    std::atomic<float> outputPeak { 0.0f };
+    std::atomic<float> autoGainCompensationDb { 0.0f };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessor)
 };
 

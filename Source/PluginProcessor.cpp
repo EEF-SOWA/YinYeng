@@ -66,7 +66,9 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
 YinYengAudioProcessor::YinYengAudioProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
                                    .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "PARAMETERS", createParameterLayout()) {}
+      parameters(*this, nullptr, "PARAMETERS", createParameterLayout()) {
+    parameters.state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::createParameterLayout() {
     using Float = juce::AudioParameterFloat;
@@ -98,6 +100,10 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     transitionScratch.setSize(channels, blockSize, false, false, true);
     qualityWarmupScratch.setSize(channels, blockSize, false, false, true);
     primingScratch.setSize(channels, blockSize, false, false, true);
+    bypassScratch.setSize(channels, blockSize, false, false, true);
+    bypassDelay.prepare({ sampleRate, static_cast<juce::uint32>(blockSize), static_cast<juce::uint32>(channels) });
+    bypassDelay.reset();
+    bypassDelay.setDelay(static_cast<float>(maximumLatency));
     inputHistoryCapacity = blockSize + maximumLatency + juce::roundToInt(sampleRate * 0.015);
     inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
     inputHistoryWritePosition = 0;
@@ -109,12 +115,19 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     transitionPosition = 0;
     pendingQuality = -1;
     crossfadingQuality = false;
+    bypassDryMix = getParam(parameters, "bypass") >= 0.5f ? 1.0f : 0.0f;
+    bypassMixStep = 1.0f / static_cast<float>(juce::jmax(1, juce::roundToInt(sampleRate * 0.010)));
+    meterDecay = std::exp(-1.0f / static_cast<float>(sampleRate * 0.350));
+    inputPeak.store(0.0f, std::memory_order_relaxed);
+    outputPeak.store(0.0f, std::memory_order_relaxed);
+    autoGainCompensationDb.store(0.0f, std::memory_order_relaxed);
     setLatencySamples(maximumLatency);
 }
 
 void YinYengAudioProcessor::releaseResources() {
     for (auto* path : qualityPaths)
         path->reset();
+    bypassDelay.reset();
 }
 
 bool YinYengAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -142,6 +155,8 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
 void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset,
                                          int samples, int channels, const yinyeng::Parameters& values) {
+    auto processedValues = values;
+    processedValues.bypass = false;
     const auto requestedQuality = qualityIndex(getParam(parameters, "quality"));
     if (!crossfadingQuality && requestedQuality != activeQuality)
         startQualityTransition(requestedQuality, values);
@@ -163,43 +178,56 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     const auto fromQuality = crossfadingQuality ? transitionFrom : activeQuality;
     const auto toQuality = crossfadingQuality ? transitionTo : activeQuality;
 
-    qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, outputScratch, samples, channels, values);
-    if (!crossfadingQuality) {
-        for (int channel = 0; channel < channels; ++channel)
-            buffer.copyFrom(channel, bufferOffset, outputScratch, channel, 0, samples);
-        appendInputHistory(samples, channels);
-        return;
-    }
-
-    qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, values);
-    auto transitionEndedAt = samples;
-    for (int sample = 0; sample < samples; ++sample) {
-        const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
-        // Literal sin/cos gains preserve signal power. Correlated path outputs can
-        // peak by up to 3 dB at the midpoint, so the internal float mix retains
-        // headroom and is left for the existing output gain stage to manage.
-        const auto [fromGain, toGain] = equalPowerGains(fraction);
-        for (int channel = 0; channel < channels; ++channel)
-            outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
-                                                + transitionScratch.getSample(channel, sample) * toGain);
-        if (++transitionPosition >= transitionSamples) {
-            activeQuality = transitionTo;
-            crossfadingQuality = false;
-            if (pendingQuality == activeQuality)
-                pendingQuality = -1;
-            transitionEndedAt = sample + 1;
-            break;
+    qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, outputScratch, samples, channels, processedValues);
+    if (crossfadingQuality) {
+        qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, processedValues);
+        auto transitionEndedAt = samples;
+        for (int sample = 0; sample < samples; ++sample) {
+            const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
+            // Literal sin/cos gains preserve signal power. Correlated path outputs can
+            // peak by up to 3 dB at the midpoint, so the internal float mix retains
+            // headroom and is left for the existing output gain stage to manage.
+            const auto [fromGain, toGain] = equalPowerGains(fraction);
+            for (int channel = 0; channel < channels; ++channel)
+                outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
+                                                    + transitionScratch.getSample(channel, sample) * toGain);
+            if (++transitionPosition >= transitionSamples) {
+                activeQuality = transitionTo;
+                crossfadingQuality = false;
+                if (pendingQuality == activeQuality)
+                    pendingQuality = -1;
+                transitionEndedAt = sample + 1;
+                break;
+            }
+        }
+        if (!crossfadingQuality) {
+            for (int sample = transitionEndedAt; sample < samples; ++sample) {
+                for (int channel = 0; channel < channels; ++channel)
+                    outputScratch.setSample(channel, sample, transitionScratch.getSample(channel, sample));
+            }
         }
     }
-    if (!crossfadingQuality) {
-        for (int sample = transitionEndedAt; sample < samples; ++sample) {
-            for (int channel = 0; channel < channels; ++channel)
-                outputScratch.setSample(channel, sample, transitionScratch.getSample(channel, sample));
+
+    const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
+    for (int sample = 0; sample < samples; ++sample) {
+        bypassDryMix += std::copysign(juce::jmin(bypassMixStep, std::abs(targetBypassMix - bypassDryMix)),
+                                      targetBypassMix - bypassDryMix);
+        if (std::abs(targetBypassMix - bypassDryMix) < 1.0e-5f)
+            bypassDryMix = targetBypassMix;
+        const auto angle = juce::MathConstants<float>::halfPi * bypassDryMix;
+        const auto processedGain = std::cos(angle);
+        const auto bypassGain = std::sin(angle);
+        for (int channel = 0; channel < channels; ++channel) {
+            bypassDelay.pushSample(channel, inputScratch.getSample(channel, sample));
+            bypassScratch.setSample(channel, sample, bypassDelay.popSample(channel));
+            outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
+                                                + bypassScratch.getSample(channel, sample) * bypassGain);
         }
     }
 
     for (int channel = 0; channel < channels; ++channel)
         buffer.copyFrom(channel, bufferOffset, outputScratch, channel, 0, samples);
+    updateMeters(inputScratch, outputScratch, samples, channels);
     appendInputHistory(samples, channels);
 
     if (!crossfadingQuality && pendingQuality >= 0) {
@@ -228,6 +256,25 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
 std::pair<float, float> YinYengAudioProcessor::equalPowerGains(float fraction) noexcept {
     const auto angle = juce::MathConstants<float>::halfPi * juce::jlimit(0.0f, 1.0f, fraction);
     return { std::cos(angle), std::sin(angle) };
+}
+
+void YinYengAudioProcessor::updateMeters(const juce::AudioBuffer<float>& input,
+                                         const juce::AudioBuffer<float>& output,
+                                         int numSamples, int channels) noexcept {
+    float inputBlockPeak = 0.0f;
+    float outputBlockPeak = 0.0f;
+    for (int channel = 0; channel < channels; ++channel) {
+        for (int sample = 0; sample < numSamples; ++sample) {
+            inputBlockPeak = juce::jmax(inputBlockPeak, std::abs(input.getSample(channel, sample)));
+            outputBlockPeak = juce::jmax(outputBlockPeak, std::abs(output.getSample(channel, sample)));
+        }
+    }
+    inputPeak.store(juce::jmax(inputBlockPeak, inputPeak.load(std::memory_order_relaxed) * meterDecay),
+                    std::memory_order_relaxed);
+    outputPeak.store(juce::jmax(outputBlockPeak, outputPeak.load(std::memory_order_relaxed) * meterDecay),
+                     std::memory_order_relaxed);
+    const auto compensation = qualityPaths[static_cast<std::size_t>(activeQuality)]->dsp.getAutoGainCompensationDb();
+    autoGainCompensationDb.store(std::isfinite(compensation) ? compensation : 0.0f, std::memory_order_relaxed);
 }
 
 void YinYengAudioProcessor::appendInputHistory(int numSamples, int channels) {
@@ -264,16 +311,111 @@ void YinYengAudioProcessor::startQualityTransition(int requestedQuality, const y
     crossfadingQuality = transitionFrom != transitionTo;
 }
 
+int YinYengAudioProcessor::getNumPrograms() {
+    return static_cast<int>(yinyeng::presets::all().size());
+}
+
+const juce::String YinYengAudioProcessor::getProgramName(int index) {
+    const auto presets = yinyeng::presets::all();
+    return index >= 0 && index < static_cast<int>(presets.size()) ? presets[static_cast<std::size_t>(index)].name : juce::String{};
+}
+
+void YinYengAudioProcessor::setParameterValue(const juce::String& id, float value) {
+    if (auto* parameter = parameters.getParameter(id))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+}
+
+void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& preset) {
+    setParameterValue("yin", preset.yin);
+    setParameterValue("yang", preset.yang);
+    setParameterValue("input", preset.inputDb);
+    setParameterValue("mix", preset.mix);
+    setParameterValue("output", preset.outputDb);
+    setParameterValue("autoGain", preset.autoGain ? 1.0f : 0.0f);
+    setParameterValue("quality", static_cast<float>(preset.quality));
+    setParameterValue("bypass", 0.0f);
+}
+
+void YinYengAudioProcessor::setCurrentProgram(int index) {
+    const auto presets = yinyeng::presets::all();
+    if (index < 0 || index >= static_cast<int>(presets.size()))
+        return;
+    currentProgram = index;
+    applyPreset(presets[static_cast<std::size_t>(index)]);
+}
+
+void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
+    if (name.isEmpty())
+        return;
+    auto presetTree = parameters.state.getChildWithName("PRESETS");
+    if (!presetTree.isValid()) {
+        presetTree = juce::ValueTree("PRESETS");
+        parameters.state.addChild(presetTree, -1, nullptr);
+    }
+    for (int index = presetTree.getNumChildren(); --index >= 0;) {
+        if (presetTree.getChild(index).getProperty("name").toString() == name)
+            presetTree.removeChild(index, nullptr);
+    }
+    juce::ValueTree preset("PRESET");
+    preset.setProperty("name", name, nullptr);
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" })
+        preset.setProperty(id, getParam(parameters, id), nullptr);
+    presetTree.addChild(preset, -1, nullptr);
+}
+
+bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
+    const auto presetTree = parameters.state.getChildWithName("PRESETS");
+    for (int index = 0; index < presetTree.getNumChildren(); ++index) {
+        const auto preset = presetTree.getChild(index);
+        if (preset.getType() != juce::Identifier("PRESET") || preset.getProperty("name").toString() != name)
+            continue;
+        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" })
+            setParameterValue(id, static_cast<float>(preset.getProperty(id, getParam(parameters, id))));
+        return true;
+    }
+    return false;
+}
+
+juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& state) const {
+    auto sanitized = state.createCopy();
+    if (!sanitized.getChildWithName("PRESETS").isValid())
+        sanitized.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+        if (sanitized.hasProperty(id))
+            sanitized.setProperty(id, juce::jlimit(0.0f, 1.0f, static_cast<float>(sanitized.getProperty(id))), nullptr);
+    }
+    for (auto preset : sanitized.getChildWithName("PRESETS")) {
+        if (preset.getType() != juce::Identifier("PRESET"))
+            continue;
+        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+            if (const auto* parameter = parameters.getParameter(id)) {
+                const auto actual = static_cast<float>(preset.getProperty(id, getParam(parameters, id)));
+                const auto normalized = juce::jlimit(0.0f, 1.0f, parameter->convertTo0to1(actual));
+                preset.setProperty(id, parameter->convertFrom0to1(normalized), nullptr);
+            }
+        }
+    }
+    return sanitized;
+}
+
 void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationData) {
-    if (const auto state = parameters.copyState(); state.isValid())
+    if (auto state = parameters.copyState(); state.isValid()) {
+        state.setProperty("selectedFactoryPreset", currentProgram, nullptr);
+        if (!state.getChildWithName("PRESETS").isValid())
+            state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
         copyXmlToBinary(*state.createXml(), destinationData);
+    }
 }
 
 void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (const auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr) {
         const auto state = juce::ValueTree::fromXml(*xml);
-        if (state.isValid() && state.getType() == parameters.state.getType())
-            parameters.replaceState(state);
+        if (state.isValid() && state.getType() == parameters.state.getType()) {
+            const auto sanitized = validatedState(state);
+            parameters.replaceState(sanitized);
+            currentProgram = juce::jlimit(0, getNumPrograms() - 1,
+                                          static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0)));
+        }
     }
 }
 

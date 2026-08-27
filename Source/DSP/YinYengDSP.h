@@ -25,6 +25,7 @@ public:
     void setParameters(const Parameters& parameters);
     const Parameters& getParameters() const noexcept { return parameters; }
     double getSampleRate() const noexcept { return sampleRate; }
+    float getAutoGainCompensationDb() const noexcept { return levelMatcher.compensationDb(); }
 
     void processStereo(float* left, float* right, std::size_t numSamples);
 
