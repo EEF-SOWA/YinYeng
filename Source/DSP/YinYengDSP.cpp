@@ -17,9 +17,29 @@ float multiplyFinite(float value, float gain) noexcept {
 
     return value * gain;
 }
+
+// Fixed low-frequency extraction and fast/slow envelopes used to keep the
+// harmonic path from over-exciting the low end and to attenuate harmonic
+// generation during transient attacks so drum/pluck impacts stay intact.
+constexpr float kLowpassCutoffHz = 200.0f;
+constexpr float kLowBandGain = 0.72f;
+constexpr float kAttackTimeMs = 3.0f;
+constexpr float kReleaseTimeMs = 60.0f;
+constexpr float kAttackAttenuation = 0.30f;
+
+float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
+    const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
+    return static_cast<float>(std::exp(-omega));
+}
+
+float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
+    const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001f;
+    return static_cast<float>(std::exp(-1.0 / (sampleRate * timeSeconds)));
+}
 }
 
 void Processor::prepare(double, std::size_t) {
+    sampleRate = 48000.0;
     for (auto& engine : harmonicEngines)
         engine.prepare(48000.0);
     reset();
@@ -28,6 +48,8 @@ void Processor::prepare(double, std::size_t) {
 void Processor::reset() {
     for (auto& engine : harmonicEngines)
         engine.reset();
+    for (auto& state : shapingStates)
+        state = ShapingState{};
 }
 
 void Processor::setParameters(const Parameters& newParameters) {
@@ -52,9 +74,40 @@ float Processor::dbToGain(float db) noexcept {
 
 float Processor::processSample(float input, int channel) noexcept {
     const auto dry = multiplyFinite(input, dbToGain(parameters.inputDb));
-    const auto wet = parameters.yin == 0.0f && parameters.yang == 0.0f
-        ? dry
-        : harmonicEngines[static_cast<std::size_t>(channel)].process(dry, channel);
+    float wet = dry;
+    if (std::isfinite(dry) && !(parameters.yin == 0.0f && parameters.yang == 0.0f)) {
+        auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
+
+        const auto lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
+        shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * dry;
+        if (!std::isfinite(shaping.lowpass))
+            shaping.lowpass = 0.0f;
+        const auto presenceInput = dry - shaping.lowpass * kLowBandGain;
+
+        const auto rectified = std::abs(dry);
+        const auto attackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
+        const auto releaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
+        shaping.fastEnvelope = rectified > shaping.fastEnvelope
+            ? attackCoefficient * shaping.fastEnvelope + (1.0f - attackCoefficient) * rectified
+            : releaseCoefficient * shaping.fastEnvelope + (1.0f - releaseCoefficient) * rectified;
+        const auto slowAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
+        shaping.slowEnvelope = rectified > shaping.slowEnvelope
+            ? slowAttackCoefficient * shaping.slowEnvelope + (1.0f - slowAttackCoefficient) * rectified
+            : releaseCoefficient * shaping.slowEnvelope + (1.0f - releaseCoefficient) * rectified;
+        if (!std::isfinite(shaping.fastEnvelope))
+            shaping.fastEnvelope = 0.0f;
+        if (!std::isfinite(shaping.slowEnvelope))
+            shaping.slowEnvelope = 0.0f;
+        const auto attack = std::isfinite(presenceInput)
+            ? std::max(0.0f, shaping.fastEnvelope - shaping.slowEnvelope)
+            : 0.0f;
+
+        const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : dry;
+        const auto shapedInput = safePresenceInput * (1.0f - kAttackAttenuation * attack);
+        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
+        const auto residual = shapedWet - shapedInput;
+        wet = std::isfinite(residual) ? dry + residual : dry;
+    }
     const auto mixed = dry * (1.0f - parameters.mix) + wet * parameters.mix;
     return multiplyFinite(mixed, dbToGain(parameters.outputDb));
 }

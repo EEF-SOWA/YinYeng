@@ -170,6 +170,85 @@ void testHarmonicGrowthIsBoundedAtHighLevel() {
             require(std::isfinite(sample), "harmonic engine produced a non-finite sample");
     }
 }
+
+float rms(const std::vector<float>& signal, std::size_t start, std::size_t count) {
+    double sum = 0.0;
+    const auto end = std::min(signal.size(), start + count);
+    for (std::size_t index = start; index < end; ++index)
+        sum += static_cast<double>(signal[index]) * static_cast<double>(signal[index]);
+    const auto n = end > start ? end - start : 1;
+    return static_cast<float>(std::sqrt(sum / static_cast<double>(n)));
+}
+
+void testFrequencyShapingPreservesBass() {
+    const float sampleRateHz = 48000.0f;
+    const std::size_t numSamples = 8192;
+    const std::size_t warmup = 1024;
+    const std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters both;
+    both.yin = 1.0f;
+    both.yang = 1.0f;
+    both.mix = 1.0f;
+    both.autoGain = false;
+
+    yinyeng::Parameters dryParams;
+    dryParams.mix = 0.0f;
+
+    const auto lowWet = renderTone(both, 80.0f, sampleRateHz, numSamples);
+    const auto lowDry = renderTone(dryParams, 80.0f, sampleRateHz, numSamples);
+    const auto presenceWet = renderTone(both, 2000.0f, sampleRateHz, numSamples);
+    const auto presenceDry = renderTone(dryParams, 2000.0f, sampleRateHz, numSamples);
+
+    std::vector<float> lowResidual(numSamples);
+    std::vector<float> presenceResidual(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        lowResidual[index] = lowWet[index] - lowDry[index];
+        presenceResidual[index] = presenceWet[index] - presenceDry[index];
+    }
+
+    const auto lowResidualRms = rms(lowResidual, warmup, analysis);
+    const auto presenceResidualRms = rms(presenceResidual, warmup, analysis);
+    require(lowResidualRms < presenceResidualRms * 0.65f,
+            "frequency shaping over-excited low bass");
+}
+
+void testTransientAndSustainPreserved() {
+    const float sampleRateHz = 48000.0f;
+    const std::size_t numSamples = 4096;
+    const float toneHz = 180.0f;
+
+    yinyeng::Parameters both;
+    both.yin = 1.0f;
+    both.yang = 1.0f;
+    both.mix = 1.0f;
+    both.autoGain = false;
+
+    std::vector<float> dry(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const float envelope = std::exp(-3.0f * static_cast<float>(index) / static_cast<float>(numSamples));
+        dry[index] = envelope * std::sin(2.0f * static_cast<float>(M_PI) * toneHz * static_cast<float>(index) / sampleRateHz);
+    }
+
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(both);
+    auto processed = dry;
+    auto right = dry;
+    processor.processStereo(processed.data(), right.data(), numSamples);
+
+    const auto dryPeak = std::abs(dry.front());
+    const auto processedPeak = std::abs(processed.front());
+    require(processedPeak >= dryPeak * 0.85f,
+            "transient-aware processing removed the attack");
+
+    const std::size_t tailStart = numSamples / 2;
+    const std::size_t tailCount = numSamples - tailStart;
+    const auto dryTailRms = rms(dry, tailStart, tailCount);
+    const auto processedTailRms = rms(processed, tailStart, tailCount);
+    require(processedTailRms > dryTailRms,
+            "YIN did not add sustain density");
+}
 }
 
 int main() {
@@ -179,6 +258,8 @@ int main() {
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();
     testHarmonicGrowthIsBoundedAtHighLevel();
+    testFrequencyShapingPreservesBass();
+    testTransientAndSustainPreserved();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
 }

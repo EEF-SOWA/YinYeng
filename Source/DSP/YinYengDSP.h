@@ -30,8 +30,16 @@ private:
     float processSample(float input, int channel) noexcept;
     static float dbToGain(float db) noexcept;
 
+    struct ShapingState {
+        float lowpass = 0.0f;
+        float fastEnvelope = 0.0f;
+        float slowEnvelope = 0.0f;
+    };
+
     Parameters parameters;
     std::array<HarmonicEngine, 2> harmonicEngines;
+    std::array<ShapingState, 2> shapingStates;
+    double sampleRate = 48000.0;
 };
 
 } // namespace yinyeng
