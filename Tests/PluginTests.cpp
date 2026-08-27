@@ -123,7 +123,7 @@ float toneMagnitude(const std::vector<float>& signal, std::size_t start, float f
     return static_cast<float>(std::sqrt(cosine * cosine + sine * sine) / static_cast<double>(count));
 }
 
-void testCommercialQualityModesAndSwitching() {
+void testCommercialQualityModesAndQueuedSwitching() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const auto* quality = dynamic_cast<const juce::AudioParameterChoice*>(&parameterWithId(*processor, "quality"));
     require(quality != nullptr, "quality is not a choice parameter");
@@ -164,10 +164,13 @@ void testCommercialQualityModesAndSwitching() {
     setParameter(*switchingProcessor, "quality", 0.0f);
     switchingProcessor->prepareToPlay(48000.0, 128);
     float previous = 0.0f;
-    for (int blockIndex = 0; blockIndex < 12; ++blockIndex) {
+    // Normal is requested first and High is queued before Normal's 15 ms
+    // fade completes. Wait through both fades before requesting Eco so this
+    // exercises the complete 0 -> 1 -> 2 -> 0 path.
+    for (int blockIndex = 0; blockIndex < 24; ++blockIndex) {
         if (blockIndex == 1) setParameter(*switchingProcessor, "quality", 1.0f);
         if (blockIndex == 2) setParameter(*switchingProcessor, "quality", 2.0f);
-        if (blockIndex == 3) setParameter(*switchingProcessor, "quality", 0.0f);
+        if (blockIndex == 13) setParameter(*switchingProcessor, "quality", 0.0f);
         juce::AudioBuffer<float> block(2, 128);
         for (int sample = 0; sample < 128; ++sample) {
             const auto index = blockIndex * 128 + sample;
@@ -185,14 +188,49 @@ void testCommercialQualityModesAndSwitching() {
             previous = value;
         }
     }
-    require(maxStep < 0.40f, "rapid quality switching produced a discontinuity");
+    require(maxStep < 0.40f, "queued quality switching produced a discontinuity");
+}
+
+void testRapidQualityReversal() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 1.0f);
+    setParameter(*processor, "yang", 1.0f);
+    setParameter(*processor, "mix", 1.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", 0.0f);
+    processor->prepareToPlay(48000.0, 128);
+
+    float previous = 0.0f;
+    float maxStep = 0.0f;
+    for (int blockIndex = 0; blockIndex < 12; ++blockIndex) {
+        if (blockIndex == 1) setParameter(*processor, "quality", 1.0f);
+        if (blockIndex == 2) setParameter(*processor, "quality", 0.0f);
+        juce::AudioBuffer<float> block(2, 128);
+        for (int sample = 0; sample < 128; ++sample) {
+            const auto index = blockIndex * 128 + sample;
+            const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 997.0f
+                                                * static_cast<float>(index) / 48000.0f);
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        juce::MidiBuffer midi;
+        processor->processBlock(block, midi);
+        for (int sample = 0; sample < 128; ++sample) {
+            const auto value = block.getSample(0, sample);
+            if (blockIndex != 0 || sample != 0)
+                maxStep = std::max(maxStep, std::abs(value - previous));
+            previous = value;
+        }
+    }
+    require(maxStep < 0.40f, "rapid quality reversal produced a discontinuity");
 }
 }
 
 int main() {
     testExactPublicHostParameterIds();
     testForeignStateIsRejected();
-    testCommercialQualityModesAndSwitching();
+    testCommercialQualityModesAndQueuedSwitching();
+    testRapidQualityReversal();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

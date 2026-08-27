@@ -62,6 +62,7 @@ private:
     std::array<QualityPath*, 3> qualityPaths { &ecoPath, &normalPath, &highPath };
     juce::AudioBuffer<float> inputScratch;
     juce::AudioBuffer<float> transitionScratch;
+    juce::AudioBuffer<float> qualityWarmupScratch;
     int activeQuality = 1;
     int transitionFrom = 1;
     int transitionTo = 1;

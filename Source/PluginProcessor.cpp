@@ -93,6 +93,7 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 
     inputScratch.setSize(channels, blockSize, false, false, true);
     transitionScratch.setSize(channels, blockSize, false, false, true);
+    qualityWarmupScratch.setSize(channels, blockSize, false, false, true);
     activeQuality = qualityIndex(getParam(parameters, "quality"));
     transitionFrom = activeQuality;
     transitionTo = activeQuality;
@@ -141,18 +142,27 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         }
     }
 
-    if (!crossfadingQuality) {
-        qualityPaths[static_cast<std::size_t>(activeQuality)]->process(inputScratch, buffer, samples, channels, values);
-        return;
+    const auto fromQuality = crossfadingQuality ? transitionFrom : activeQuality;
+    const auto toQuality = crossfadingQuality ? transitionTo : activeQuality;
+    for (int quality = 0; quality < static_cast<int>(qualityPaths.size()); ++quality) {
+        if (quality != fromQuality && quality != toQuality)
+            qualityPaths[static_cast<std::size_t>(quality)]->process(inputScratch, qualityWarmupScratch,
+                                                                       samples, channels, values);
     }
 
-    qualityPaths[static_cast<std::size_t>(transitionFrom)]->process(inputScratch, buffer, samples, channels, values);
-    qualityPaths[static_cast<std::size_t>(transitionTo)]->process(inputScratch, transitionScratch, samples, channels, values);
+    qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, buffer, samples, channels, values);
+    if (!crossfadingQuality)
+        return;
+
+    qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, values);
     auto transitionEndedAt = samples;
     for (int sample = 0; sample < samples; ++sample) {
         const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
-        const auto fromGain = std::cos(juce::MathConstants<float>::halfPi * fraction);
-        const auto toGain = std::sin(juce::MathConstants<float>::halfPi * fraction);
+        const auto equalPowerFrom = std::cos(juce::MathConstants<float>::halfPi * fraction);
+        const auto equalPowerTo = std::sin(juce::MathConstants<float>::halfPi * fraction);
+        const auto gainNormaliser = equalPowerFrom + equalPowerTo;
+        const auto fromGain = equalPowerFrom / gainNormaliser;
+        const auto toGain = equalPowerTo / gainNormaliser;
         for (int channel = 0; channel < channels; ++channel)
             buffer.setSample(channel, sample, buffer.getSample(channel, sample) * fromGain
                                                 + transitionScratch.getSample(channel, sample) * toGain);
