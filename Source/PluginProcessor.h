@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+
 #include "DSP/YinYengDSP.h"
 
 class YinYengAudioProcessor final : public juce::AudioProcessor {
