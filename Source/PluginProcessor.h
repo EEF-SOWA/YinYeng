@@ -5,6 +5,7 @@
 #include "DSP/YinYengDSP.h"
 
 #include <array>
+#include <utility>
 
 struct PluginTestAccess;
 
@@ -53,10 +54,16 @@ private:
         juce::AudioBuffer<float> scratch;
         int latencySamples = 0;
         int compensationSamples = 0;
+        std::size_t processCalls = 0;
     };
 
-    void startQualityTransition(int requestedQuality);
+    void processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset, int numSamples,
+                      int channels, const yinyeng::Parameters& values);
+    void startQualityTransition(int requestedQuality, const yinyeng::Parameters& values);
+    void primeQualityPath(int quality, int channels, const yinyeng::Parameters& values);
+    void appendInputHistory(int numSamples, int channels);
     static int qualityIndex(float value) noexcept;
+    static std::pair<float, float> equalPowerGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
 
     QualityPath ecoPath { 1 };
@@ -64,8 +71,14 @@ private:
     QualityPath highPath { 3 };
     std::array<QualityPath*, 3> qualityPaths { &ecoPath, &normalPath, &highPath };
     juce::AudioBuffer<float> inputScratch;
+    juce::AudioBuffer<float> outputScratch;
     juce::AudioBuffer<float> transitionScratch;
     juce::AudioBuffer<float> qualityWarmupScratch;
+    juce::AudioBuffer<float> inputHistory;
+    juce::AudioBuffer<float> primingScratch;
+    int inputHistoryCapacity = 0;
+    int inputHistoryWritePosition = 0;
+    int inputHistorySize = 0;
     int activeQuality = 1;
     int transitionFrom = 1;
     int transitionTo = 1;

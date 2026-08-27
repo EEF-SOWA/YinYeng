@@ -24,6 +24,7 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
                                 static_cast<juce::uint32>(channels) });
     dsp.prepare(sampleRate * static_cast<double>(1u << stages),
                 static_cast<std::size_t>(maxBlockSize) * (1u << stages));
+    processCalls = 0;
     reset();
 }
 
@@ -37,6 +38,7 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
                                                   juce::AudioBuffer<float>& output,
                                                   int numSamples, int channels,
                                                   const yinyeng::Parameters& values) {
+    ++processCalls;
     for (int channel = 0; channel < channels; ++channel)
         scratch.copyFrom(channel, 0, input, channel, 0, numSamples);
 
@@ -92,8 +94,14 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         path->compensationSamples = maximumLatency - path->latencySamples;
 
     inputScratch.setSize(channels, blockSize, false, false, true);
+    outputScratch.setSize(channels, blockSize, false, false, true);
     transitionScratch.setSize(channels, blockSize, false, false, true);
     qualityWarmupScratch.setSize(channels, blockSize, false, false, true);
+    primingScratch.setSize(channels, blockSize, false, false, true);
+    inputHistoryCapacity = blockSize + maximumLatency + juce::roundToInt(sampleRate * 0.015);
+    inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
+    inputHistoryWritePosition = 0;
+    inputHistorySize = 0;
     activeQuality = qualityIndex(getParam(parameters, "quality"));
     transitionFrom = activeQuality;
     transitionTo = activeQuality;
@@ -119,16 +127,24 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     juce::ScopedNoDenormals noDenormals;
     const auto values = currentParameters();
     const auto channels = juce::jmin(buffer.getNumChannels(), inputScratch.getNumChannels());
-    const auto samples = juce::jmin(buffer.getNumSamples(), inputScratch.getNumSamples());
-    if (channels == 0 || samples == 0)
+    const auto totalSamples = buffer.getNumSamples();
+    if (channels == 0 || totalSamples == 0)
         return;
 
-    for (int channel = 0; channel < channels; ++channel)
-        inputScratch.copyFrom(channel, 0, buffer, channel, 0, samples);
+    const auto preparedBlockSize = inputScratch.getNumSamples();
+    for (int offset = 0; offset < totalSamples; offset += preparedBlockSize) {
+        const auto samples = juce::jmin(preparedBlockSize, totalSamples - offset);
+        for (int channel = 0; channel < channels; ++channel)
+            inputScratch.copyFrom(channel, 0, buffer, channel, offset, samples);
+        processChunk(buffer, offset, samples, channels, values);
+    }
+}
 
+void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset,
+                                         int samples, int channels, const yinyeng::Parameters& values) {
     const auto requestedQuality = qualityIndex(getParam(parameters, "quality"));
     if (!crossfadingQuality && requestedQuality != activeQuality)
-        startQualityTransition(requestedQuality);
+        startQualityTransition(requestedQuality, values);
     else if (crossfadingQuality) {
         if (requestedQuality == transitionTo) {
             pendingQuality = -1;
@@ -146,27 +162,25 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     const auto fromQuality = crossfadingQuality ? transitionFrom : activeQuality;
     const auto toQuality = crossfadingQuality ? transitionTo : activeQuality;
-    for (int quality = 0; quality < static_cast<int>(qualityPaths.size()); ++quality) {
-        if (quality != fromQuality && quality != toQuality)
-            qualityPaths[static_cast<std::size_t>(quality)]->process(inputScratch, qualityWarmupScratch,
-                                                                       samples, channels, values);
-    }
 
-    qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, buffer, samples, channels, values);
-    if (!crossfadingQuality)
+    qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, outputScratch, samples, channels, values);
+    if (!crossfadingQuality) {
+        for (int channel = 0; channel < channels; ++channel)
+            buffer.copyFrom(channel, bufferOffset, outputScratch, channel, 0, samples);
+        appendInputHistory(samples, channels);
         return;
+    }
 
     qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, values);
     auto transitionEndedAt = samples;
     for (int sample = 0; sample < samples; ++sample) {
         const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
-        const auto equalPowerFrom = std::cos(juce::MathConstants<float>::halfPi * fraction);
-        const auto equalPowerTo = std::sin(juce::MathConstants<float>::halfPi * fraction);
-        const auto gainNormaliser = equalPowerFrom + equalPowerTo;
-        const auto fromGain = equalPowerFrom / gainNormaliser;
-        const auto toGain = equalPowerTo / gainNormaliser;
+        // Literal sin/cos gains preserve signal power. Correlated path outputs can
+        // peak by up to 3 dB at the midpoint, so the internal float mix retains
+        // headroom and is left for the existing output gain stage to manage.
+        const auto [fromGain, toGain] = equalPowerGains(fraction);
         for (int channel = 0; channel < channels; ++channel)
-            buffer.setSample(channel, sample, buffer.getSample(channel, sample) * fromGain
+            outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
                                                 + transitionScratch.getSample(channel, sample) * toGain);
         if (++transitionPosition >= transitionSamples) {
             activeQuality = transitionTo;
@@ -180,14 +194,18 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     if (!crossfadingQuality) {
         for (int sample = transitionEndedAt; sample < samples; ++sample) {
             for (int channel = 0; channel < channels; ++channel)
-                buffer.setSample(channel, sample, transitionScratch.getSample(channel, sample));
+                outputScratch.setSample(channel, sample, transitionScratch.getSample(channel, sample));
         }
     }
+
+    for (int channel = 0; channel < channels; ++channel)
+        buffer.copyFrom(channel, bufferOffset, outputScratch, channel, 0, samples);
+    appendInputHistory(samples, channels);
 
     if (!crossfadingQuality && pendingQuality >= 0) {
         const auto nextQuality = pendingQuality;
         pendingQuality = -1;
-        startQualityTransition(nextQuality);
+        startQualityTransition(nextQuality, values);
     }
 }
 
@@ -207,7 +225,39 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     return values;
 }
 
-void YinYengAudioProcessor::startQualityTransition(int requestedQuality) {
+std::pair<float, float> YinYengAudioProcessor::equalPowerGains(float fraction) noexcept {
+    const auto angle = juce::MathConstants<float>::halfPi * juce::jlimit(0.0f, 1.0f, fraction);
+    return { std::cos(angle), std::sin(angle) };
+}
+
+void YinYengAudioProcessor::appendInputHistory(int numSamples, int channels) {
+    for (int sample = 0; sample < numSamples; ++sample) {
+        for (int channel = 0; channel < channels; ++channel)
+            inputHistory.setSample(channel, inputHistoryWritePosition, inputScratch.getSample(channel, sample));
+        inputHistoryWritePosition = (inputHistoryWritePosition + 1) % inputHistoryCapacity;
+        inputHistorySize = juce::jmin(inputHistorySize + 1, inputHistoryCapacity);
+    }
+}
+
+void YinYengAudioProcessor::primeQualityPath(int quality, int channels, const yinyeng::Parameters& values) {
+    auto& path = *qualityPaths[static_cast<std::size_t>(quality)];
+    path.reset();
+    auto readPosition = (inputHistoryWritePosition - inputHistorySize + inputHistoryCapacity) % inputHistoryCapacity;
+    auto remaining = inputHistorySize;
+    while (remaining > 0) {
+        const auto samples = juce::jmin(remaining, primingScratch.getNumSamples());
+        for (int channel = 0; channel < channels; ++channel)
+            for (int sample = 0; sample < samples; ++sample)
+                primingScratch.setSample(channel, sample,
+                                        inputHistory.getSample(channel, (readPosition + sample) % inputHistoryCapacity));
+        path.process(primingScratch, qualityWarmupScratch, samples, channels, values);
+        readPosition = (readPosition + samples) % inputHistoryCapacity;
+        remaining -= samples;
+    }
+}
+
+void YinYengAudioProcessor::startQualityTransition(int requestedQuality, const yinyeng::Parameters& values) {
+    primeQualityPath(requestedQuality, inputScratch.getNumChannels(), values);
     transitionFrom = activeQuality;
     transitionTo = requestedQuality;
     transitionPosition = 0;
