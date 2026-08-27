@@ -269,10 +269,11 @@ void YinYengAudioProcessor::updateMeters(const juce::AudioBuffer<float>& input,
             outputBlockPeak = juce::jmax(outputBlockPeak, std::abs(output.getSample(channel, sample)));
         }
     }
-    inputPeak.store(juce::jmax(inputBlockPeak, inputPeak.load(std::memory_order_relaxed) * meterDecay),
+    const auto decay = std::pow(meterDecay, static_cast<float>(juce::jmax(1, numSamples)));
+    inputPeak.store(juce::jmax(inputBlockPeak, inputPeak.load(std::memory_order_relaxed) * decay),
                     std::memory_order_relaxed);
-    outputPeak.store(juce::jmax(outputBlockPeak, outputPeak.load(std::memory_order_relaxed) * meterDecay),
-                     std::memory_order_relaxed);
+    outputPeak.store(juce::jmax(outputBlockPeak, outputPeak.load(std::memory_order_relaxed) * decay),
+                    std::memory_order_relaxed);
     const auto compensation = qualityPaths[static_cast<std::size_t>(activeQuality)]->dsp.getAutoGainCompensationDb();
     autoGainCompensationDb.store(std::isfinite(compensation) ? compensation : 0.0f, std::memory_order_relaxed);
 }
@@ -381,17 +382,30 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
     if (!sanitized.getChildWithName("PRESETS").isValid())
         sanitized.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
     for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
-        if (sanitized.hasProperty(id))
-            sanitized.setProperty(id, juce::jlimit(0.0f, 1.0f, static_cast<float>(sanitized.getProperty(id))), nullptr);
+        if (sanitized.hasProperty(id)) {
+            if (const auto* parameter = parameters.getParameter(id)) {
+                const auto fallback = parameter->convertFrom0to1(parameter->getValue());
+                const auto value = static_cast<float>(sanitized.getProperty(id));
+                const auto range = parameter->getNormalisableRange();
+                sanitized.setProperty(id, std::isfinite(value)
+                                                ? juce::jlimit(range.start, range.end, value)
+                                                : fallback,
+                                      nullptr);
+            }
+        }
     }
     for (auto preset : sanitized.getChildWithName("PRESETS")) {
         if (preset.getType() != juce::Identifier("PRESET"))
             continue;
         for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
             if (const auto* parameter = parameters.getParameter(id)) {
-                const auto actual = static_cast<float>(preset.getProperty(id, getParam(parameters, id)));
-                const auto normalized = juce::jlimit(0.0f, 1.0f, parameter->convertTo0to1(actual));
-                preset.setProperty(id, parameter->convertFrom0to1(normalized), nullptr);
+                const auto fallback = parameter->convertFrom0to1(parameter->getValue());
+                const auto actual = static_cast<float>(preset.getProperty(id, fallback));
+                const auto range = parameter->getNormalisableRange();
+                preset.setProperty(id, std::isfinite(actual)
+                                                ? juce::jlimit(range.start, range.end, actual)
+                                                : fallback,
+                                   nullptr);
             }
         }
     }
