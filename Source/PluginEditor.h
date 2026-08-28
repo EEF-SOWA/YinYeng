@@ -2,31 +2,104 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+
 #include <array>
 #include <memory>
+#include <vector>
 
-class YinYengAudioProcessorEditor final : public juce::AudioProcessorEditor {
+// Vector-only look and feel for the Yin & Yeng editor. Every control is drawn
+// with paths and gradients so the plug-in ships without image assets.
+class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
+public:
+    YinYengLookAndFeel();
+
+    void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
+                          float sliderPosProportional, float rotaryStartAngle,
+                          float rotaryEndAngle, juce::Slider&) override;
+    void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
+    void drawComboBox(juce::Graphics&, int width, int height, bool,
+                      int, int, int, int, juce::ComboBox&) override;
+    void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
+    juce::Label* createSliderTextBox(juce::Slider&) override;
+    juce::Font getLabelFont(juce::Label&) override;
+
+    static constexpr int macroNone = 0;
+    static constexpr int macroYin = 1;
+    static constexpr int macroYang = 2;
+};
+
+// Slim vertical level meter with a slow-falling peak marker.
+class YinYengMeter final : public juce::Component {
+public:
+    explicit YinYengMeter(bool isOutput);
+    void setLevel(float linearPeak) noexcept;
+    void paint(juce::Graphics&) override;
+
+private:
+    bool output = false;
+    float level = 0.0f;
+    float hold = 0.0f;
+};
+
+class YinYengAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                          private juce::Timer {
 public:
     explicit YinYengAudioProcessorEditor(YinYengAudioProcessor&);
+    ~YinYengAudioProcessorEditor() override;
+
     void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+    struct Caption {
+        juce::String text;
+        juce::Rectangle<int> area;
+        float size = 12.0f;
+        bool centred = true;
+    };
+
+    void timerCallback() override;
+    void configureRotary(juce::Slider&, const juce::String& componentId, const juce::String& title,
+                         const juce::String& tooltip, int macroRole);
+    void buildPresetBrowser();
+    void refreshPresetSelection();
+
     YinYengAudioProcessor& processor;
-    juce::Label title;
-    std::array<juce::Slider, 10> sliders;
-    std::array<juce::Label, 10> labels;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 10> attachments;
-    juce::ComboBox yinAlgorithm;
-    juce::ComboBox algorithm;
-    juce::ComboBox oversampling;
-    juce::Label yinAlgorithmLabel;
-    juce::Label algorithmLabel;
-    juce::Label oversamplingLabel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> yinAlgorithmAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> algorithmAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> oversamplingAttachment;
-    juce::ToggleButton multiband;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> multibandAttachment;
+    YinYengLookAndFeel lookAndFeel;
+    std::unique_ptr<juce::TooltipWindow> tooltipWindow;
+
+    juce::Slider yinMacro;
+    juce::Slider yangMacro;
+    juce::Slider inputTrim;
+    juce::Slider mix;
+    juce::Slider outputTrim;
+    juce::ComboBox quality;
+    juce::ComboBox presetBrowser;
+    juce::ToggleButton autoGain { "AUTO GAIN" };
+    juce::ToggleButton bypass { "BYPASS" };
+    juce::Label compensationReadout;
+    YinYengMeter inputMeter { false };
+    YinYengMeter outputMeter { true };
+
+    std::unique_ptr<SliderAttachment> yinAttachment;
+    std::unique_ptr<SliderAttachment> yangAttachment;
+    std::unique_ptr<SliderAttachment> inputAttachment;
+    std::unique_ptr<SliderAttachment> mixAttachment;
+    std::unique_ptr<SliderAttachment> outputAttachment;
+    std::unique_ptr<ComboBoxAttachment> qualityAttachment;
+    std::unique_ptr<ButtonAttachment> autoGainAttachment;
+    std::unique_ptr<ButtonAttachment> bypassAttachment;
+
+    std::vector<Caption> captions;
+    juce::Rectangle<int> headerArea;
+    juce::Rectangle<int> stageArea;
+    juce::Rectangle<int> stripArea;
+    int presetItemCount = 0;
+    int lastProgram = -1;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)
 };

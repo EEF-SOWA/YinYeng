@@ -68,7 +68,7 @@ if(YINYENG_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE
-        VST3_AUTO_MANIFEST FALSE
+        VST3_AUTO_MANIFEST TRUE
     )
     juce_generate_juce_header(YinYeng)
     target_sources(YinYeng PRIVATE
@@ -87,6 +87,11 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_gui_basics
     )
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    # JUCE 8.0.14 ships VST2 inside juce_audio_plugin_client; this new plugin
+    # has no released VST2 version, so the VST2/VST3 parameter-ID automation
+    # conflict guard is silenced for the VST3 build.
+    target_compile_definitions(YinYeng PRIVATE
+        JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING=1)
 
     if(YINYENG_BUILD_TESTS)
         add_executable(YinYengPluginTests Tests/PluginTests.cpp)
@@ -104,6 +109,21 @@ if(YINYENG_BUILD_PLUGIN)
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
 
         add_executable(YinYengUIShot Tests/UIShot.cpp)
+        add_executable(YinYengEditorContractTests Tests/EditorContractTests.cpp)
+        target_link_libraries(YinYengEditorContractTests PRIVATE
+            YinYeng
+            juce::juce_audio_processors
+            juce::juce_dsp
+            juce::juce_gui_basics
+            juce::juce_graphics
+        )
+        target_include_directories(YinYengEditorContractTests PRIVATE
+            Source
+            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
+        )
+        target_compile_definitions(YinYengEditorContractTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        add_test(NAME YinYengEditorContractTests COMMAND YinYengEditorContractTests)
+
         target_link_libraries(YinYengUIShot PRIVATE
             YinYeng
             juce::juce_audio_processors
