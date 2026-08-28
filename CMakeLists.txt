@@ -35,6 +35,11 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengFactoryPresetTests PRIVATE YinYengDSP)
     target_compile_options(YinYengFactoryPresetTests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME YinYengFactoryPresetTests COMMAND YinYengFactoryPresetTests)
+
+    add_executable(YinYengPresetRenderTests Tests/PresetRenderTests.cpp)
+    target_link_libraries(YinYengPresetRenderTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengPresetRenderTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengPresetRenderTests COMMAND YinYengPresetRenderTests)
 endif()
 
 if(YINYENG_BUILD_PLUGIN)

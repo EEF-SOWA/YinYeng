@@ -9,7 +9,7 @@ constexpr std::array<FactoryPreset, 24> kPresets {{
     { "Body",             PresetCategory::vocal,      0.62f, 0.08f, -0.5f, 0.82f, -0.3f, true,  1 },
     { "Air Without Hype", PresetCategory::vocal,      0.28f, 0.22f,  0.0f, 0.72f, -0.1f, true,  2 },
     { "Intimate",         PresetCategory::vocal,      0.51f, 0.05f, -1.0f, 0.68f,  0.1f, true,  1 },
-    { "Lead Forward",     PresetCategory::vocal,      0.57f, 0.26f,  0.5f, 0.91f, -0.5f, true,  2 },
+    { "Lead Forward",     PresetCategory::vocal,      0.50f, 0.21f,  0.5f, 0.84f, -0.5f, true,  2 },
     { "Parallel Glow",    PresetCategory::vocal,      0.73f, 0.17f,  0.0f, 0.54f,  0.0f, true,  1 },
     { "Punch",            PresetCategory::drum,       0.25f, 0.59f,  0.0f, 0.88f, -0.4f, true,  1 },
     { "Snare Crack",      PresetCategory::drum,       0.19f, 0.74f,  0.8f, 0.82f, -0.6f, true,  2 },
@@ -28,7 +28,7 @@ constexpr std::array<FactoryPreset, 24> kPresets {{
     { "Odd Ritual",       PresetCategory::creative,   0.91f, 0.06f,  0.0f, 0.83f, -0.8f, true,  2 },
     { "Even Bloom",       PresetCategory::creative,   0.12f, 0.89f,  0.0f, 0.80f, -0.7f, true,  2 },
     { "Black & White",    PresetCategory::creative,   0.82f, 0.77f, -1.5f, 0.62f, -0.9f, true,  2 },
-    { "Extreme Parallel", PresetCategory::creative,   1.00f, 0.94f, -2.0f, 0.38f, -1.2f, true,  2 },
+    { "Extreme Parallel", PresetCategory::creative,   1.00f, 0.94f, -2.0f, 0.62f, -1.5f, true,  2 },
 }};
 }
 
