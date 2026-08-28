@@ -1,8 +1,52 @@
 # Yin & Yeng test report
 
-검증일: 2026-08-27
+## 2026-08-28 — 상용급 리디자인 검증
 
-## 결과
+### 실행 결과
+
+| 검증 | 명령 | 결과 |
+|---|---|---|
+| 코어 클린 빌드 (Release, PLUGIN=OFF) | `cmake -S . -B build-core-clean -DYINYENG_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build build-core-clean --parallel 6` | 통과 (경고 없음) |
+| 코어 CTest | `ctest --test-dir build-core-clean --output-on-failure` | 4/4 통과 |
+| 전체 클린 빌드 (Release, VST3/AU/Standalone) | `cmake -S . -B /tmp/YinYengDev-build-plugin-clean -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/YinYengDev-build-plugin-clean --parallel 6` | 통과, `YinYeng_artefacts/Release/VST3/YinYeng.vst3` 생성 |
+| 전체 CTest | `ctest --test-dir /tmp/YinYengDev-build-plugin-clean --output-on-failure` | 6/6 통과 |
+| UI 렌더 3사이즈 육안 검사 | `YinYengUIShot /tmp/yy_uishots` (820×560 / 980×640 / 1180×760) | 통과 — 클리핑·겹침·잘린 라벨 없음 |
+| pluginval `--strictness-level 10` | — | NOT RUN — pluginval unavailable |
+| `auval -v aufx Yy01 Eons` | — | NOT RUN — AU not installed by explicit scope |
+
+### 테스트 스위트 (6종)
+
+- `YinYengDSPTests` — 안전성·유한성·블록 분할 일치·오버샘플링 경로
+- `YinYengLevelMatcherTests` — auto-gain 레벨 매칭(볼륨 착시 방지)
+- `YinYengFactoryPresetTests` — 24 프리셋 이름/값 고유성, 범위, 카테고리 카운트 {6,6,4,4,4}
+- `YinYengPresetRenderTests` — 보컬·킥·스네어·드럼버스 픽스처 렌더 안전성, auto-gain ±6 dB,
+  **Goertzel 스펙트럼 분석으로 YIN=홀수(3·5·7차) / YANG=짝수(2·4·6차) 지배 실증**,
+  크리에이티브 뱅크가 보컬·버스 뱅크보다 THD 1.25배 이상 높음
+- `YinYengPluginTests` — 프로세서/상태 계약
+- `YinYengEditorContractTests` — 에디터 컨트롤·리사이즈 한계 계약
+
+### 하모닉 성격 측정 (220 Hz 사인, 기본 대비 dB)
+
+| 프리셋 | yin | yang | 홀수 배음 | 짝수 배음 |
+|---|---|---|---|---|
+| Odd Ritual | 0.91 | 0.06 | −2.78 dB | −26.03 dB |
+| Even Bloom | 0.12 | 0.89 | −23.55 dB | −6.06 dB |
+| Snare Crack | 0.19 | 0.74 | −19.50 dB | −7.82 dB |
+| Body | 0.62 | 0.08 | −10.00 dB | −25.95 dB |
+
+보수적 뱅크 최대 THD 0.3938 vs 크리에이티브 뱅크 최소 THD 0.5643.
+
+### 수행하지 않은 항목
+
+**Not performed: installation, signing, notarization, installer.** 사용자 지시에 따라
+설치·코드사인은 보류했다. 따라서 DAW 실사용 검증(Task 10)과 `auval`은 아직 미수행이며,
+위 결과는 소스·빌드·자동화 테스트·오프스크린 UI 렌더링 범위의 증거다.
+
+---
+
+## 2026-08-27 (이전 회차)
+
+### 결과
 
 | 검증 | 결과 |
 |---|---|
