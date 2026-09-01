@@ -1,5 +1,78 @@
 # Yin & Yeng test report
 
+## 2026-09-02 — Global Audio Quality Gate MVP
+
+YinYeng 전용 테스트 코드를 복사하지 않고 다른 오디오 프로젝트에서도 재사용할 수 있는
+독립 Python package `tools/audio-quality-gate/`와 프로젝트 adapter `quality/`를 추가했다.
+AQG core는 YinYeng source를 import하지 않으며 JSON + IEEE float32 WAV process protocol로
+제품 DSP와 분리된다. `doctor`, `plan`, `run`, `report` 및 canonical JSON, Markdown, JUnit
+출력을 구현했다.
+
+| 검증 | 결과 |
+|---|---|
+| AQG package unit/E2E | 8/8 통과 |
+| 공백 + `&` 프로젝트 경로 E2E | 통과 |
+| 의도적 RED threshold | `FAILED` 검출 |
+| dependency-free zipapp | `/tmp/aqg-global`, `aqg 0.1.0` 실행 통과 |
+| WDF ON AQG core | 13/13 required checks 통과 |
+| WDF ON native CTest import | 4/4 통과 |
+| WDF OFF AQG core | 13/13 required checks 통과 |
+| WDF OFF native CTest import | 4/4 통과 |
+| missing renderer taxonomy | `BLOCKED` / overall `INCOMPLETE` 확인 |
+
+WDF ON 주요 metric은 YIN H3/H2 `98.824`, YANG H2/H3 `577.608`, harmonic density
+quiet/medium/loud `0.012781/0.047521/0.219694`, transient attack/sustain density ratio
+`0.863880`, low/presence residual RMS `0.008095/0.073408`이다. WDF OFF도 같은 gate를
+통과했다.
+
+WDF ON fresh configure는 실행 환경의 DNS 차단으로 dependency clone에 실패했다. 기존
+검증 cache의 정확한 고정 commit
+`43bcd295e8403de913f9966f4fd7ff9d17c9f1a5`를 확인한 뒤 source override로 재현했다.
+
+검증 산출물:
+
+- WDF ON: `/tmp/yinyeng-aqg-on-cached.FhjBWM/final-report/`
+- WDF OFF: `/tmp/yinyeng-aqg-off.0ykpKK/final-report/`
+
+미구현/미수행: 별도 글로벌 저장소 추출, FFT alias·latency·performance analyzer,
+preset matrix, artifact/서명 검사, pluginval, auval, UI/DAW/청취. AQG core pass는 이
+후속 증거를 의미하지 않는다.
+
+## 2026-09-02 — Harmonic Engine V2 Phase 1-3
+
+레벨에 따라 배음 밀도가 뒤집히던 원인을 수정하고, chowdsp_wdf 기반의
+even-symmetric 단일 다이오드 residual을 YANG에 25% 혼합했다. 원래 단일 다이오드
+출력은 odd 성분도 포함하므로 `(f(x)+f(-x))/2` 투영으로 공개 계약(YANG=짝수)을
+보존했다. 외부 dependency는 commit
+`43bcd295e8403de913f9966f4fd7ff9d17c9f1a5`에 고정했고 BSD-3-Clause 고지를
+`THIRD_PARTY_NOTICES.md`에 추가했다.
+
+또한 raw Chebyshev의 선형항이 중간 레벨 기본음을 상쇄하던 경로를 cubic/quintic
+residual로 교체하고, 최대 drive를 7x에서 3.5x로 낮췄다. harmonic density는
+입력 amplitude 0.05/0.25/0.80에서 0.0128/0.0475/0.2197로 단조 증가한다.
+transient 제어는 fast/slow 차이를 레벨 정규화하고 harmonic input만 최대 87% 보호해
+attack/sustain residual density 0.0371/0.0430을 기록했다.
+
+| 검증 | 결과 |
+|---|---|
+| WDF ON DSP Release CTest | 4/4 통과 |
+| WDF OFF fallback DSP Release CTest | 4/4 통과 |
+| Universal-2 VST3/AU/Standalone 빌드 | 통과 |
+| 산출물 아키텍처 | arm64 + x86_64 확인 |
+| VST3 ad-hoc codesign strict verify | 통과 |
+| 전체 Release CTest | 8/8 통과 |
+| 48/192 kHz transient timing invariance | 통과 |
+| WDF digital silence/even symmetry/non-finite containment | 통과 |
+| 14 kHz alias probe (Eco/Normal/High) | 1.024e-2 / 2.016e-5 / 9.708e-6 |
+| 96-preset core render, WDF ON/OFF | 1.64s / 1.22s real (단일 실행, 약 35% overhead) |
+
+전체 검증 빌드: `/tmp/yinyeng-full-v2.xFg8fk/build`
+
+미수행: 설치, pluginval, auval host discovery, Developer ID 서명/공증, 실제 DAW
+로딩 및 A/B 청취. Phase 4 멀티밴드와 Phase 5 triode/neural 제품 통합은 청취 및
+reference-data gate 전까지 보류한다. 위 core render 시간은 동일 머신 단일 실행이며
+실제 DAW 세션의 CPU 사용률을 뜻하지 않는다.
+
 ## 2026-09-01 — 메인 체크아웃 완성 검증
 
 메인 브랜치에 상용 리디자인 구현을 통합하고, 기존 메인 WIP는 `stash@{0}`

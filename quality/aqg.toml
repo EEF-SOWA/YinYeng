@@ -1,0 +1,225 @@
+schema_version = 1
+project_id = "com.eonaudio.yinyeng"
+display_name = "YinYeng"
+kind = "effect"
+profiles = ["dsp/base", "effect/base", "nonlinear/saturator"]
+
+[adapter]
+protocol = 1
+command = [
+  "python3", "{project_root}/quality/adapter/yinyeng_adapter.py",
+  "--renderer", "{build_dir}/YinYengQualityRender"
+]
+timeout_seconds = 120
+
+[native.ctest]
+command = ["ctest", "--test-dir", "{build_dir}", "--output-on-failure"]
+timeout_seconds = 300
+
+[[suites]]
+id = "smoke"
+required = [
+  "native.ctest",
+  "dsp.digital_silence",
+  "dsp.non_finite_containment",
+  "dsp.output_safety"
+]
+
+[[suites]]
+id = "core"
+extends = "smoke"
+required = [
+  "yinyeng.yin_odd_dominance",
+  "yinyeng.yang_even_dominance",
+  "yinyeng.harmonic_growth",
+  "yinyeng.harmonic_growth_bound",
+  "yinyeng.transient_peak",
+  "yinyeng.transient_protection",
+  "yinyeng.low_bass_protection"
+]
+
+[[cases]]
+id = "silence-yang"
+fixture = "silence"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 4096
+parameters = { yin = 0.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "nonfinite-both"
+fixture = "nonfinite"
+sample_rate = 48000
+block_pattern = [4, 7, 31]
+duration_samples = 256
+parameters = { yin = 1.0, yang = 1.0, inputDb = 12.0, mix = 1.0, outputDb = 12.0, autoGain = true }
+
+[[cases]]
+id = "yin-only-375hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 0.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "yang-only-375hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.3
+parameters = { yin = 0.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "both-quiet"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.05
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "both-medium"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.25
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "both-loud"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.8
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "transient-both"
+fixture = "decaying_sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 4096
+frequency_hz = 180.0
+amplitude = 1.0
+decay_per_duration = 3.0
+attack_samples = 256
+sustain_start = 2048
+sustain_samples = 2048
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "low-bass-80hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 80.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "presence-2000hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 2000.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[rules]]
+id = "dsp.digital_silence"
+tier = "Q1"
+metric = "amplitude.peak"
+case = "silence-yang"
+operator = "lte"
+threshold = 1.0e-7
+
+[[rules]]
+id = "dsp.non_finite_containment"
+tier = "Q1"
+metric = "samples.finite"
+case = "nonfinite-both"
+operator = "finite"
+
+[[rules]]
+id = "dsp.output_safety"
+tier = "Q1"
+metric = "amplitude.peak"
+case = "both-loud"
+operator = "lte"
+threshold = 4.0
+
+[[rules]]
+id = "yinyeng.yin_odd_dominance"
+tier = "Q1"
+metric = "harmonics.h3_over_h2"
+case = "yin-only-375hz"
+operator = "gte"
+threshold = 4.0
+
+[[rules]]
+id = "yinyeng.yang_even_dominance"
+tier = "Q1"
+metric = "harmonics.h2_over_h3"
+case = "yang-only-375hz"
+operator = "gte"
+threshold = 2.0
+
+[[rules]]
+id = "yinyeng.harmonic_growth"
+tier = "Q1"
+metric = "harmonics.density_h2_h7"
+case_group = ["both-quiet", "both-medium", "both-loud"]
+operator = "monotonic"
+direction = "increasing"
+
+[[rules]]
+id = "yinyeng.harmonic_growth_bound"
+tier = "Q1"
+metric = "harmonics.density_h2_h7"
+case = "both-loud"
+operator = "lt"
+threshold = 4.0
+
+[[rules]]
+id = "yinyeng.transient_peak"
+tier = "Q1"
+metric = "transient.attack_peak_ratio"
+case = "transient-both"
+operator = "gte"
+threshold = 0.85
+
+[[rules]]
+id = "yinyeng.transient_protection"
+tier = "Q1"
+metric = "transient.attack_density_over_sustain_density"
+case = "transient-both"
+operator = "lt"
+threshold = 1.0
+
+[[rules]]
+id = "yinyeng.low_bass_protection"
+tier = "Q1"
+metric = "residual.rms"
+case_group = ["low-bass-80hz", "presence-2000hz"]
+operator = "ratio_lt"
+threshold = 0.65

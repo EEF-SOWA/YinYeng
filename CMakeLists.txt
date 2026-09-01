@@ -16,6 +16,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(YINYENG_BUILD_PLUGIN "Build JUCE plug-in targets" ON)
 option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 option(YINYENG_ENABLE_WDF "Enable the circuit-modelled YANG residual" ON)
+option(YINYENG_BUILD_QUALITY_ADAPTER "Build the AQG offline renderer" ${YINYENG_BUILD_TESTS})
 
 if(YINYENG_ENABLE_WDF)
     include(FetchContent)
@@ -43,6 +44,15 @@ if(YINYENG_ENABLE_WDF)
     target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=1)
 else()
     target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=0)
+endif()
+
+if(YINYENG_BUILD_QUALITY_ADAPTER)
+    add_executable(YinYengQualityRender
+        quality/adapter/YinYengQualityRender.cpp
+    )
+    target_link_libraries(YinYengQualityRender PRIVATE YinYengDSP)
+    target_compile_features(YinYengQualityRender PRIVATE cxx_std_20)
+    target_compile_options(YinYengQualityRender PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 if(YINYENG_BUILD_TESTS)

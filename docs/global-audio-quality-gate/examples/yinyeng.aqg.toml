@@ -1,0 +1,290 @@
+# DESIGN EXAMPLE ONLY — the global `aqg` CLI and adapter are not implemented yet.
+schema_version = 1
+project_id = "com.eonaudio.yinyeng"
+display_name = "YinYeng"
+kind = "effect"
+profiles = ["dsp/base", "effect/base", "nonlinear/saturator", "platform/macos-plugin", "ui/juce"]
+
+[paths]
+result_dir = "quality-results"
+baseline_dir = "quality/baselines"
+
+[build]
+configure = [
+  "cmake", "-S", "{project_root}", "-B", "{build_dir}",
+  "-DCMAKE_BUILD_TYPE=Release", "-DYINYENG_BUILD_TESTS=ON"
+]
+command = ["cmake", "--build", "{build_dir}", "--parallel", "4"]
+test = ["ctest", "--test-dir", "{build_dir}", "--output-on-failure"]
+
+[[build.variants]]
+id = "wdf-on"
+options = ["-DYINYENG_ENABLE_WDF=ON"]
+
+[[build.variants]]
+id = "wdf-off"
+options = ["-DYINYENG_ENABLE_WDF=OFF"]
+
+[adapter]
+command = ["{build_dir}/YinYengQualityAdapter"]
+protocol = 1
+timeout_seconds = 120
+
+[[suites]]
+id = "smoke"
+required = [
+  "native.ctest",
+  "dsp.digital_silence",
+  "dsp.non_finite_containment",
+  "dsp.output_safety"
+]
+
+[[suites]]
+id = "core"
+extends = "smoke"
+required = [
+  "dsp.reset_determinism",
+  "dsp.block_invariance",
+  "dsp.rate_invariance",
+  "yinyeng.yin_odd_dominance",
+  "yinyeng.yang_even_dominance",
+  "yinyeng.harmonic_growth",
+  "yinyeng.transient_protection",
+  "yinyeng.low_bass_protection",
+  "yinyeng.quality_alias_order",
+  "yinyeng.preset_render_finite",
+  "yinyeng.preset_output_bound",
+  "yinyeng.preset_identity"
+]
+
+[[suites]]
+id = "release"
+extends = "core"
+required = [
+  "artifact.vst3_manifest",
+  "artifact.universal2",
+  "platform.codesign_verify",
+  "platform.pluginval",
+  "platform.auval"
+]
+advisory = ["ui.render_matrix", "perf.realtime_factor"]
+
+[[cases]]
+id = "yin-only-375hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 0.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "yang-only-375hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.3
+parameters = { yin = 0.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "both-quiet"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.05
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "both-medium"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.25
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "both-loud"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 375.0
+amplitude = 0.8
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "transient-both"
+fixture = "decaying_sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 4096
+frequency_hz = 180.0
+amplitude = 0.8
+decay_per_duration = 3.0
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "low-bass-80hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 80.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "presence-2000hz"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 2000.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
+
+[[cases]]
+id = "quality-eco"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 14000.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, quality = 0, autoGain = false }
+
+[[cases]]
+id = "quality-normal"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 14000.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, quality = 1, autoGain = false }
+
+[[cases]]
+id = "quality-high"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 8192
+warmup_samples = 1024
+frequency_hz = 14000.0
+amplitude = 0.3
+parameters = { yin = 1.0, yang = 1.0, mix = 1.0, quality = 2, autoGain = false }
+
+[[case_matrices]]
+id = "preset-render-matrix"
+fixture_set = ["vocal", "kick", "snare", "drum_bus"]
+preset_selector = "all"
+max_cases = 96
+sample_rate = 48000
+block_pattern = [256]
+duration_samples = 48000
+warmup_samples = 4800
+
+[[rules]]
+id = "yinyeng.yin_odd_dominance"
+metric = "harmonics.h3_over_h2"
+case = "yin-only-375hz"
+operator = "gte"
+threshold = 4.0
+severity = "required"
+
+[[rules]]
+id = "yinyeng.transient_protection"
+metric = "transient.attack_density_over_sustain_density"
+case = "transient-both"
+operator = "lt"
+threshold = 1.0
+severity = "required"
+
+[[rules]]
+id = "yinyeng.low_bass_protection"
+metric = "residual.rms"
+case_group = ["low-bass-80hz", "presence-2000hz"]
+operator = "ratio_lt"
+threshold = 0.65
+severity = "required"
+
+[[rules]]
+id = "yinyeng.yang_even_dominance"
+metric = "harmonics.h2_over_h3"
+case = "yang-only-375hz"
+operator = "gte"
+threshold = 2.0
+severity = "required"
+
+[[rules]]
+id = "yinyeng.harmonic_growth"
+metric = "harmonics.density_h2_h7"
+case_group = ["both-quiet", "both-medium", "both-loud"]
+operator = "monotonic"
+direction = "increasing"
+severity = "required"
+
+[[rules]]
+id = "yinyeng.quality_alias_order"
+metric = "alias.energy_ratio"
+case_group = ["quality-eco", "quality-normal", "quality-high"]
+operator = "ordered"
+direction = "decreasing"
+severity = "required"
+
+[[rules]]
+id = "yinyeng.preset_render_finite"
+metric = "samples.finite"
+case_matrix = "preset-render-matrix"
+operator = "finite"
+severity = "required"
+
+[[rules]]
+id = "yinyeng.preset_output_bound"
+metric = "amplitude.peak"
+case_matrix = "preset-render-matrix"
+operator = "lte"
+threshold = 4.0
+severity = "required"
+
+[[rules]]
+id = "yinyeng.preset_identity"
+metric = "render.quantized_fingerprint"
+case_matrix = "preset-render-matrix"
+operator = "unique"
+group_by = "fixture"
+severity = "required"
+
+[[artifacts]]
+id = "vst3"
+path = "{build_dir}/YinYeng_artefacts/Release/VST3/YinYeng.vst3"
+kind = "vst3"
+
+[[artifacts]]
+id = "au"
+path = "{build_dir}/YinYeng_artefacts/Release/AU/YinYeng.component"
+kind = "audio-unit"
+
+[validators.pluginval]
+command = ["{pluginval}", "--strictness-level", "10", "--validate", "{artifact:vst3}"]
+required_for = ["release"]
+
+[validators.auval]
+command = ["auval", "-v", "aufx", "Yy01", "Eons"]
+required_for = ["release"]

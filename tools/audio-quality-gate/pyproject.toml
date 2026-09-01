@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eon-audio-quality-gate"
+version = "0.1.0"
+description = "Framework-neutral offline quality gates for audio DSP projects"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "EON Audio Systems" }]
+dependencies = []
+
+[project.scripts]
+aqg = "aqg.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/aqg/schemas" = ["schemas/*.json"]

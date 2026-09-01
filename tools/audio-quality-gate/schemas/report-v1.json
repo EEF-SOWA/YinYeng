@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eonaudio.systems/aqg/report-v1.json",
+  "title": "AQG Canonical Report v1",
+  "type": "object",
+  "required": ["schema_version", "run_id", "tool", "project", "suite", "checks", "overall_status"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "overall_status": {"enum": ["PASSED", "FAILED", "INCOMPLETE"]},
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["check_id", "tier", "severity", "status"],
+        "properties": {
+          "status": {"enum": ["PASS", "FAIL", "ERROR", "BLOCKED", "NOT_RUN", "WAIVED"]},
+          "severity": {"enum": ["required", "advisory"]},
+          "tier": {"enum": ["Q0", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6"]}
+        }
+      }
+    }
+  }
+}
