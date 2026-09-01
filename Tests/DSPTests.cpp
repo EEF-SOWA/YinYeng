@@ -1,4 +1,5 @@
 #include "DSP/YinYengDSP.h"
+#include "DSP/AnalogEvenStage.h"
 
 #include <array>
 #include <cmath>
@@ -189,6 +190,32 @@ void testYangDoesNotGenerateFromDigitalSilence() {
     processAndRequireSilence();
 }
 
+void testAnalogEvenStagePreservesEvenSymmetry() {
+    yinyeng::AnalogEvenStage stage;
+    stage.prepare(48000.0);
+
+    require(std::abs(stage.process(0.0f)) <= 1.0e-7f,
+            "analogue even stage generated signal from digital silence");
+    for (float value : { 0.05f, 0.25f, 0.75f, 1.0f }) {
+        stage.reset();
+        const auto positive = stage.process(value);
+        stage.reset();
+        const auto negative = stage.process(-value);
+        require(std::isfinite(positive) && std::isfinite(negative),
+                "analogue even stage produced a non-finite sample");
+        require(std::abs(positive - negative) <= 1.0e-6f,
+                "analogue even stage leaked an odd transfer component");
+#if YINYENG_ENABLE_WDF
+        require(std::abs(positive) > 1.0e-7f,
+                "enabled WDF stage produced no circuit residual");
+#endif
+    }
+
+    stage.reset();
+    require(std::isfinite(stage.process(std::numeric_limits<float>::infinity())),
+            "analogue even stage did not contain non-finite input");
+}
+
 float yangResidualAfterSeconds(double sampleRate, double seconds) {
     yinyeng::HarmonicEngine engine;
     engine.prepare(sampleRate);
@@ -275,6 +302,67 @@ float rms(const std::vector<float>& signal, std::size_t start, std::size_t count
     return static_cast<float>(std::sqrt(sum / static_cast<double>(n)));
 }
 
+float peakMagnitude(const std::vector<float>& signal, std::size_t start, std::size_t count) {
+    const auto end = std::min(signal.size(), start + count);
+    float peak = 0.0f;
+    for (std::size_t index = start; index < end; ++index)
+        peak = std::max(peak, std::abs(signal[index]));
+    return peak;
+}
+
+float harmonicDensity(const std::vector<float>& signal,
+                      std::size_t warmup,
+                      std::size_t analysis,
+                      float fundamentalHz,
+                      float sampleRateHz) {
+    const auto fundamental = toneMagnitude(signal, warmup, analysis,
+                                           fundamentalHz, sampleRateHz);
+    double harmonicEnergy = 0.0;
+    for (int harmonic = 2; harmonic <= 7; ++harmonic) {
+        const auto magnitude = toneMagnitude(signal, warmup, analysis,
+                                             fundamentalHz * harmonic,
+                                             sampleRateHz);
+        harmonicEnergy += static_cast<double>(magnitude) * magnitude;
+    }
+    return static_cast<float>(std::sqrt(harmonicEnergy)
+                              / std::max(fundamental, 1.0e-9f));
+}
+
+void testHarmonicDensityTracksInputLevel() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 8192;
+    constexpr std::size_t warmup = 1024;
+    constexpr std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters both;
+    both.yin = 1.0f;
+    both.yang = 1.0f;
+    both.mix = 1.0f;
+    both.autoGain = false;
+
+    const auto quiet = harmonicDensity(renderTone(both, toneHz, sampleRateHz,
+                                                   numSamples, 0.05f),
+                                       warmup, analysis, toneHz, sampleRateHz);
+    const auto medium = harmonicDensity(renderTone(both, toneHz, sampleRateHz,
+                                                    numSamples, 0.25f),
+                                        warmup, analysis, toneHz, sampleRateHz);
+    const auto loud = harmonicDensity(renderTone(both, toneHz, sampleRateHz,
+                                                  numSamples, 0.80f),
+                                      warmup, analysis, toneHz, sampleRateHz);
+
+    std::cout << "  harmonic density quiet=" << quiet
+              << " medium=" << medium
+              << " loud=" << loud << '\n';
+
+    require(std::isfinite(quiet) && std::isfinite(medium) && std::isfinite(loud),
+            "level-dependent harmonic density was not finite");
+    require(quiet < medium && medium < loud,
+            "harmonic density did not rise monotonically with input level");
+    require(loud < 4.0f,
+            "high-level harmonic density exceeded the bounded safety contract");
+}
+
 void testFrequencyShapingPreservesBass() {
     const float sampleRateHz = 48000.0f;
     const std::size_t numSamples = 8192;
@@ -332,17 +420,90 @@ void testTransientAndSustainPreserved() {
     auto right = dry;
     processor.processStereo(processed.data(), right.data(), numSamples);
 
-    const auto dryPeak = std::abs(dry.front());
-    const auto processedPeak = std::abs(processed.front());
+    constexpr std::size_t attackWindow = 256;
+    const auto dryPeak = peakMagnitude(dry, 0, attackWindow);
+    const auto processedPeak = peakMagnitude(processed, 0, attackWindow);
     require(processedPeak >= dryPeak * 0.85f,
             "transient-aware processing removed the attack");
+
+    std::vector<float> residual(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        residual[index] = processed[index] - dry[index];
+
+    const auto attackDryRms = rms(dry, 0, attackWindow);
+    const auto attackResidualRms = rms(residual, 0, attackWindow);
 
     const std::size_t tailStart = numSamples / 2;
     const std::size_t tailCount = numSamples - tailStart;
     const auto dryTailRms = rms(dry, tailStart, tailCount);
     const auto processedTailRms = rms(processed, tailStart, tailCount);
+    const auto tailResidualRms = rms(residual, tailStart, tailCount);
+    const auto attackDensity = attackResidualRms / std::max(attackDryRms, 1.0e-9f);
+    const auto tailDensity = tailResidualRms / std::max(dryTailRms, 1.0e-9f);
+    std::cout << "  transient density attack=" << attackDensity
+              << " sustain=" << tailDensity << '\n';
     require(processedTailRms > dryTailRms,
             "YIN did not add sustain density");
+    require(attackDensity < tailDensity,
+            "transient shaping did not preserve more attack than sustain");
+}
+
+struct TransientProfile {
+    float attackDensity = 0.0f;
+    float sustainDensity = 0.0f;
+};
+
+TransientProfile renderTransientProfile(float sampleRateHz) {
+    const auto numSamples = static_cast<std::size_t>(std::llround(sampleRateHz * 0.100f));
+    const auto attackSamples = static_cast<std::size_t>(std::llround(sampleRateHz * 0.005f));
+    const auto sustainStart = static_cast<std::size_t>(std::llround(sampleRateHz * 0.050f));
+    const auto sustainSamples = static_cast<std::size_t>(std::llround(sampleRateHz * 0.030f));
+
+    yinyeng::Parameters both;
+    both.yin = 1.0f;
+    both.yang = 1.0f;
+    both.mix = 1.0f;
+    both.autoGain = false;
+
+    std::vector<float> dry(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto time = static_cast<float>(index) / sampleRateHz;
+        dry[index] = std::exp(-24.0f * time)
+                   * std::sin(2.0f * static_cast<float>(M_PI) * 180.0f * time);
+    }
+
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, 256);
+    processor.setParameters(both);
+    auto processed = dry;
+    auto right = dry;
+    processor.processStereo(processed.data(), right.data(), processed.size());
+
+    std::vector<float> residual(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        residual[index] = processed[index] - dry[index];
+
+    return {
+        rms(residual, 0, attackSamples)
+            / std::max(rms(dry, 0, attackSamples), 1.0e-9f),
+        rms(residual, sustainStart, sustainSamples)
+            / std::max(rms(dry, sustainStart, sustainSamples), 1.0e-9f)
+    };
+}
+
+void testTransientTimingIsSampleRateInvariant() {
+    const auto profile48k = renderTransientProfile(48000.0f);
+    const auto profile192k = renderTransientProfile(192000.0f);
+    const auto relativeDifference = [](float a, float b) {
+        return std::abs(a - b) / std::max({ a, b, 1.0e-9f });
+    };
+
+    require(relativeDifference(profile48k.attackDensity,
+                               profile192k.attackDensity) < 0.15f,
+            "transient attack density changed materially with sample rate");
+    require(relativeDifference(profile48k.sustainDensity,
+                               profile192k.sustainDensity) < 0.15f,
+            "transient sustain density changed materially with sample rate");
 }
 
 float renderAutoGainCompensationDb(bool antiphase) {
@@ -435,12 +596,15 @@ int main() {
     testFiniteExtremeSamplesDoNotOverflow();
     testNonFiniteInputIsContained();
     testYangDoesNotGenerateFromDigitalSilence();
+    testAnalogEvenStagePreservesEvenSymmetry();
     testYangDcResponseIsSampleRateInvariant();
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();
     testHarmonicGrowthIsBoundedAtHighLevel();
+    testHarmonicDensityTracksInputLevel();
     testFrequencyShapingPreservesBass();
     testTransientAndSustainPreserved();
+    testTransientTimingIsSampleRateInvariant();
     testAutoGainIsIndependentOfStereoPhase();
     testContinuousParameterAutomationIsSmoothed();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";

@@ -598,7 +598,8 @@ void requireBlockMatches(const std::vector<float>& actual, const std::vector<flo
 }
 
 std::vector<float> renderQuality(int quality, float frequencyHz, std::size_t samples,
-                                 float* largestStep = nullptr) {
+                                 float* largestStep = nullptr,
+                                 float inputAmplitude = 0.30f) {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     constexpr double sampleRate = 48000.0;
     processor->prepareToPlay(sampleRate, 128);
@@ -616,8 +617,9 @@ std::vector<float> renderQuality(int quality, float frequencyHz, std::size_t sam
         juce::AudioBuffer<float> block(2, count);
         for (int sample = 0; sample < count; ++sample) {
             const auto index = offset + static_cast<std::size_t>(sample);
-            const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * frequencyHz
-                                                * static_cast<float>(index) / static_cast<float>(sampleRate));
+            const auto value = inputAmplitude
+                             * std::sin(2.0f * static_cast<float>(M_PI) * frequencyHz
+                                        * static_cast<float>(index) / static_cast<float>(sampleRate));
             block.setSample(0, sample, value);
             block.setSample(1, sample, value);
         }
@@ -659,15 +661,22 @@ void testCommercialQualityModesAndQueuedSwitching() {
             "quality choices are not Eco, Normal, High");
 
     constexpr std::size_t samples = 16384;
-    const auto eco = renderQuality(0, 14000.0f, samples);
-    const auto normal = renderQuality(1, 14000.0f, samples);
-    const auto high = renderQuality(2, 14000.0f, samples);
+    constexpr float aliasProbeAmplitude = 0.80f;
+    const auto eco = renderQuality(0, 14000.0f, samples, nullptr, aliasProbeAmplitude);
+    const auto normal = renderQuality(1, 14000.0f, samples, nullptr, aliasProbeAmplitude);
+    const auto high = renderQuality(2, 14000.0f, samples, nullptr, aliasProbeAmplitude);
     const auto aliasEnergy = [](const std::vector<float>& signal) {
         return toneMagnitude(signal, 4096, 16000.0f);
     };
-    require(aliasEnergy(normal) < aliasEnergy(eco) * 0.90f,
+    const auto ecoAlias = aliasEnergy(eco);
+    const auto normalAlias = aliasEnergy(normal);
+    const auto highAlias = aliasEnergy(high);
+    std::cout << "  alias energy eco=" << ecoAlias
+              << " normal=" << normalAlias
+              << " high=" << highAlias << '\n';
+    require(normalAlias < ecoAlias * 0.90f,
             "Normal quality did not reduce alias energy against Eco");
-    require(aliasEnergy(high) < aliasEnergy(normal) * 0.90f,
+    require(highAlias < normalAlias * 0.90f,
             "High quality did not reduce alias energy against Normal");
 
     int reportedLatency = -1;

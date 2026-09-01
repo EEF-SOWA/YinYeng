@@ -15,16 +15,35 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(YINYENG_BUILD_PLUGIN "Build JUCE plug-in targets" ON)
 option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
+option(YINYENG_ENABLE_WDF "Enable the circuit-modelled YANG residual" ON)
+
+if(YINYENG_ENABLE_WDF)
+    include(FetchContent)
+    set(CHOWDSP_WDF_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(CHOWDSP_WDF_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(chowdsp_wdf
+        GIT_REPOSITORY https://github.com/Chowdhury-DSP/chowdsp_wdf.git
+        GIT_TAG 43bcd295e8403de913f9966f4fd7ff9d17c9f1a5
+    )
+    FetchContent_MakeAvailable(chowdsp_wdf)
+endif()
 
 add_library(YinYengDSP STATIC
     Source/DSP/YinYengDSP.cpp
     Source/DSP/HarmonicEngine.cpp
+    Source/DSP/AnalogEvenStage.cpp
     Source/DSP/LevelMatcher.cpp
     Source/Presets/FactoryPresets.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
 target_compile_options(YinYengDSP PRIVATE -Wall -Wextra -Wpedantic)
+if(YINYENG_ENABLE_WDF)
+    target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)
+    target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=1)
+else()
+    target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=0)
+endif()
 
 if(YINYENG_BUILD_TESTS)
     enable_testing()
@@ -92,8 +111,10 @@ if(YINYENG_BUILD_PLUGIN)
         Source/PluginEditor.cpp
     )
     target_include_directories(YinYeng PRIVATE Source)
+    # PluginProcessor.h exposes YinYengDSP types, so consumers such as the
+    # editor/plugin contract tests also need its transitive include contract.
+    target_link_libraries(YinYeng PUBLIC YinYengDSP)
     target_link_libraries(YinYeng PRIVATE
-        YinYengDSP
         juce::juce_audio_basics
         juce::juce_audio_processors
         juce::juce_audio_plugin_client

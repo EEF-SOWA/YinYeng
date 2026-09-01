@@ -1,45 +1,59 @@
-# Yin & Yeng architecture
+# YinYeng architecture
 
-Yin & Yeng is a real-time stereo harmonic processor. The implementation keeps
-the audio-thread core independent of JUCE (`YinYengDSP`) and uses a thin JUCE
-adapter for plug-in hosting, automation, and state serialization.
+YinYeng is a real-time stereo harmonic processor. The audio-thread core is a
+JUCE-independent static library (`YinYengDSP`); the JUCE layer owns hosting,
+automation, oversampling, state serialization, and the editor.
 
 ```mermaid
 flowchart LR
     H[DAW / JUCE host] --> P[PluginProcessor]
-    P --> I[Input trim + parameter smoothing]
-    I --> OS[2x/4x interpolation oversampling]
-    OS --> R{Band router}
-    R --> Y[Yin: polynomial harmonic enhancer]
-    R --> G[Yang: dual-stage creative distortion]
-    Y --> T[Tape model: bias, saturation, memory]
-    G --> T
-    T --> W[Dry/wet + output trim]
-    W --> H
+    P --> O[2x / 4x / 8x FIR oversampling]
+    O --> I[Input trim + 10 ms parameter smoothing]
+    I --> B[200 Hz low-band protection]
+    B --> D[Transient density control]
+    D --> YIN[YIN: cubic + quintic odd residual]
+    D --> YANG[YANG: polynomial + WDF even residual]
+    YIN --> DC[Per-path DC blocking]
+    YANG --> DC
+    DC --> L[Power-linked Auto Gain]
+    L --> M[Equal-power wet/dry + output trim]
+    M --> H
 ```
 
 ## Module boundaries
 
-- `Source/DSP/YinYengDSP.*`: allocation-free DSP state and processing. It
-  contains the Yin waveshaper, Yang algorithm selector, optional three-band
-  router, tape memory filter, oversampling, smoothing, and safety clamps.
-- `Source/PluginProcessor.*`: JUCE `AudioProcessor` adapter. The
-  `AudioProcessorValueTreeState` is the single source of truth for automation,
-  presets, and host state restoration.
-- `Source/PluginEditor.*`: intentionally small UI shell; controls can be added
-  without coupling them to the DSP implementation.
-- `Tests/DSPTests.cpp`: host-independent smoke and safety tests run by CTest.
+- `Source/DSP/HarmonicEngine.*`: bounded odd/even residual generation,
+  program envelope, and DC blocking.
+- `Source/DSP/AnalogEvenStage.*`: allocation-free chowdsp_wdf single-diode
+  circuit. It evaluates both input polarities and projects the circuit transfer
+  onto its even-symmetric component so YANG cannot leak an odd transfer term.
+- `Source/DSP/YinYengDSP.*`: input safety, low-band protection, normalised
+  fast/slow transient control, smoothing, wet/dry, and level-matcher routing.
+- `Source/DSP/LevelMatcher.*`: stereo-power-linked auto-gain analysis.
+- `Source/PluginProcessor.*`: JUCE host adapter and 2x/4x/8x FIR half-band
+  quality paths with equal latency and bounded quality crossfades.
+- `Source/PluginEditor.*`: resizeable Taiji-based interface.
 
-## Processing contract
+## Real-time contract
 
-`Processor::prepare()` must be called before `processStereo()`. The latter is
-real-time safe: it performs no allocation, I/O, or locking. Parameters are
-clamped at the boundary and smoothed over 10 ms. Output is finite and limited
-to ±4.0 to prevent runaway values during development.
+`prepare()` initialises every recursive state before processing. The audio
+callback performs no allocation, lock, file/network I/O, or logging. Non-finite
+host samples are replaced before entering filters or envelopes. WDF topology is
+constructed with static template members; sample processing only updates scalar
+wave variables. Parameter IDs and the yin/yang 0..1 macro contract remain stable.
 
-The current implementation follows the planned delivery order: Yin MVP,
-Yang dual-stage algorithms, oversampling/output protection, multiband routing,
-and tape memory. Oversampling currently uses linear sub-sample interpolation
-followed by a bounded 7-tap anti-alias FIR; each multiband lane now owns an
-independent tape memory/filter state. Production follow-up is a fully polyphase
-half-band bank and offline golden-file/aliasing measurements before release.
+## Dependency contract
+
+- chowdsp_wdf is fetched at pinned commit
+  `43bcd295e8403de913f9966f4fd7ff9d17c9f1a5` and can be disabled with
+  `YINYENG_ENABLE_WDF=OFF` for an offline polynomial-only fallback build.
+- The dependency is BSD-3-Clause. `THIRD_PARTY_NOTICES.md` must accompany a
+  binary distribution.
+- RTNeural is research-only. It is not linked into the product until a licensed,
+  reproducible training/reference corpus passes the Phase 5 gate.
+
+## Evidence boundary
+
+Release source/build/CTest evidence does not imply installation, pluginval,
+auval host discovery, Developer ID signing/notarization, or DAW listening proof.
+Those are separate release gates.

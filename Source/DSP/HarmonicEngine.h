@@ -1,13 +1,15 @@
 #pragma once
 
+#include "DSP/AnalogEvenStage.h"
+
 #include <array>
 
 namespace yinyeng {
 
 // HarmonicEngine generates program-dependent odd (YIN) and even (YANG)
-// harmonic content from a bounded polynomial residual model. It is allocation
-// free and branch free per sample so it is safe to call from an audio
-// callback.
+// harmonic content from bounded polynomial and WDF residual models. It is
+// allocation-free with fixed per-sample work, so it is safe to call from an
+// audio callback.
 class HarmonicEngine {
 public:
     void prepare(double sampleRate) noexcept;
@@ -28,6 +30,7 @@ private:
     };
 
     std::array<ChannelState, 2> channels{};
+    std::array<AnalogEvenStage, 2> analogEvenStages{};
     double sampleRate = 48000.0;
     float yinMacro = 0.0f;
     float yangMacro = 0.0f;

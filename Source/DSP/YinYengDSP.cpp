@@ -25,7 +25,7 @@ constexpr float kLowpassCutoffHz = 200.0f;
 constexpr float kLowBandGain = 0.72f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
-constexpr float kAttackAttenuation = 0.30f;
+constexpr float kAttackAttenuation = 0.87f;
 constexpr double kParameterSmoothingSeconds = 0.010;
 
 float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
@@ -183,9 +183,12 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto attack = std::isfinite(presenceInput)
             ? std::max(0.0f, shaping.fastEnvelope - shaping.slowEnvelope)
             : 0.0f;
+        const auto normalizedAttack = std::clamp(
+            attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
 
         const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : dry;
-        const auto shapedInput = safePresenceInput * (1.0f - kAttackAttenuation * attack);
+        const auto shapedInput = safePresenceInput
+                               * (1.0f - kAttackAttenuation * normalizedAttack);
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
         const auto residual = shapedWet - shapedInput;
         wet = std::isfinite(residual) ? dry + residual : dry;

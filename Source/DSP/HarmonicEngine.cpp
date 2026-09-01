@@ -26,12 +26,16 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     dcBlockCoefficient = onePoleCoefficient(sampleRate, kDcBlockTimeMs);
     envelopeAttackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
     envelopeReleaseCoefficient = onePoleCoefficient(sampleRate, kEnvelopeReleaseMs);
+    for (auto& stage : analogEvenStages)
+        stage.prepare(sampleRate);
     reset();
 }
 
 void HarmonicEngine::reset() noexcept {
     for (auto& state : channels)
         state = ChannelState{};
+    for (auto& stage : analogEvenStages)
+        stage.reset();
 }
 
 void HarmonicEngine::setMacros(float yin, float yang) noexcept {
@@ -55,17 +59,22 @@ float HarmonicEngine::process(float input, int channel) noexcept {
 
     // Bounded drive keeps the waveshaper stable for any finite input,
     // including the extreme-magnitude safety test in DSPTests.cpp.
-    const auto driveAmount = 1.0f + 3.0f * (yinMacro + yangMacro);
+    // Keep the hottest two-macro setting below hard tanh saturation for
+    // normalised programme material. The previous 7x maximum drive flattened
+    // x so early that its even residual collapsed again at high input levels.
+    constexpr float kDrivePerMacro = 1.25f;
+    const auto driveAmount = 1.0f + kDrivePerMacro * (yinMacro + yangMacro);
     const auto x = std::tanh(input * driveAmount);
     const auto x2 = x * x;
 
-    // Chebyshev-derived odd/even residual polynomials (normalized to
-    // [-1, 1] for |x| <= 1) give the YIN (odd) and YANG (even) paths
-    // independent, level-bounded control over harmonic order emphasis. Using
-    // two orders per side (3rd/5th, 2nd/4th) avoids a single-order "buzzy"
-    // character and lets the macro sweep from subtle to pronounced.
-    const auto odd3 = x * (4.0f * x2 - 3.0f);
-    const auto odd5 = x * (16.0f * x2 * x2 - 20.0f * x2 + 5.0f);
+    // Use odd residual powers without a linear term. Raw Chebyshev T3/T5
+    // polynomials contain large +/-x terms; after the input tanh is driven,
+    // those terms can cancel the dry fundamental at medium levels and make
+    // perceived distortion decrease again as the input gets louder. Cubic
+    // and quintic residuals keep the YIN path bounded and odd-symmetric while
+    // making harmonic density track input level predictably.
+    const auto odd3 = x * x2;
+    const auto odd5 = odd3 * x2;
     // Remove the constant terms analytically so the even branch has an exact
     // zero output for digital silence, including immediately after reset.
     const auto even2 = 2.0f * x2;
@@ -76,7 +85,14 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // quiet passages are not driven as hard as loud ones.
     const auto programWeight = 0.35f + 0.65f * std::min(state.envelope * 3.0f, 1.0f);
     const auto oddDelta = yinMacro * programWeight * (0.75f * odd3 + 0.25f * odd5);
-    const auto evenDelta = yangMacro * programWeight * (0.75f * even2 + 0.25f * even4);
+    const auto polynomialEven = 0.75f * even2 + 0.25f * even4;
+    const auto circuitEven = yangMacro > 0.0f
+        ? analogEvenStages[static_cast<std::size_t>(channel)].process(x)
+        : 0.0f;
+    constexpr float kCircuitBlend = 0.25f;
+    const auto evenDelta = yangMacro * programWeight
+                         * ((1.0f - kCircuitBlend) * polynomialEven
+                            + kCircuitBlend * circuitEven);
 
     // DC-block each path independently. Even-order content can still have a
     // non-zero program-dependent mean, despite being centered at x = 0.
