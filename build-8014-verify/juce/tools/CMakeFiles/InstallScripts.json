@@ -1,0 +1,10 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/build-8014-verify/juce/tools/cmake_install.cmake",
+		"/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/build-8014-verify/juce/tools/modules/cmake_install.cmake",
+		"/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/build-8014-verify/juce/tools/extras/Build/cmake_install.cmake",
+		"/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/build-8014-verify/juce/tools/extras/Build/juceaide/cmake_install.cmake"
+	],
+	"Parallel" : false
+}
