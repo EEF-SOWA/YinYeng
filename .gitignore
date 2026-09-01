@@ -1,0 +1,17 @@
+# Linked worktrees
+.worktrees/
+
+# Local caches
+node_modules/
+.claude/plugins/cache/
+.claude/plugins/cache/**
+
+# macOS metadata
+.DS_Store
+
+# Generated build and distribution output
+Build/
+build/
+build*/
+Distribution/
+uishots/
