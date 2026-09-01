@@ -53,13 +53,34 @@ void testSilenceProducesFiniteUnityGain() {
     require(std::abs(matcher.currentGain() - 1.0f) < 0.05f,
             "Auto Gain did not settle near unity on silence");
 }
+
+void testRecoversAfterLargeFiniteSample() {
+    yinyeng::LevelMatcher matcher;
+    matcher.prepare(48000.0);
+
+    // These values are finite floats, but squaring them in float overflows.
+    // A single hostile sample must not permanently poison the energy state.
+    matcher.observe(1.0e20f, 2.0e20f);
+    matcher.processGain(true);
+
+    for (int i = 0; i < 48000 * 3; ++i) {
+        const float phase = static_cast<float>(i) * 0.1f;
+        matcher.observe(0.2f * std::sin(phase), 0.4f * std::sin(phase));
+        matcher.processGain(true);
+    }
+
+    require(std::isfinite(matcher.currentGain()),
+            "Auto Gain remained non-finite after a large finite sample");
+    require(std::abs(matcher.currentGain() - 0.5f) < 0.06f,
+            "Auto Gain did not recover after a large finite sample");
+}
 }
 
 int main() {
     testConvergesToFairComparison();
     testDoesNotPumpOnTransients();
     testSilenceProducesFiniteUnityGain();
+    testRecoversAfterLargeFiniteSample();
     std::cout << "PASS: bounded perceived level matching\n";
     return 0;
 }
-
