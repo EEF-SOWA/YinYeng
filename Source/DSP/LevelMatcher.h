@@ -16,6 +16,10 @@ public:
     // consistent).
     void observe(float dry, float wet) noexcept;
 
+    // Feed already-combined dry/wet channel powers. This preserves stereo
+    // energy regardless of inter-channel phase.
+    void observeEnergy(double drySquared, double wetSquared) noexcept;
+
     // Returns the gain to apply to the wet path this sample. When enabled is
     // false the gain smoothly relaxes toward unity rather than snapping.
     float processGain(bool enabled) noexcept;
@@ -24,8 +28,10 @@ public:
     float compensationDb() const noexcept;
 
 private:
-    float dryEnergy = 1.0e-9f;
-    float wetEnergy = 1.0e-9f;
+    // Double precision keeps every finite float sample square representable;
+    // float energy accumulators can overflow on inputs above sqrt(FLT_MAX).
+    double dryEnergy = 1.0e-9;
+    double wetEnergy = 1.0e-9;
     float gain = 1.0f;
     float analysisCoefficient = 0.0f;
     float gainCoefficient = 0.0f;
@@ -33,4 +39,3 @@ private:
 };
 
 } // namespace yinyeng
-

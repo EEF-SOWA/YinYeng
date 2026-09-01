@@ -130,10 +130,33 @@ void YinYengAudioProcessor::releaseResources() {
     bypassDelay.reset();
 }
 
+void YinYengAudioProcessor::reset() {
+    for (auto* path : qualityPaths)
+        path->reset();
+    bypassDelay.reset();
+
+    inputHistoryWritePosition = 0;
+    inputHistorySize = 0;
+    activeQuality = qualityIndex(getParam(parameters, "quality"));
+    transitionFrom = activeQuality;
+    transitionTo = activeQuality;
+    transitionPosition = 0;
+    pendingQuality = -1;
+    crossfadingQuality = false;
+    bypassDryMix = getParam(parameters, "bypass") >= 0.5f ? 1.0f : 0.0f;
+    inputPeak.store(0.0f, std::memory_order_relaxed);
+    outputPeak.store(0.0f, std::memory_order_relaxed);
+    autoGainCompensationDb.store(0.0f, std::memory_order_relaxed);
+}
+
 bool YinYengAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     const auto& main = layouts.getMainOutputChannelSet();
     return (main == juce::AudioChannelSet::mono() || main == juce::AudioChannelSet::stereo())
         && main == layouts.getMainInputChannelSet();
+}
+
+juce::AudioProcessorParameter* YinYengAudioProcessor::getBypassParameter() const {
+    return parameters.getParameter("bypass");
 }
 
 void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
@@ -214,9 +237,8 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
                                       targetBypassMix - bypassDryMix);
         if (std::abs(targetBypassMix - bypassDryMix) < 1.0e-5f)
             bypassDryMix = targetBypassMix;
-        const auto angle = juce::MathConstants<float>::halfPi * bypassDryMix;
-        const auto processedGain = std::cos(angle);
-        const auto bypassGain = std::sin(angle);
+        const auto processedGain = 1.0f - bypassDryMix;
+        const auto bypassGain = bypassDryMix;
         for (int channel = 0; channel < channels; ++channel) {
             bypassDelay.pushSample(channel, inputScratch.getSample(channel, sample));
             bypassScratch.setSample(channel, sample, bypassDelay.popSample(channel));
@@ -290,18 +312,21 @@ void YinYengAudioProcessor::appendInputHistory(int numSamples, int channels) {
 void YinYengAudioProcessor::primeQualityPath(int quality, int channels, const yinyeng::Parameters& values) {
     auto& path = *qualityPaths[static_cast<std::size_t>(quality)];
     path.reset();
-    auto readPosition = (inputHistoryWritePosition - inputHistorySize + inputHistoryCapacity) % inputHistoryCapacity;
-    auto remaining = inputHistorySize;
-    while (remaining > 0) {
-        const auto samples = juce::jmin(remaining, primingScratch.getNumSamples());
-        for (int channel = 0; channel < channels; ++channel)
-            for (int sample = 0; sample < samples; ++sample)
-                primingScratch.setSample(channel, sample,
-                                        inputHistory.getSample(channel, (readPosition + sample) % inputHistoryCapacity));
-        path.process(primingScratch, qualityWarmupScratch, samples, channels, values);
-        readPosition = (readPosition + samples) % inputHistoryCapacity;
-        remaining -= samples;
-    }
+    // A quality request is handled on the real-time thread.  Replaying the
+    // entire history here scales with sample rate and can turn one callback
+    // into dozens of oversampled process calls.  Prime with only the newest
+    // prepared block; the 15 ms output crossfade masks the bounded cold start.
+    const auto samples = juce::jmin(inputHistorySize, primingScratch.getNumSamples());
+    if (samples <= 0 || inputHistoryCapacity <= 0)
+        return;
+
+    const auto readPosition = (inputHistoryWritePosition - samples + inputHistoryCapacity)
+        % inputHistoryCapacity;
+    for (int channel = 0; channel < channels; ++channel)
+        for (int sample = 0; sample < samples; ++sample)
+            primingScratch.setSample(channel, sample,
+                                    inputHistory.getSample(channel, (readPosition + sample) % inputHistoryCapacity));
+    path.process(primingScratch, qualityWarmupScratch, samples, channels, values);
 }
 
 void YinYengAudioProcessor::startQualityTransition(int requestedQuality, const yinyeng::Parameters& values) {

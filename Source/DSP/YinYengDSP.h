@@ -20,6 +20,7 @@ struct Parameters {
 
 class Processor {
 public:
+    Processor();
     void prepare(double sampleRate, std::size_t maxBlockSize);
     void reset();
     void setParameters(const Parameters& parameters);
@@ -30,12 +31,35 @@ public:
     void processStereo(float* left, float* right, std::size_t numSamples);
 
 private:
+    struct LinearSmoother {
+        void setCurrentAndTarget(float value) noexcept;
+        void setTarget(float value, std::size_t rampSamples) noexcept;
+        float next() noexcept;
+
+        float current = 0.0f;
+        float target = 0.0f;
+        float step = 0.0f;
+        std::size_t remaining = 0;
+    };
+
+    struct SmoothedParameters {
+        float yin = 0.0f;
+        float yang = 0.0f;
+        float inputGain = 1.0f;
+        float mix = 1.0f;
+        float outputGain = 1.0f;
+    };
+
     struct ShapedSample {
         float dry = 0.0f;
         float wet = 0.0f;
     };
 
-    ShapedSample shapeChannel(float input, int channel) noexcept;
+    void initializeSmoothers() noexcept;
+    SmoothedParameters nextSmoothedParameters() noexcept;
+    ShapedSample shapeChannel(float input,
+                              int channel,
+                              const SmoothedParameters& smoothed) noexcept;
     static float dbToGain(float db) noexcept;
 
     struct ShapingState {
@@ -49,6 +73,21 @@ private:
     std::array<ShapingState, 2> shapingStates;
     LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
+    float lowpassCoefficient = 0.0f;
+    float envelopeAttackCoefficient = 0.0f;
+    float envelopeReleaseCoefficient = 0.0f;
+    float slowEnvelopeAttackCoefficient = 0.0f;
+    std::size_t smoothingSamples = 480;
+    bool smoothersInitialized = false;
+    float cachedInputDb = 0.0f;
+    float cachedOutputDb = 0.0f;
+    float inputGainTarget = 1.0f;
+    float outputGainTarget = 1.0f;
+    LinearSmoother yinSmoother;
+    LinearSmoother yangSmoother;
+    LinearSmoother inputGainSmoother;
+    LinearSmoother mixSmoother;
+    LinearSmoother outputGainSmoother;
 };
 
 } // namespace yinyeng

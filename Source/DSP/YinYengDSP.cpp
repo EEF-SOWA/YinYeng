@@ -26,6 +26,7 @@ constexpr float kLowBandGain = 0.72f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.30f;
+constexpr double kParameterSmoothingSeconds = 0.010;
 
 float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
@@ -38,8 +39,44 @@ float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
 }
 }
 
+Processor::Processor() {
+    prepare(48000.0, 0);
+}
+
+void Processor::LinearSmoother::setCurrentAndTarget(float value) noexcept {
+    current = value;
+    target = value;
+    step = 0.0f;
+    remaining = 0;
+}
+
+void Processor::LinearSmoother::setTarget(float value, std::size_t rampSamples) noexcept {
+    if (value == target)
+        return;
+
+    target = value;
+    remaining = std::max<std::size_t>(rampSamples, 1);
+    step = (target - current) / static_cast<float>(remaining);
+}
+
+float Processor::LinearSmoother::next() noexcept {
+    if (remaining > 0) {
+        current += step;
+        --remaining;
+        if (remaining == 0)
+            current = target;
+    }
+    return current;
+}
+
 void Processor::prepare(double newSampleRate, std::size_t) {
     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
+    lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
+    envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
+    envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
+    slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
+    smoothingSamples = std::max<std::size_t>(
+        1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
         engine.prepare(sampleRate);
     levelMatcher.prepare(sampleRate);
@@ -52,6 +89,7 @@ void Processor::reset() {
     for (auto& state : shapingStates)
         state = ShapingState{};
     levelMatcher.reset();
+    smoothersInitialized = false;
 }
 
 void Processor::setParameters(const Parameters& newParameters) {
@@ -66,36 +104,78 @@ void Processor::setParameters(const Parameters& newParameters) {
     parameters.mix = std::clamp(finiteOr(parameters.mix, 1.0f), 0.0f, 1.0f);
     parameters.outputDb = std::clamp(finiteOr(parameters.outputDb, 0.0f), -24.0f, 24.0f);
 
-    for (auto& engine : harmonicEngines)
-        engine.setMacros(parameters.yin, parameters.yang);
+    if (!smoothersInitialized) {
+        initializeSmoothers();
+    } else {
+        yinSmoother.setTarget(parameters.yin, smoothingSamples);
+        yangSmoother.setTarget(parameters.yang, smoothingSamples);
+        if (parameters.inputDb != cachedInputDb) {
+            cachedInputDb = parameters.inputDb;
+            inputGainTarget = dbToGain(cachedInputDb);
+        }
+        inputGainSmoother.setTarget(inputGainTarget, smoothingSamples);
+        mixSmoother.setTarget(parameters.mix, smoothingSamples);
+        if (parameters.outputDb != cachedOutputDb) {
+            cachedOutputDb = parameters.outputDb;
+            outputGainTarget = dbToGain(cachedOutputDb);
+        }
+        outputGainSmoother.setTarget(outputGainTarget, smoothingSamples);
+    }
 }
 
 float Processor::dbToGain(float db) noexcept {
     return std::pow(10.0f, db / 20.0f);
 }
 
-Processor::ShapedSample Processor::shapeChannel(float input, int channel) noexcept {
-    const auto dry = multiplyFinite(input, dbToGain(parameters.inputDb));
+void Processor::initializeSmoothers() noexcept {
+    yinSmoother.setCurrentAndTarget(parameters.yin);
+    yangSmoother.setCurrentAndTarget(parameters.yang);
+    cachedInputDb = parameters.inputDb;
+    inputGainTarget = dbToGain(cachedInputDb);
+    inputGainSmoother.setCurrentAndTarget(inputGainTarget);
+    mixSmoother.setCurrentAndTarget(parameters.mix);
+    cachedOutputDb = parameters.outputDb;
+    outputGainTarget = dbToGain(cachedOutputDb);
+    outputGainSmoother.setCurrentAndTarget(outputGainTarget);
+    smoothersInitialized = true;
+}
+
+Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
+    if (!smoothersInitialized)
+        initializeSmoothers();
+
+    return SmoothedParameters {
+        yinSmoother.next(),
+        yangSmoother.next(),
+        inputGainSmoother.next(),
+        mixSmoother.next(),
+        outputGainSmoother.next()
+    };
+}
+
+Processor::ShapedSample Processor::shapeChannel(float input,
+                                                 int channel,
+                                                 const SmoothedParameters& smoothed) noexcept {
+    // Treat invalid host samples as digital silence so they cannot enter any
+    // recursive filter, envelope, or auto-gain state.
+    const auto safeInput = std::isfinite(input) ? input : 0.0f;
+    const auto dry = multiplyFinite(safeInput, smoothed.inputGain);
     float wet = dry;
-    if (std::isfinite(dry) && !(parameters.yin == 0.0f && parameters.yang == 0.0f)) {
+    if (std::isfinite(dry) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
         auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
 
-        const auto lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
         shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * dry;
         if (!std::isfinite(shaping.lowpass))
             shaping.lowpass = 0.0f;
         const auto presenceInput = dry - shaping.lowpass * kLowBandGain;
 
         const auto rectified = std::abs(dry);
-        const auto attackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
-        const auto releaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
         shaping.fastEnvelope = rectified > shaping.fastEnvelope
-            ? attackCoefficient * shaping.fastEnvelope + (1.0f - attackCoefficient) * rectified
-            : releaseCoefficient * shaping.fastEnvelope + (1.0f - releaseCoefficient) * rectified;
-        const auto slowAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
+            ? envelopeAttackCoefficient * shaping.fastEnvelope + (1.0f - envelopeAttackCoefficient) * rectified
+            : envelopeReleaseCoefficient * shaping.fastEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
         shaping.slowEnvelope = rectified > shaping.slowEnvelope
-            ? slowAttackCoefficient * shaping.slowEnvelope + (1.0f - slowAttackCoefficient) * rectified
-            : releaseCoefficient * shaping.slowEnvelope + (1.0f - releaseCoefficient) * rectified;
+            ? slowEnvelopeAttackCoefficient * shaping.slowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectified
+            : envelopeReleaseCoefficient * shaping.slowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
         if (!std::isfinite(shaping.fastEnvelope))
             shaping.fastEnvelope = 0.0f;
         if (!std::isfinite(shaping.slowEnvelope))
@@ -119,21 +199,33 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
 
     const auto mono = left == right;
     for (std::size_t index = 0; index < numSamples; ++index) {
-        const auto leftShaped = shapeChannel(left[index], 0);
-        const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1);
+        const auto smoothed = nextSmoothedParameters();
+        for (auto& engine : harmonicEngines)
+            engine.setMacros(smoothed.yin, smoothed.yang);
 
-        // One linked stereo correction: observe the summed dry/wet energy
-        // across both channels so Auto Gain reacts to overall program
-        // loudness rather than drifting the stereo image.
-        const auto linkedDry = mono ? leftShaped.dry : 0.5f * (leftShaped.dry + rightShaped.dry);
-        const auto linkedWet = mono ? leftShaped.wet : 0.5f * (leftShaped.wet + rightShaped.wet);
-        levelMatcher.observe(linkedDry, linkedWet);
+        const auto leftShaped = shapeChannel(left[index], 0, smoothed);
+        const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1, smoothed);
+
+        // Link channels by power, not by their summed waveform. Summing first
+        // makes the estimate depend on stereo phase and collapses for an
+        // antiphase signal even though its acoustic energy is unchanged.
+        const auto square = [](float value) noexcept {
+            const auto sample = static_cast<double>(value);
+            return sample * sample;
+        };
+        const auto linkedDryPower = mono
+            ? square(leftShaped.dry)
+            : 0.5 * (square(leftShaped.dry) + square(rightShaped.dry));
+        const auto linkedWetPower = mono
+            ? square(leftShaped.wet)
+            : 0.5 * (square(leftShaped.wet) + square(rightShaped.wet));
+        levelMatcher.observeEnergy(linkedDryPower, linkedWetPower);
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
-        const auto finishChannel = [this, compensation](const ShapedSample& shaped) noexcept {
+        const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
-            const auto mixed = shaped.dry * (1.0f - parameters.mix) + compensatedWet * parameters.mix;
-            return multiplyFinite(mixed, dbToGain(parameters.outputDb));
+            const auto mixed = shaped.dry * (1.0f - smoothed.mix) + compensatedWet * smoothed.mix;
+            return multiplyFinite(mixed, smoothed.outputGain);
         };
 
         left[index] = finishChannel(leftShaped);

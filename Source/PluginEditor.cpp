@@ -31,15 +31,10 @@ int roleOf(const juce::Slider& slider) {
     return static_cast<int>(slider.getProperties().getWithDefault("macroRole", 0));
 }
 
-// Small taiji emblem, drawn purely with paths.
-void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation) {
-    const auto side = juce::jmin(area.getWidth(), area.getHeight());
-    if (side < 6.0f)
-        return;
-    const auto circle = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
-    const auto r = side * 0.5f;
-    const auto centre = circle.getCentre();
-
+// The yin comma-half of a taiji glyph, centred at the origin with radius r.
+// Shared by the central emblem and every macro dial face so the whole stage
+// reads as fragments of one taiji rather than a logo plus unrelated knobs.
+juce::Path buildYinComma(float r) {
     juce::Path light;
     light.addCentredArc(0.0f, 0.0f, r, r, 0.0f, 0.0f, juce::MathConstants<float>::pi, true);
     light.addCentredArc(0.0f, -r * 0.5f, r * 0.5f, r * 0.5f, 0.0f,
@@ -47,7 +42,22 @@ void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation) {
     light.addCentredArc(0.0f, r * 0.5f, r * 0.5f, r * 0.5f, 0.0f,
                         juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi, false);
     light.closeSubPath();
+    return light;
+}
 
+// Central taiji emblem, drawn purely with paths. yinLevel/yangLevel gently
+// brighten each eye so the glyph visibly answers to the live macro values,
+// not just a static rotation snapshot.
+void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
+               float yinLevel = 0.0f, float yangLevel = 0.0f) {
+    const auto side = juce::jmin(area.getWidth(), area.getHeight());
+    if (side < 6.0f)
+        return;
+    const auto circle = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
+    const auto r = side * 0.5f;
+    const auto centre = circle.getCentre();
+
+    const auto light = buildYinComma(r);
     const auto transform = juce::AffineTransform::rotation(rotation).translated(centre.x, centre.y);
 
     g.setColour(yangTint.withAlpha(0.9f));
@@ -55,13 +65,16 @@ void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation) {
     g.setColour(yinTint.withAlpha(0.92f));
     g.fillPath(light, transform);
 
-    const auto eye = r * 0.17f;
+    const auto yin01 = juce::jlimit(0.0f, 1.0f, yinLevel);
+    const auto yang01 = juce::jlimit(0.0f, 1.0f, yangLevel);
+    const auto eyeYang = r * (0.17f + 0.05f * yang01);
+    const auto eyeYin = r * (0.17f + 0.05f * yin01);
     const auto upper = juce::Point<float>(0.0f, -r * 0.5f).transformedBy(transform);
     const auto lower = juce::Point<float>(0.0f, r * 0.5f).transformedBy(transform);
-    g.setColour(yangTint.withAlpha(0.95f));
-    g.fillEllipse(juce::Rectangle<float>(eye * 2.0f, eye * 2.0f).withCentre(upper));
-    g.setColour(yinTint.withAlpha(0.95f));
-    g.fillEllipse(juce::Rectangle<float>(eye * 2.0f, eye * 2.0f).withCentre(lower));
+    g.setColour(yangTint.withAlpha(juce::jmin(1.0f, 0.95f + 0.05f * yang01)));
+    g.fillEllipse(juce::Rectangle<float>(eyeYang * 2.0f, eyeYang * 2.0f).withCentre(upper));
+    g.setColour(yinTint.withAlpha(juce::jmin(1.0f, 0.95f + 0.05f * yin01)));
+    g.fillEllipse(juce::Rectangle<float>(eyeYin * 2.0f, eyeYin * 2.0f).withCentre(lower));
 
     g.setColour(hairline);
     g.drawEllipse(circle, 1.0f);
@@ -108,10 +121,29 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     juce::ColourGradient body(slate.brighter(0.16f), centre.x, dial.getY(),
                               ink.darker(0.4f), centre.x, dial.getBottom(), false);
     g.setGradientFill(body);
-    g.fillEllipse(dial.reduced(trackWidth * 2.1f));
+    const auto bodyDisc = dial.reduced(trackWidth * 2.1f);
+    g.fillEllipse(bodyDisc);
+
+    // Taiji-fragment wash: every macro knob face carries a ghost of the same
+    // comma shape used by the central emblem, so the two dials and the
+    // emblem read as fragments of one glyph rather than generic hardware
+    // sitting next to a logo. Yin keeps the comma at its neutral, zero-
+    // balance orientation (matching the emblem at rest); Yang shows it
+    // rotated a half turn, which is its exact taiji-symmetric counterpart.
+    // The wash brightens with the knob's own value, echoing the emblem's
+    // reactive eyes so each knob feels like it is answering, not decorating.
+    if (role == macroYin || role == macroYang) {
+        const auto commaR = bodyDisc.getWidth() * 0.5f;
+        const auto comma = buildYinComma(commaR);
+        const auto commaRotation = (role == macroYang) ? juce::MathConstants<float>::pi : 0.0f;
+        const auto commaTransform = juce::AffineTransform::rotation(commaRotation).translated(centre);
+        const auto washAlpha = 0.09f + 0.24f * sliderPos;
+        g.setColour(tint.withAlpha(washAlpha));
+        g.fillPath(comma, commaTransform);
+    }
 
     g.setColour(hairline);
-    g.drawEllipse(dial.reduced(trackWidth * 2.1f), 1.0f);
+    g.drawEllipse(bodyDisc, 1.0f);
 
     // Track.
     juce::Path track;
@@ -363,6 +395,13 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     auto& state = processor.parameters;
     yinAttachment    = std::make_unique<SliderAttachment>(state, "yin", yinMacro);
     yangAttachment   = std::make_unique<SliderAttachment>(state, "yang", yangMacro);
+
+    // Slider attachments repaint only the slider itself. The taiji emblem lives in
+    // the editor's own paint(), between the two macros, so it needs an explicit
+    // invalidation whenever a macro value moves (drag, automation or preset load).
+    yinMacro.onValueChange  = [this] { repaintEmblem(); };
+    yangMacro.onValueChange = [this] { repaintEmblem(); };
+
     inputAttachment  = std::make_unique<SliderAttachment>(state, "input", inputTrim);
     mixAttachment    = std::make_unique<SliderAttachment>(state, "mix", mix);
     outputAttachment = std::make_unique<SliderAttachment>(state, "output", outputTrim);
@@ -432,6 +471,22 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     slider.setDoubleClickReturnValue(true, 0.0);
     slider.getProperties().set("macroRole", macroRole);
     addAndMakeVisible(slider);
+}
+
+juce::Rectangle<int> YinYengAudioProcessorEditor::emblemRepaintArea() const {
+    if (yinMacro.getBounds().isEmpty())
+        return {};
+    // The taiji emblem and its BALANCE caption are painted by the editor itself in
+    // the gap between the two macros, so no child component invalidates that strip.
+    return juce::Rectangle<int>(yinMacro.getRight(), yinMacro.getY(),
+                                yangMacro.getX() - yinMacro.getRight(),
+                                yinMacro.getHeight() + 24);
+}
+
+void YinYengAudioProcessorEditor::repaintEmblem() {
+    const auto area = emblemRepaintArea();
+    if (!area.isEmpty())
+        repaint(area);
 }
 
 void YinYengAudioProcessorEditor::buildPresetBrowser() {
@@ -598,7 +653,8 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         const auto side = juce::jmin(gapArea.getWidth() * 0.82f, 76.0f);
         const auto emblem = juce::Rectangle<float>(side, side).withCentre(gapArea.getCentre());
         const auto balance = static_cast<float>(yangMacro.getValue() - yinMacro.getValue());
-        drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f);
+        drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f,
+                 static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
 
         g.setColour(muted.withAlpha(0.7f));
         g.setFont(uiFont(9.0f, true));

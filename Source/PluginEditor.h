@@ -67,6 +67,8 @@ private:
                          const juce::String& tooltip, int macroRole);
     void buildPresetBrowser();
     void refreshPresetSelection();
+    juce::Rectangle<int> emblemRepaintArea() const;
+    void repaintEmblem();
 
     YinYengAudioProcessor& processor;
     YinYengLookAndFeel lookAndFeel;

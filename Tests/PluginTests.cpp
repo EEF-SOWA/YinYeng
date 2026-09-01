@@ -19,11 +19,38 @@ struct PluginTestAccess {
     static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
     static int pendingQuality(const YinYengAudioProcessor& processor) { return processor.pendingQuality; }
     static bool isCrossfading(const YinYengAudioProcessor& processor) { return processor.crossfadingQuality; }
+    static int transitionFrom(const YinYengAudioProcessor& processor) { return processor.transitionFrom; }
+    static int transitionTo(const YinYengAudioProcessor& processor) { return processor.transitionTo; }
+    static int transitionPosition(const YinYengAudioProcessor& processor) { return processor.transitionPosition; }
+    static int inputHistoryWritePosition(const YinYengAudioProcessor& processor) {
+        return processor.inputHistoryWritePosition;
+    }
+    static int inputHistorySize(const YinYengAudioProcessor& processor) { return processor.inputHistorySize; }
+    static float bypassDryMix(const YinYengAudioProcessor& processor) { return processor.bypassDryMix; }
     static std::size_t processCalls(const YinYengAudioProcessor& processor, int quality) {
         return processor.qualityPaths[static_cast<std::size_t>(quality)]->processCalls;
     }
     static std::pair<float, float> equalPowerGains(float fraction) {
         return YinYengAudioProcessor::equalPowerGains(fraction);
+    }
+    static float renderQualityPathSilence(YinYengAudioProcessor& processor, int quality, int numSamples) {
+        constexpr int blockSize = 128;
+        juce::AudioBuffer<float> input(2, blockSize);
+        juce::AudioBuffer<float> output(2, blockSize);
+        auto values = processor.currentParameters();
+        values.bypass = false;
+        float peak = 0.0f;
+        for (int rendered = 0; rendered < numSamples; rendered += blockSize) {
+            const auto samples = juce::jmin(blockSize, numSamples - rendered);
+            input.clear();
+            output.clear();
+            processor.qualityPaths[static_cast<std::size_t>(quality)]->process(
+                input, output, samples, 2, values);
+            for (int channel = 0; channel < 2; ++channel)
+                for (int sample = 0; sample < samples; ++sample)
+                    peak = juce::jmax(peak, std::abs(output.getSample(channel, sample)));
+        }
+        return peak;
     }
 };
 
@@ -48,6 +75,12 @@ void testExactPublicHostParameterIds() {
         require(ranged != nullptr, "host parameter is not ranged");
         require(ranged->getParameterID() == expected[index], "host parameter ID or order changed");
     }
+}
+
+void testNativeHostBypassUsesPublicBypassParameter() {
+    YinYengAudioProcessor processor;
+    require(processor.getBypassParameter() == processor.parameters.getParameter("bypass"),
+            "native host bypass is not backed by the public bypass parameter");
 }
 
 juce::RangedAudioParameter& parameterWithId(juce::AudioProcessor& processor, const juce::String& id) {
@@ -220,6 +253,65 @@ void testBypassIsLatencyAlignedAndSoft() {
     require(offTransitionStep < bound, "releasing bypass exceeded the equal-power slope bound");
     require(maximumStep < bound, "bypass automation introduced a discontinuity");
     require(bound < 0.18f, "derived bypass bound is looser than the previous fixed threshold");
+}
+
+void testCorrelatedBypassRampPreservesUnity() {
+    constexpr int blockSize = 128;
+    constexpr int warmupBlocks = 16;
+    constexpr int bypassOnBlock = warmupBlocks;
+    constexpr int bypassOffBlock = bypassOnBlock + 8;
+    constexpr int totalBlocks = bypassOffBlock + 8;
+    constexpr float inputLevel = 0.25f;
+
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 0.0f);
+    setParameter(*processor, "yang", 0.0f);
+    setParameter(*processor, "input", 0.0f);
+    setParameter(*processor, "mix", 0.0f);
+    setParameter(*processor, "output", 0.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", 1.0f);
+    setParameter(*processor, "bypass", 0.0f);
+    processor->prepareToPlay(48000.0, blockSize);
+
+    float peakRatio = 0.0f;
+    float minimumRatio = std::numeric_limits<float>::max();
+    float largestStep = 0.0f;
+    float previous = inputLevel;
+    juce::MidiBuffer midi;
+    for (int blockIndex = 0; blockIndex < totalBlocks; ++blockIndex) {
+        if (blockIndex == bypassOnBlock)
+            setParameter(*processor, "bypass", 1.0f);
+        if (blockIndex == bypassOffBlock)
+            setParameter(*processor, "bypass", 0.0f);
+
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int channel = 0; channel < 2; ++channel)
+            for (int sample = 0; sample < blockSize; ++sample)
+                block.setSample(channel, sample, inputLevel);
+        processor->processBlock(block, midi);
+
+        if (blockIndex >= warmupBlocks) {
+            for (int sample = 0; sample < blockSize; ++sample) {
+                const auto output = block.getSample(0, sample);
+                const auto ratio = output / inputLevel;
+                peakRatio = juce::jmax(peakRatio, ratio);
+                minimumRatio = juce::jmin(minimumRatio, ratio);
+                largestStep = juce::jmax(largestStep, std::abs(output - previous));
+                previous = output;
+            }
+        } else {
+            previous = block.getSample(0, blockSize - 1);
+        }
+    }
+
+    if (minimumRatio < 0.99f || peakRatio > 1.01f) {
+        std::cerr << "FAIL: correlated bypass ramp changed unity gain; range="
+                  << minimumRatio << ".." << peakRatio << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+    require(largestStep < inputLevel * 0.01f,
+            "correlated bypass automation introduced a discontinuity");
 }
 
 void testUserPresetSurvivesStateRoundTrip() {
@@ -404,6 +496,90 @@ void renderToneBlock(juce::AudioProcessor& processor, int blockIndex, std::vecto
     processor.processBlock(block, midi);
     for (int sample = 0; sample < 128; ++sample)
         output[static_cast<std::size_t>(blockIndex * 128 + sample)] = block.getSample(0, sample);
+}
+
+void testResetClearsPreparedAudioAndTransitionState() {
+    constexpr int blockSize = 128;
+    auto processor = makePreparedQualityProcessor(0);
+    auto& concrete = dynamic_cast<YinYengAudioProcessor&>(*processor);
+    juce::MidiBuffer midi;
+    int renderedBlock = 0;
+    const auto processExcitation = [&] {
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto index = renderedBlock * blockSize + sample;
+            const auto value = 0.7f * std::sin(2.0f * static_cast<float>(M_PI) * 997.0f
+                                              * static_cast<float>(index) / 48000.0f);
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        processor->processBlock(block, midi);
+        ++renderedBlock;
+    };
+
+    for (int block = 0; block < 2; ++block)
+        processExcitation();
+    setParameter(*processor, "quality", 1.0f);
+    for (int block = 0; block < 8; ++block)
+        processExcitation();
+    setParameter(*processor, "quality", 2.0f);
+    for (int block = 0; block < 8; ++block)
+        processExcitation();
+    setParameter(*processor, "bypass", 1.0f);
+    setParameter(*processor, "quality", 0.0f);
+    processExcitation();
+    setParameter(*processor, "quality", 1.0f);
+    processExcitation();
+
+    require(PluginTestAccess::inputHistorySize(concrete) > 0,
+            "reset test did not populate input history");
+    require(PluginTestAccess::isCrossfading(concrete)
+                && PluginTestAccess::pendingQuality(concrete) == 1,
+            "reset test did not create an in-flight transition with a pending quality");
+    require(PluginTestAccess::bypassDryMix(concrete) > 0.0f
+                && PluginTestAccess::bypassDryMix(concrete) < 1.0f,
+            "reset test did not stop inside the bypass ramp");
+    require(concrete.getInputPeak() > 0.0f && concrete.getOutputPeak() > 0.0f,
+            "reset test did not populate meter state");
+
+    const auto qualityBeforeReset = parameterWithId(*processor, "quality").getValue();
+    const auto bypassBeforeReset = parameterWithId(*processor, "bypass").getValue();
+    processor->reset();
+
+    require(parameterWithId(*processor, "quality").getValue() == qualityBeforeReset
+                && parameterWithId(*processor, "bypass").getValue() == bypassBeforeReset,
+            "reset changed public parameter values");
+    require(PluginTestAccess::inputHistoryWritePosition(concrete) == 0
+                && PluginTestAccess::inputHistorySize(concrete) == 0,
+            "reset did not clear input history counters");
+    const auto silenceSamples = processor->getLatencySamples() + blockSize;
+    for (int quality = 0; quality < 3; ++quality) {
+        require(PluginTestAccess::renderQualityPathSilence(concrete, quality, silenceSamples) < 1.0e-7f,
+                "reset left non-zero audio in a quality path");
+    }
+
+    float hostSilencePeak = 0.0f;
+    for (int rendered = 0; rendered < silenceSamples; rendered += blockSize) {
+        juce::AudioBuffer<float> silence(2, blockSize);
+        silence.clear();
+        processor->processBlock(silence, midi);
+        for (int channel = 0; channel < 2; ++channel)
+            for (int sample = 0; sample < blockSize; ++sample)
+                hostSilencePeak = juce::jmax(hostSilencePeak, std::abs(silence.getSample(channel, sample)));
+    }
+    require(hostSilencePeak < 1.0e-7f, "reset left non-zero audio in the host processing path");
+    require(PluginTestAccess::activeQuality(concrete) == 1
+                && PluginTestAccess::transitionFrom(concrete) == 1
+                && PluginTestAccess::transitionTo(concrete) == 1
+                && PluginTestAccess::transitionPosition(concrete) == 0
+                && PluginTestAccess::pendingQuality(concrete) == -1
+                && !PluginTestAccess::isCrossfading(concrete),
+            "reset did not synchronize the quality transition to the current parameter");
+    require(std::abs(PluginTestAccess::bypassDryMix(concrete) - 1.0f) < 1.0e-7f,
+            "reset did not synchronize the bypass ramp to the current parameter");
+    require(concrete.getInputPeak() == 0.0f && concrete.getOutputPeak() == 0.0f
+                && concrete.getAutoGainCompensationDb() == 0.0f,
+            "reset did not clear meter snapshots");
 }
 
 std::vector<float> renderStaticQuality(int quality, int blocks, float frequencyHz = 997.0f) {
@@ -686,15 +862,135 @@ void testQualityTransitionUsesLiteralEqualPowerGains() {
     require(std::abs(from * from + to * to - 1.0f) < 1.0e-6f,
             "quality transition gains do not preserve power");
 }
+
+void testQualityTransitionPrimingIsBounded() {
+    constexpr double sampleRate = 192000.0;
+    constexpr int blockSize = 32;
+    constexpr int historyBlocks = 128;
+
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 0.75f);
+    setParameter(*processor, "yang", 0.65f);
+    setParameter(*processor, "mix", 1.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", 0.0f);
+    processor->prepareToPlay(sampleRate, blockSize);
+
+    juce::MidiBuffer midi;
+    for (int blockIndex = 0; blockIndex < historyBlocks; ++blockIndex) {
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto index = blockIndex * blockSize + sample;
+            const auto value = 0.2f * std::sin(2.0f * static_cast<float>(M_PI) * 997.0f
+                                                * static_cast<float>(index) / static_cast<float>(sampleRate));
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        processor->processBlock(block, midi);
+    }
+
+    const auto& beforeState = dynamic_cast<const YinYengAudioProcessor&>(*processor);
+    const auto callsBefore = PluginTestAccess::processCalls(beforeState, 2);
+    setParameter(*processor, "quality", 2.0f);
+    juce::AudioBuffer<float> transitionBlock(2, blockSize);
+    transitionBlock.clear();
+    processor->processBlock(transitionBlock, midi);
+
+    const auto& afterState = dynamic_cast<const YinYengAudioProcessor&>(*processor);
+    const auto callsDuringTransition = PluginTestAccess::processCalls(afterState, 2) - callsBefore;
+    require(callsDuringTransition <= 2,
+            "quality transition reprocessed unbounded input history on the audio callback");
+}
+
+void testQualityModesRemainFiniteAcrossHostMatrices() {
+    constexpr double sampleRates[] { 44100.0, 48000.0, 96000.0, 192000.0 };
+    constexpr int blockSizes[] { 32, 64, 1024 };
+
+    for (const auto sampleRate : sampleRates) {
+        for (const auto blockSize : blockSizes) {
+            int reportedLatency = -1;
+            for (int quality = 0; quality < 3; ++quality) {
+                std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+                setParameter(*processor, "yin", 0.78f);
+                setParameter(*processor, "yang", 0.64f);
+                setParameter(*processor, "mix", 0.86f);
+                setParameter(*processor, "autoGain", 1.0f);
+                setParameter(*processor, "quality", static_cast<float>(quality));
+                processor->prepareToPlay(sampleRate, blockSize);
+
+                const auto latency = processor->getLatencySamples();
+                require(latency > 0, "host matrix quality mode reported no latency");
+                if (reportedLatency < 0)
+                    reportedLatency = latency;
+                else
+                    require(latency == reportedLatency,
+                            "host matrix quality modes reported unequal latency");
+
+                juce::MidiBuffer midi;
+                for (int blockIndex = 0; blockIndex < 4; ++blockIndex) {
+                    juce::AudioBuffer<float> block(2, blockSize);
+                    for (int sample = 0; sample < blockSize; ++sample) {
+                        const auto index = blockIndex * blockSize + sample;
+                        const auto phase = 2.0f * static_cast<float>(M_PI) * 997.0f
+                            * static_cast<float>(index) / static_cast<float>(sampleRate);
+                        block.setSample(0, sample, 0.25f * std::sin(phase));
+                        block.setSample(1, sample, 0.18f * std::sin(phase + 0.7f));
+                    }
+                    processor->processBlock(block, midi);
+                    for (int channel = 0; channel < 2; ++channel)
+                        for (int sample = 0; sample < blockSize; ++sample)
+                            require(std::isfinite(block.getSample(channel, sample)),
+                                    "host matrix render produced non-finite audio");
+                }
+            }
+        }
+    }
+}
+
+void testMonoBusProcessingRemainsFiniteAndAligned() {
+    constexpr int blockSize = 64;
+    constexpr double sampleRate = 96000.0;
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    juce::AudioProcessor::BusesLayout monoLayout;
+    monoLayout.inputBuses.add(juce::AudioChannelSet::mono());
+    monoLayout.outputBuses.add(juce::AudioChannelSet::mono());
+    require(processor->setBusesLayout(monoLayout), "processor rejected its declared mono bus layout");
+
+    setParameter(*processor, "yin", 0.7f);
+    setParameter(*processor, "yang", 0.5f);
+    setParameter(*processor, "mix", 1.0f);
+    setParameter(*processor, "autoGain", 1.0f);
+    setParameter(*processor, "quality", 2.0f);
+    processor->prepareToPlay(sampleRate, blockSize);
+
+    juce::MidiBuffer midi;
+    for (int blockIndex = 0; blockIndex < 8; ++blockIndex) {
+        juce::AudioBuffer<float> block(1, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto index = blockIndex * blockSize + sample;
+            block.setSample(0, sample, 0.3f * std::sin(2.0f * static_cast<float>(M_PI) * 440.0f
+                                                        * static_cast<float>(index)
+                                                        / static_cast<float>(sampleRate)));
+        }
+        processor->processBlock(block, midi);
+        for (int sample = 0; sample < blockSize; ++sample)
+            require(std::isfinite(block.getSample(0, sample)),
+                    "mono processing produced non-finite audio");
+    }
+    require(processor->getLatencySamples() > 0, "mono processing reported no latency");
+}
 }
 
 int main() {
     testExactPublicHostParameterIds();
+    testNativeHostBypassUsesPublicBypassParameter();
     testForeignStateIsRejected();
     testFactoryProgramApi();
     testStateRoundTripPreservesAllPublicParametersAndPresetTree();
     testMetersExposeFiniteSnapshots();
+    testResetClearsPreparedAudioAndTransitionState();
     testBypassIsLatencyAlignedAndSoft();
+    testCorrelatedBypassRampPreservesUnity();
     testUserPresetSurvivesStateRoundTrip();
     testCorruptStateValuesAreSanitized();
     testMeterDecayIsBlockSizeIndependent();
@@ -704,6 +1000,9 @@ int main() {
     testLargeBlocksAreProcessedInPreparedSizeChunks();
     testEcoDoesNotContinuouslyRunHigherQualityPaths();
     testQualityTransitionUsesLiteralEqualPowerGains();
+    testQualityTransitionPrimingIsBounded();
+    testQualityModesRemainFiniteAcrossHostMatrices();
+    testMonoBusProcessingRemainsFiniteAndAligned();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

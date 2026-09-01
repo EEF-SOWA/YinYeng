@@ -18,6 +18,29 @@ void require(bool condition, const char* message) {
     }
 }
 
+// Records the areas the editor asks its peer to redraw, so we can assert that a
+// macro value change actually invalidates the editor-painted taiji emblem.
+struct InvalidationRecorder final : juce::CachedComponentImage {
+    std::vector<juce::Rectangle<int>> areas;
+    bool all = false;
+
+    void paint(juce::Graphics&) override {}
+    bool invalidateAll() override { all = true; return true; }
+    bool invalidate(const juce::Rectangle<int>& area) override { areas.push_back(area); return true; }
+    void releaseResources() override {}
+
+    void reset() { areas.clear(); all = false; }
+
+    bool covers(juce::Rectangle<int> target) const {
+        if (all)
+            return true;
+        for (const auto& area : areas)
+            if (area.intersects(target))
+                return true;
+        return false;
+    }
+};
+
 juce::Component* findByIdRecursive(juce::Component& root, const juce::String& id) {
     for (auto* child : root.getChildren()) {
         if (child->getComponentID() == id)
@@ -175,6 +198,39 @@ void testPresetBrowserListsTheFactoryBank() {
     require(browser->getNumItems() >= processor.getNumPrograms(),
             "presetBrowser does not list the full factory bank");
 }
+
+// Regression guard: the taiji emblem is painted by the editor between the two
+// macros. Slider attachments only invalidate the slider bounds, so without an
+// explicit repaint the emblem would freeze until an unrelated redraw occurred.
+void testMacroChangesInvalidateTheTaijiEmblem() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.setVisible(true);
+    editor.resized();
+
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
+    require(yin != nullptr && yang != nullptr, "macro sliders are missing");
+
+    const auto emblemGap = juce::Rectangle<int>(yin->getRight(), yin->getY(),
+                                                yang->getX() - yin->getRight(), yin->getHeight());
+    require(!emblemGap.isEmpty(), "the taiji emblem gap collapsed");
+
+    auto recorder = std::make_unique<InvalidationRecorder>();
+    auto* raw = recorder.get();
+    editor.setCachedComponentImage(recorder.release());
+
+    raw->reset();
+    yin->setValue(0.85, juce::sendNotificationSync);
+    require(raw->covers(emblemGap), "changing yin did not invalidate the taiji emblem area");
+
+    raw->reset();
+    yang->setValue(0.35, juce::sendNotificationSync);
+    require(raw->covers(emblemGap), "changing yang did not invalidate the taiji emblem area");
+
+    editor.setCachedComponentImage(nullptr);
+}
 }
 
 int main() {
@@ -185,6 +241,7 @@ int main() {
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
     testPresetBrowserListsTheFactoryBank();
+    testMacroChangesInvalidateTheTaijiEmblem();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

@@ -1,5 +1,96 @@
 # Yin & Yeng test report
 
+## 2026-08-30 — 상용 안정성 하드닝 재검증
+
+### 코드 변경
+
+- YANG 기본값에서 디지털 무음이 발생하지 않도록 짝수 배음 생성 경로를 교정하고,
+  비유한 입력은 재귀 상태에 들어가기 전에 무음으로 격리했다.
+- `LevelMatcher` 에너지 누적을 `double`로 승격해 큰 유한 샘플이 영구적인 `Inf` 보상을
+  만들지 않게 했고, 스테레오 링크 에너지를 파형 합이 아닌 채널 전력 평균으로 계산해
+  위상에 따른 볼륨 착시를 제거했다.
+- Yin/Yang·입력·믹스·출력 파라미터를 10 ms 무할당 스무더로 처리하고, envelope/low-pass
+  계수를 `prepare` 시 캐시해 steady-state 오디오 콜백의 반복 `exp` 계산을 제거했다.
+  dB→gain `pow`도 trim 값이 바뀔 때만 다시 계산한다. DC pole은 41.66 ms 시간상수로
+  샘플레이트에 맞춰 계산한다.
+- 호스트 bypass를 공개 `bypass` 파라미터에 연결하고 `reset()`에서 DSP 경로·지연·히스토리·
+  품질 전환·미터를 초기화했다. bypass 전환은 상관 신호에서 unity가 유지되는 선형 램프를 쓴다.
+- 품질 변경 prime은 전체 입력 히스토리를 재생하지 않고 최신 준비 블록 1개로 제한했다.
+  따라서 전환 콜백은 최대 prime 1회 + 현재 블록 1회로 bounded 된다.
+- VST3 fast-scan 메타데이터를 보존하도록 `VST3_AUTO_MANIFEST TRUE`를 유지하고,
+  JUCE helper의 앰퍼샌드 경로 제약을 피하는 out-of-tree Release 경로를 사용한다.
+  최종 `Contents/Resources/moduleinfo.json` 존재 여부는 별도 CTest로 검사한다.
+
+### 검증 결과
+
+| 검증 | 명령/환경 | 결과 |
+|---|---|---|
+| 코어 DSP CTest | `build-core`, `ctest --test-dir build-core --output-on-failure` | 4/4 통과 |
+| 플러그인 계약 회귀 | `./build-plugin-contract/YinYengPluginTests` | 통과 — host bypass/reset, 무음, 위상, 품질 전환 계약 포함 |
+| 품질/호스트 매트릭스 | `YinYengPluginTests` — 44.1/48/96/192 kHz × 32/64/1024, mono 96 kHz | 통과 — 유한 출력·동일 latency |
+| Release 포맷 빌드 | JUCE 8.0.4, `/private/tmp/yinyeng-hardening-804`, `cmake --build ... --target YinYeng_All` | 통과 — VST3/AU/Standalone 생성 |
+| Release CTest | `ctest --test-dir /private/tmp/yinyeng-hardening-804 --output-on-failure` | 8/8 통과 |
+| UIShot | CTest가 생성한 `uishots-ctest` 3종 | 통과 — 기본/최소/최대 크기 PNG 생성, `view_image` 육안 확인 |
+| VST3 manifest | `YinYengVST3Manifest` CTest | 통과 — `Contents/Resources/moduleinfo.json` 존재·비어 있지 않음 |
+| ad-hoc 코드 검증 | `codesign --verify --deep` | VST3 통과. AU/Standalone은 JUCE linker ad-hoc 서명의 resource-envelope 오류로 실패 |
+| targeted AU validator | `auval -v aufx Yy01 Eons` | 실패 — AU를 시스템 Components 경로에 설치하지 않아 Component를 찾지 못함 |
+
+JUCE 8.0.14는 이 머신에 checkout이 없어 해당 버전 configure는 수행하지 못했고,
+설치·Developer ID 서명·공증·`pluginval`·실제 DAW/AU host scan은 아직 수행하지 않았다.
+현재 Release 산출물은 검증용 ad-hoc 상태이며 배포 승인으로 간주하지 않는다.
+
+## 2026-08-29 — 태극 마크로 노브 블렌드 (A2+A1 시각 통합)
+
+### 배경
+
+사용자가 A2(독립 로터리 두 개, DSP 계약 유지)를 인터랙션으로 확정한 뒤 "섞어보"라며
+A1(전체가 하나로 살아 움직이는 느낌)의 시각적 통합을 위임. DSP 계약상 yin/yang은
+독립 float(0~1) 매크로로 남아야 하므로(프리셋 예: Odd Ritual yin=0.91/yang=0.06),
+A1의 단일 회전 병합은 배제. A3(태극 곡선 위 점 직접 드래그)는 JUCE 표준 키보드 넛지·
+더블클릭 리셋·자동화 컨텍스트 메뉴·툴팁을 희생하므로 배제. 대신 중앙 태극 엠블럼과
+동일한 콤마(comma) 패스를 두 노브 표면에 얹어 "노브 두 개 + 중앙 엠블럼"이 하나의
+태극 문양 조각으로 읽히도록 하고, 콤마의 밝기가 각 노브의 실시간 값에 반응하게 만들어
+A1의 "살아있는 유기체" 느낌을 시각적으로만 결합했다.
+
+### 변경 사항 (Source/PluginEditor.cpp)
+
+- `buildYinComma()` 분리 — 중앙 엠블럼(`drawTaiji`)과 노브 페이스가 공유하는 콤마 경로
+- `drawTaiji()`에 `yinLevel`/`yangLevel` 파라미터 추가 — 중앙 엠블럼의 눈이 실제 매크로
+  값에 비례해 밝기·크기 반응
+- `YinYengLookAndFeel::drawRotarySlider()`에 태극 콤마 워시 추가 — YIN 노브는 중립 방향,
+  YANG 노브는 180도 대칭 회전, 알파값이 `sliderPos`(0~1)에 비례해 밝아짐. 값 트랙·틱
+  링·포인터·중앙 텍스트보다 아래 레이어에 그려 기존 요소를 가리지 않음
+- `emblemRepaintArea()` / `repaintEmblem()` 추가 + 두 매크로 슬라이더의
+  `onValueChange` 연결 — 코드 리뷰 지적에 대한 실측 재검증 결과 확인된 결함 수정.
+  중앙 태극 엠블럼은 에디터 자신의 `paint()`에서 두 노브 사이 간격에 그려지는데,
+  JUCE의 `Component::internalRepaint`는 자식이 무효화한 사각형만 부모로 전파하므로
+  (`juce_Component.cpp:1595`) 슬라이더 어태치먼트만으로는 엠블럼 영역이 갱신되지 않았다.
+
+### 검증 결과
+
+| 검증 | 명령 | 결과 |
+|---|---|---|
+| YinYengUIShot 재빌드 | `cmake --build build-plugin-contract --target YinYengUIShot --parallel 4` | 통과, 경고 없음 |
+| 코어 CTest | `ctest --test-dir build-core --output-on-failure` | 4/4 통과 |
+| UI 렌더 (기본값 0%/0%, 3사이즈) | `YinYengUIShot uishots` (820×560/980×640/1180×760) | 통과 — 콤마 워시가 트랙·틱·포인터·라벨과 겹치거나 클리핑되지 않음, `view_image`로 육안 재확인 완료 |
+| UI 렌더 (비대칭값 YIN 82%/YANG 35%, 임시 검증 후 원복) | `Tests/UIShot.cpp`를 `setValueNotifyingHost()`로 임시 패치 → 별도 폴더에 렌더 → 육안 확인 → `git diff Tests/UIShot.cpp`로 원복 검증 | 통과 — 값이 높을수록 콤마가 뚜렷해지는 반응성 확인, 코드는 완전히 원복(diff 없음) |
+| 엠블럼 무효화 실측 (수정 전) | 임시 `CachedComponentImage` 프로브로 무효화 사각형 기록, yin 파라미터를 `setValueNotifyingHost(0.85)`로 변경 | **결함 확인** — 무효화된 영역은 슬라이더(74,102,368,368)와 미터뿐, 엠블럼 간격(442,102,96,368)은 한 번도 무효화되지 않음 |
+| 엠블럼 무효화 실측 (수정 후) | 동일 프로브 재실행 | 통과 — `442 102 96 392` 사각형이 값 변경마다 무효화됨 |
+| 회귀 테스트 승격 | `YinYengEditorContractTests`에 `testMacroChangesInvalidateTheTaijiEmblem()` 추가 | 통과. 수정을 일시 제거한 음성 대조에서 `FAIL: changing yin did not invalidate the taiji emblem area` (exit 1)로 결함을 실제로 검출함을 확인 |
+
+`Tests/UIShot.cpp`와 `Tests/RepaintProbe.cpp`는 검증 전용 임시 코드였으며 모두
+원상 복구·삭제되었다(`git status`에 잔여물 없음).
+
+정정: 이전 판의 "실시간 반응 검증 완료" 표현은 과했다. `createComponentSnapshot(..., true, ...)`은
+부모 전체를 강제로 다시 그리므로 스크린샷만으로는 무효화 결함을 잡을 수 없다. 실시간 반응은
+위의 무효화 실측과 새 회귀 테스트로 별도 검증했으며, 스크린샷은 레이아웃·클리핑 증거로만 취급한다.
+
+검증용 임시 렌더 폴더는 삭제되었고, `uishots/`에는 기본값(0%/0%) 상태의
+최종 스크린샷 3장만 최신 상태로 재생성되어 있다.
+
+전체 JUCE 플러그인(VST3/AU) 빌드·설치·pluginval·실제 DAW 로딩 검증은 이번 순수
+시각 블렌드 작업 범위에서는 다시 수행하지 않았다 (2026-08-28 항목의 전체 빌드 결과 참고).
+
 ## 2026-08-28 — 상용급 리디자인 검증
 
 ### 실행 결과

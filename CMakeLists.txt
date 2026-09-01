@@ -73,6 +73,10 @@ if(YINYENG_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE
+        # Keep JUCE's moduleinfo.json generation enabled for VST3 fast scans.
+        # The JUCE helper's remove command is not shell-safe when the build
+        # directory itself contains '&', so Release format builds use an
+        # ampersand-free out-of-tree binary directory (see TEST_REPORT.md).
         VST3_AUTO_MANIFEST TRUE
     )
     juce_generate_juce_header(YinYeng)
@@ -97,6 +101,10 @@ if(YINYENG_BUILD_PLUGIN)
     # conflict guard is silenced for the VST3 build.
     target_compile_definitions(YinYeng PRIVATE
         JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING=1)
+
+    if(APPLE AND TARGET YinYeng_VST3)
+        get_target_property(YINYENG_VST3_BUNDLE YinYeng_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    endif()
 
     if(YINYENG_BUILD_TESTS)
         add_executable(YinYengPluginTests Tests/PluginTests.cpp)
@@ -136,6 +144,15 @@ if(YINYENG_BUILD_PLUGIN)
             juce::juce_graphics
         )
         target_compile_definitions(YinYengUIShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        add_test(NAME YinYengUIShot
+                 COMMAND YinYengUIShot "${CMAKE_CURRENT_BINARY_DIR}/uishots-ctest")
+
+        if(APPLE AND YINYENG_VST3_BUNDLE)
+            add_test(NAME YinYengVST3Manifest
+                     COMMAND ${CMAKE_COMMAND}
+                             "-DVST3_BUNDLE=${YINYENG_VST3_BUNDLE}"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/VerifyVST3Manifest.cmake")
+        endif()
     endif()
 
     if(APPLE)

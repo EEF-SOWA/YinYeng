@@ -6,11 +6,9 @@
 namespace yinyeng {
 
 namespace {
-// One-pole DC blocker coefficient; removes the constant bias each Chebyshev
-// residual introduces without a static compile-time subtraction (the
-// pre-computed zero-input constants above already remove most of it, this
-// mops up any residual level dependence).
-constexpr float kDcBlockCoefficient = 0.9995f;
+// Match the original 0.9995 pole at 48 kHz while preserving the same time
+// response at every supported sample rate.
+constexpr float kDcBlockTimeMs = 41.66f;
 
 // Fast/slow envelope time constants used to make the harmonic density track
 // program level rather than applying a fixed, level-independent gain.
@@ -25,6 +23,9 @@ float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
 
 void HarmonicEngine::prepare(double newSampleRate) noexcept {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
+    dcBlockCoefficient = onePoleCoefficient(sampleRate, kDcBlockTimeMs);
+    envelopeAttackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
+    envelopeReleaseCoefficient = onePoleCoefficient(sampleRate, kEnvelopeReleaseMs);
     reset();
 }
 
@@ -47,9 +48,9 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // level increases, while a fast/slow envelope keeps transients from being
     // over-driven relative to sustained material.
     const auto rectified = std::abs(input);
-    const auto attackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
-    const auto releaseCoefficient = onePoleCoefficient(sampleRate, kEnvelopeReleaseMs);
-    const auto coefficient = rectified > state.envelope ? attackCoefficient : releaseCoefficient;
+    const auto coefficient = rectified > state.envelope
+        ? envelopeAttackCoefficient
+        : envelopeReleaseCoefficient;
     state.envelope = coefficient * state.envelope + (1.0f - coefficient) * rectified;
 
     // Bounded drive keeps the waveshaper stable for any finite input,
@@ -65,8 +66,10 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // character and lets the macro sweep from subtle to pronounced.
     const auto odd3 = x * (4.0f * x2 - 3.0f);
     const auto odd5 = x * (16.0f * x2 * x2 - 20.0f * x2 + 5.0f);
-    const auto even2 = 2.0f * x2 - 1.0f;
-    const auto even4 = 8.0f * x2 * x2 - 8.0f * x2 + 1.0f;
+    // Remove the constant terms analytically so the even branch has an exact
+    // zero output for digital silence, including immediately after reset.
+    const auto even2 = 2.0f * x2;
+    const auto even4 = 8.0f * x2 * x2 - 8.0f * x2;
 
     // Weight higher orders less so the character stays musical rather than
     // fizzy as the macro approaches 1.0, and scale by the program envelope so
@@ -75,11 +78,10 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     const auto oddDelta = yinMacro * programWeight * (0.75f * odd3 + 0.25f * odd5);
     const auto evenDelta = yangMacro * programWeight * (0.75f * even2 + 0.25f * even4);
 
-    // DC-block each path independently: even-order terms have a non-zero
-    // mean (even2/even4 are both -1 at x = 0) and must not inject a static
-    // offset into the output.
-    state.dcOdd = kDcBlockCoefficient * state.dcOdd + (1.0f - kDcBlockCoefficient) * oddDelta;
-    state.dcEven = kDcBlockCoefficient * state.dcEven + (1.0f - kDcBlockCoefficient) * evenDelta;
+    // DC-block each path independently. Even-order content can still have a
+    // non-zero program-dependent mean, despite being centered at x = 0.
+    state.dcOdd = dcBlockCoefficient * state.dcOdd + (1.0f - dcBlockCoefficient) * oddDelta;
+    state.dcEven = dcBlockCoefficient * state.dcEven + (1.0f - dcBlockCoefficient) * evenDelta;
     const auto blockedOdd = oddDelta - state.dcOdd;
     const auto blockedEven = evenDelta - state.dcEven;
 
@@ -90,4 +92,3 @@ float HarmonicEngine::process(float input, int channel) noexcept {
 }
 
 } // namespace yinyeng
-

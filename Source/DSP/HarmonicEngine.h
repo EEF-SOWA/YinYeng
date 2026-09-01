@@ -31,7 +31,9 @@ private:
     double sampleRate = 48000.0;
     float yinMacro = 0.0f;
     float yangMacro = 0.0f;
+    float dcBlockCoefficient = 0.0f;
+    float envelopeAttackCoefficient = 0.0f;
+    float envelopeReleaseCoefficient = 0.0f;
 };
 
 } // namespace yinyeng
-

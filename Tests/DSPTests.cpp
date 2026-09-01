@@ -126,6 +126,90 @@ void testFiniteExtremeSamplesDoNotOverflow() {
                 "finite extreme sample produced non-finite output");
 }
 
+void testNonFiniteInputIsContained() {
+    yinyeng::Processor processor;
+    processor.prepare(48000.0, 4);
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.yang = 1.0f;
+    parameters.inputDb = 12.0f;
+    parameters.outputDb = 12.0f;
+    parameters.autoGain = true;
+    processor.setParameters(parameters);
+
+    std::array<float, 4> left {
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+        0.25f
+    };
+    std::array<float, 4> right {
+        std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::quiet_NaN(),
+        -std::numeric_limits<float>::infinity(),
+        -0.25f
+    };
+
+    processor.processStereo(left.data(), right.data(), left.size());
+    for (std::size_t index = 0; index < left.size(); ++index)
+        require(std::isfinite(left[index]) && std::isfinite(right[index]),
+                "non-finite input escaped or poisoned DSP state");
+
+    left.fill(0.0f);
+    right.fill(0.0f);
+    processor.processStereo(left.data(), right.data(), left.size());
+    for (std::size_t index = 0; index < left.size(); ++index)
+        require(std::isfinite(left[index]) && std::isfinite(right[index]),
+                "non-finite input poisoned the following block");
+}
+
+void testYangDoesNotGenerateFromDigitalSilence() {
+    constexpr std::size_t numSamples = 4096;
+    yinyeng::Processor processor;
+    processor.prepare(48000.0, numSamples);
+
+    yinyeng::Parameters parameters;
+    parameters.yang = 1.0f;
+    parameters.autoGain = false;
+    processor.setParameters(parameters);
+
+    const auto processAndRequireSilence = [&processor]() {
+        std::array<float, numSamples> left {};
+        std::array<float, numSamples> right {};
+        processor.processStereo(left.data(), right.data(), left.size());
+        for (std::size_t index = 0; index < left.size(); ++index) {
+            require(std::abs(left[index]) <= 1.0e-7f && std::abs(right[index]) <= 1.0e-7f,
+                    "YANG generated signal from digital silence");
+        }
+    };
+
+    processAndRequireSilence();
+    processor.reset();
+    processAndRequireSilence();
+}
+
+float yangResidualAfterSeconds(double sampleRate, double seconds) {
+    yinyeng::HarmonicEngine engine;
+    engine.prepare(sampleRate);
+    engine.setMacros(0.0f, 1.0f);
+
+    const auto numSamples = static_cast<std::size_t>(std::llround(sampleRate * seconds));
+    float output = 0.0f;
+    for (std::size_t index = 0; index < numSamples; ++index)
+        output = engine.process(0.2f, 0);
+    return std::abs(output - 0.2f);
+}
+
+void testYangDcResponseIsSampleRateInvariant() {
+    const auto residual48k = yangResidualAfterSeconds(48000.0, 0.020);
+    const auto residual192k = yangResidualAfterSeconds(192000.0, 0.020);
+    const auto relativeDifference = std::abs(residual48k - residual192k)
+                                  / std::max(residual48k, residual192k);
+    require(relativeDifference < 0.20f,
+            "YANG DC response time changed materially with sample rate");
+}
+
 void testYinFavorsOddHarmonics() {
     const float sampleRateHz = 48000.0f;
     const float toneHz = 375.0f;
@@ -260,6 +344,88 @@ void testTransientAndSustainPreserved() {
     require(processedTailRms > dryTailRms,
             "YIN did not add sustain density");
 }
+
+float renderAutoGainCompensationDb(bool antiphase) {
+    constexpr double sampleRate = 48000.0;
+    constexpr std::size_t blockSize = 256;
+    constexpr std::size_t totalSamples = static_cast<std::size_t>(sampleRate * 5.0);
+
+    yinyeng::Processor processor;
+    processor.prepare(sampleRate, blockSize);
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 0.8f;
+    parameters.yang = 0.8f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = true;
+    processor.setParameters(parameters);
+
+    std::array<float, blockSize> left {};
+    std::array<float, blockSize> right {};
+    for (std::size_t offset = 0; offset < totalSamples; offset += blockSize) {
+        const auto samplesThisBlock = std::min(blockSize, totalSamples - offset);
+        for (std::size_t index = 0; index < samplesThisBlock; ++index) {
+            const auto phase = 2.0 * M_PI * 997.0
+                             * static_cast<double>(offset + index) / sampleRate;
+            left[index] = 0.25f * static_cast<float>(std::sin(phase));
+            right[index] = antiphase ? -left[index] : left[index];
+        }
+        processor.processStereo(left.data(), right.data(), samplesThisBlock);
+    }
+
+    return processor.getAutoGainCompensationDb();
+}
+
+void testAutoGainIsIndependentOfStereoPhase() {
+    const auto inPhaseDb = renderAutoGainCompensationDb(false);
+    const auto antiphaseDb = renderAutoGainCompensationDb(true);
+    require(std::abs(inPhaseDb - antiphaseDb) < 0.25f,
+            "Auto Gain changed with stereo phase instead of channel energy");
+}
+
+void testContinuousParameterAutomationIsSmoothed() {
+    constexpr std::size_t blockSize = 512;
+    yinyeng::Processor processor;
+    processor.prepare(48000.0, blockSize);
+
+    yinyeng::Parameters initial;
+    initial.yin = 0.0f;
+    initial.yang = 0.0f;
+    initial.inputDb = -24.0f;
+    initial.mix = 0.0f;
+    initial.outputDb = -24.0f;
+    initial.autoGain = false;
+    processor.setParameters(initial);
+
+    std::array<float, blockSize> left {};
+    std::array<float, blockSize> right {};
+    left.fill(0.25f);
+    right.fill(0.25f);
+    processor.processStereo(left.data(), right.data(), left.size());
+    const auto beforeAutomation = left.back();
+
+    auto target = initial;
+    target.yin = 1.0f;
+    target.yang = 1.0f;
+    target.inputDb = 24.0f;
+    target.mix = 1.0f;
+    target.outputDb = 24.0f;
+    processor.setParameters(target);
+
+    left.fill(0.25f);
+    right.fill(0.25f);
+    processor.processStereo(left.data(), right.data(), left.size());
+    require(std::abs(left.front() - beforeAutomation) < 0.05f,
+            "continuous parameter automation produced a hard sample step");
+
+    for (int block = 0; block < 12; ++block) {
+        left.fill(0.25f);
+        right.fill(0.25f);
+        processor.processStereo(left.data(), right.data(), left.size());
+    }
+    require(std::abs(left.back() - beforeAutomation) > 0.5f,
+            "smoothed parameters never reached their requested target");
+}
 }
 
 int main() {
@@ -267,11 +433,16 @@ int main() {
     testParameterNormalization();
     testPrepareRetainsRequestedSampleRate();
     testFiniteExtremeSamplesDoNotOverflow();
+    testNonFiniteInputIsContained();
+    testYangDoesNotGenerateFromDigitalSilence();
+    testYangDcResponseIsSampleRateInvariant();
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();
     testHarmonicGrowthIsBoundedAtHighLevel();
     testFrequencyShapingPreservesBass();
     testTransientAndSustainPreserved();
+    testAutoGainIsIndependentOfStereoPhase();
+    testContinuousParameterAutomationIsSmoothed();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
 }

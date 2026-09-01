@@ -33,8 +33,8 @@ void LevelMatcher::prepare(double newSampleRate) noexcept {
 }
 
 void LevelMatcher::reset() noexcept {
-    dryEnergy = 1.0e-9f;
-    wetEnergy = 1.0e-9f;
+    dryEnergy = 1.0e-9;
+    wetEnergy = 1.0e-9;
     gain = 1.0f;
 }
 
@@ -42,8 +42,16 @@ void LevelMatcher::observe(float dry, float wet) noexcept {
     if (!std::isfinite(dry) || !std::isfinite(wet))
         return;
 
-    const auto drySquared = dry * dry;
-    const auto wetSquared = wet * wet;
+    const auto drySample = static_cast<double>(dry);
+    const auto wetSample = static_cast<double>(wet);
+    observeEnergy(drySample * drySample, wetSample * wetSample);
+}
+
+void LevelMatcher::observeEnergy(double drySquared, double wetSquared) noexcept {
+    if (!std::isfinite(drySquared) || !std::isfinite(wetSquared)
+        || drySquared < 0.0 || wetSquared < 0.0)
+        return;
+
     dryEnergy = analysisCoefficient * dryEnergy + (1.0f - analysisCoefficient) * drySquared;
     wetEnergy = analysisCoefficient * wetEnergy + (1.0f - analysisCoefficient) * wetSquared;
 }
@@ -54,9 +62,13 @@ float LevelMatcher::processGain(bool enabled) noexcept {
     if (enabled) {
         const auto isSilent = dryEnergy < kSilenceEnergyThreshold && wetEnergy < kSilenceEnergyThreshold;
         if (!isSilent) {
-            const auto ratio = dryEnergy / std::max(wetEnergy, 1.0e-12f);
-            const auto rawTarget = std::sqrt(std::max(ratio, 0.0f));
-            target = std::isfinite(rawTarget) ? std::clamp(rawTarget, kMinGain, kMaxGain) : 1.0f;
+            const auto ratio = dryEnergy / std::max(wetEnergy, 1.0e-12);
+            const auto rawTarget = std::sqrt(std::max(ratio, 0.0));
+            target = std::isfinite(rawTarget)
+                       ? static_cast<float>(std::clamp(rawTarget,
+                                                       static_cast<double>(kMinGain),
+                                                       static_cast<double>(kMaxGain)))
+                       : 1.0f;
         }
     }
 
@@ -72,4 +84,3 @@ float LevelMatcher::compensationDb() const noexcept {
 }
 
 } // namespace yinyeng
-
