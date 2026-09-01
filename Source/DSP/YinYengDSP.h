@@ -1,78 +1,93 @@
 #pragma once
 
-#include <algorithm>
+#include "DSP/HarmonicEngine.h"
+#include "DSP/LevelMatcher.h"
+
 #include <array>
-#include <cmath>
 #include <cstddef>
-#include <vector>
 
 namespace yinyeng {
 
-enum class DistortionAlgorithm { softClip = 0, waveFold, bitCrush, rectify };
-enum class YinAlgorithm { softSaturation = 0, cubic, sineShape };
-
 struct Parameters {
-    float inputTrimDb = 0.0f;
-    float yinEffect = 0.0f;
-    float yinCurve = 0.0f;
-    YinAlgorithm yinAlgorithm = YinAlgorithm::softSaturation;
-    float yangDrive = 0.0f;
-    float yangMix = 0.0f;
-    DistortionAlgorithm yangAlgorithm = DistortionAlgorithm::softClip;
-    float tapeDrive = 0.0f;
-    float tapeBias = 0.0f;
-    float tapeMix = 0.0f;
-    float outputTrimDb = 0.0f;
-    float dryWet = 1.0f;
-    int oversampling = 2;
-    bool multiband = false;
+    float yin = 0.0f;
+    float yang = 0.0f;
+    float inputDb = 0.0f;
+    float mix = 1.0f;
+    float outputDb = 0.0f;
+    bool autoGain = true;
+    bool bypass = false;
 };
 
 class Processor {
 public:
+    Processor();
     void prepare(double sampleRate, std::size_t maxBlockSize);
     void reset();
     void setParameters(const Parameters& parameters);
     const Parameters& getParameters() const noexcept { return parameters; }
+    double getSampleRate() const noexcept { return sampleRate; }
+    float getAutoGainCompensationDb() const noexcept { return levelMatcher.compensationDb(); }
 
     void processStereo(float* left, float* right, std::size_t numSamples);
 
 private:
-    struct OnePole {
-        float state = 0.0f;
-        float coefficient = 0.0f;
-        void setCutoff(float cutoffHz, double sampleRate);
-        float process(float input) noexcept;
-        void reset() noexcept { state = 0.0f; }
-    } lowL, lowR, highL, highR, tapeL, tapeR;
+    struct LinearSmoother {
+        void setCurrentAndTarget(float value) noexcept;
+        void setTarget(float value, std::size_t rampSamples) noexcept;
+        float next() noexcept;
+
+        float current = 0.0f;
+        float target = 0.0f;
+        float step = 0.0f;
+        std::size_t remaining = 0;
+    };
+
+    struct SmoothedParameters {
+        float yin = 0.0f;
+        float yang = 0.0f;
+        float inputGain = 1.0f;
+        float mix = 1.0f;
+        float outputGain = 1.0f;
+    };
+
+    struct ShapedSample {
+        float dry = 0.0f;
+        float wet = 0.0f;
+    };
+
+    void initializeSmoothers() noexcept;
+    SmoothedParameters nextSmoothedParameters() noexcept;
+    ShapedSample shapeChannel(float input,
+                              int channel,
+                              const SmoothedParameters& smoothed) noexcept;
+    static float dbToGain(float db) noexcept;
+
+    struct ShapingState {
+        float lowpass = 0.0f;
+        float fastEnvelope = 0.0f;
+        float slowEnvelope = 0.0f;
+    };
 
     Parameters parameters;
-    double sampleRate = 44100.0;
-    std::size_t maxBlockSize = 0;
-    float previousInputL = 0.0f;
-    float previousInputR = 0.0f;
-    float smoothedYin = 0.0f;
-    float smoothedYang = 0.0f;
-    float smoothedTape = 0.0f;
-    float smoothedWet = 1.0f;
-    std::array<float, 7> antiAliasL{};
-    std::array<float, 7> antiAliasR{};
-    std::size_t antiAliasIndexL = 0;
-    std::size_t antiAliasIndexR = 0;
-    std::array<OnePole, 3> tapeBandsL{};
-    std::array<OnePole, 3> tapeBandsR{};
-    std::array<float, 3> tapeBandStatesL{};
-    std::array<float, 3> tapeBandStatesR{};
-
-    float processSample(float input, bool leftChannel, float& previousInput);
-    float processBand(float input, float yinAmount, float yangAmount,
-                      float& tapeState, OnePole& tapeFilter) const;
-    float yin(float input, float amount) const noexcept;
-    float yang(float input, float amount) const noexcept;
-    float tape(float input, float amount, float& state, OnePole& filter) const noexcept;
-    float antiAlias(float input, bool leftChannel) noexcept;
-    static float dbToGain(float db) noexcept;
-    static float clampFinite(float value) noexcept;
+    std::array<HarmonicEngine, 2> harmonicEngines;
+    std::array<ShapingState, 2> shapingStates;
+    LevelMatcher levelMatcher;
+    double sampleRate = 48000.0;
+    float lowpassCoefficient = 0.0f;
+    float envelopeAttackCoefficient = 0.0f;
+    float envelopeReleaseCoefficient = 0.0f;
+    float slowEnvelopeAttackCoefficient = 0.0f;
+    std::size_t smoothingSamples = 480;
+    bool smoothersInitialized = false;
+    float cachedInputDb = 0.0f;
+    float cachedOutputDb = 0.0f;
+    float inputGainTarget = 1.0f;
+    float outputGainTarget = 1.0f;
+    LinearSmoother yinSmoother;
+    LinearSmoother yangSmoother;
+    LinearSmoother inputGainSmoother;
+    LinearSmoother mixSmoother;
+    LinearSmoother outputGainSmoother;
 };
 
 } // namespace yinyeng

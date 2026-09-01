@@ -12,6 +12,8 @@ option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 add_library(YinYengDSP STATIC
     Source/DSP/YinYengDSP.cpp
     Source/DSP/HarmonicEngine.cpp
+    Source/DSP/LevelMatcher.cpp
+    Source/Presets/FactoryPresets.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
@@ -23,6 +25,21 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
     target_compile_options(YinYengDSPTests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME YinYengDSPTests COMMAND YinYengDSPTests)
+
+    add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
+    target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengLevelMatcherTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengLevelMatcherTests COMMAND YinYengLevelMatcherTests)
+
+    add_executable(YinYengFactoryPresetTests Tests/FactoryPresetTests.cpp)
+    target_link_libraries(YinYengFactoryPresetTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengFactoryPresetTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengFactoryPresetTests COMMAND YinYengFactoryPresetTests)
+
+    add_executable(YinYengPresetRenderTests Tests/PresetRenderTests.cpp)
+    target_link_libraries(YinYengPresetRenderTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengPresetRenderTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengPresetRenderTests COMMAND YinYengPresetRenderTests)
 endif()
 
 if(YINYENG_BUILD_PLUGIN)
@@ -56,7 +73,11 @@ if(YINYENG_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE
-        VST3_AUTO_MANIFEST FALSE
+        # Keep JUCE's moduleinfo.json generation enabled for VST3 fast scans.
+        # The JUCE helper's remove command is not shell-safe when the build
+        # directory itself contains '&', so Release format builds use an
+        # ampersand-free out-of-tree binary directory (see TEST_REPORT.md).
+        VST3_AUTO_MANIFEST TRUE
     )
     juce_generate_juce_header(YinYeng)
     target_sources(YinYeng PRIVATE
@@ -81,6 +102,10 @@ if(YINYENG_BUILD_PLUGIN)
     target_compile_definitions(YinYeng PRIVATE
         JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING=1)
 
+    if(APPLE AND TARGET YinYeng_VST3)
+        get_target_property(YINYENG_VST3_BUNDLE YinYeng_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    endif()
+
     if(YINYENG_BUILD_TESTS)
         add_executable(YinYengPluginTests Tests/PluginTests.cpp)
         target_link_libraries(YinYengPluginTests PRIVATE
@@ -88,11 +113,30 @@ if(YINYENG_BUILD_PLUGIN)
             juce::juce_audio_processors
             juce::juce_dsp
         )
+        target_include_directories(YinYengPluginTests PRIVATE
+            Source
+            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
+        )
         target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
         target_compile_options(YinYengPluginTests PRIVATE -Wall -Wextra -Wpedantic)
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
 
         add_executable(YinYengUIShot Tests/UIShot.cpp)
+        add_executable(YinYengEditorContractTests Tests/EditorContractTests.cpp)
+        target_link_libraries(YinYengEditorContractTests PRIVATE
+            YinYeng
+            juce::juce_audio_processors
+            juce::juce_dsp
+            juce::juce_gui_basics
+            juce::juce_graphics
+        )
+        target_include_directories(YinYengEditorContractTests PRIVATE
+            Source
+            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
+        )
+        target_compile_definitions(YinYengEditorContractTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        add_test(NAME YinYengEditorContractTests COMMAND YinYengEditorContractTests)
+
         target_link_libraries(YinYengUIShot PRIVATE
             YinYeng
             juce::juce_audio_processors
@@ -100,6 +144,15 @@ if(YINYENG_BUILD_PLUGIN)
             juce::juce_graphics
         )
         target_compile_definitions(YinYengUIShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        add_test(NAME YinYengUIShot
+                 COMMAND YinYengUIShot "${CMAKE_CURRENT_BINARY_DIR}/uishots-ctest")
+
+        if(APPLE AND YINYENG_VST3_BUNDLE)
+            add_test(NAME YinYengVST3Manifest
+                     COMMAND ${CMAKE_COMMAND}
+                             "-DVST3_BUNDLE=${YINYENG_VST3_BUNDLE}"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/VerifyVST3Manifest.cmake")
+        endif()
     endif()
 
     if(APPLE)

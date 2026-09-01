@@ -1,0 +1,60 @@
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_graphics/juce_graphics.h>
+
+#include <array>
+#include <iostream>
+#include <memory>
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
+namespace {
+struct Shot {
+    const char* suffix;
+    int width;
+    int height;
+};
+
+bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
+                const juce::String& stem, const Shot& shot) {
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
+    if (editor == nullptr) {
+        std::cerr << "Editor creation failed\n";
+        return false;
+    }
+    editor->setSize(shot.width, shot.height);
+    editor->resized();
+    const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
+    const auto output = directory.getChildFile(stem + "-" + shot.suffix + ".png");
+    output.deleteFile();
+    juce::FileOutputStream stream(output);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(image, stream)) {
+        std::cerr << "Could not write " << output.getFullPathName() << '\n';
+        return false;
+    }
+    std::cout << output.getFullPathName() << '\n';
+    editor.reset();
+    return true;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    const auto directory = argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[1])
+                                    : juce::File::getCurrentWorkingDirectory();
+    directory.createDirectory();
+
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    processor->setRateAndBufferSizeDetails(48000.0, 512);
+    processor->prepareToPlay(48000.0, 512);
+
+    const std::array<Shot, 3> shots { Shot { "min", 820, 560 },
+                                      Shot { "default", 980, 640 },
+                                      Shot { "max", 1180, 760 } };
+    for (const auto& shot : shots)
+        if (!renderShot(*processor, directory, "yinyeng-ui", shot))
+            return 1;
+
+    processor->releaseResources();
+    return 0;
+}
