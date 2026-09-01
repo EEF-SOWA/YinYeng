@@ -1,5 +1,28 @@
 # Yin & Yeng test report
 
+## 2026-09-01 — 메인 체크아웃 완성 검증
+
+메인 브랜치에 상용 리디자인 구현을 통합하고, 기존 메인 WIP는 `stash@{0}`
+(`pre-yinyeng-completion-main-wip`)로 보존했다. JUCE 8.0.14와 앰퍼샌드가 없는
+임시 소스 심볼릭 링크에서 Release 빌드를 재현했다.
+
+| 검증 | 결과 |
+|---|---|
+| 코어 클린 빌드 (`YINYENG_BUILD_PLUGIN=OFF`) | 통과 |
+| JUCE Release 전체 빌드 (VST3/AU/Standalone) | 통과 |
+| 전체 CTest | 8/8 통과 |
+| VST3 `moduleinfo.json` 이름/버전/카테고리 검사 | 통과 |
+| VST3/AU/Standalone 아키텍처 | Universal 2 (`arm64` + `x86_64`) |
+
+재현에 사용한 검증 산출물:
+
+`/tmp/yinyeng-final-main.Cj8nWG/build/YinYeng_artefacts/Release/`
+
+해당 폴더에는 `VST3/YinYeng.vst3`, `AU/YinYeng.component`,
+`Standalone/YinYeng.app`이 있으며 VST3 manifest SHA-256은
+`6986f95b4c339d907282279eec8d0af4a4017fd0be5af32fc657b362862ab38c`이다.
+설치·Developer ID 서명·공증·pluginval·실제 DAW/AU host scan은 수행하지 않았다.
+
 ## 2026-08-30 — 상용 안정성 하드닝 재검증
 
 ### 코드 변경
