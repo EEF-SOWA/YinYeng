@@ -3,7 +3,7 @@
 ## 2026-09-01 — 메인 체크아웃 완성 검증
 
 메인 브랜치에 상용 리디자인 구현을 통합하고, 기존 메인 WIP는 `stash@{0}`
-(`pre-yinyeng-completion-main-wip`)로 보존했다. JUCE 8.0.14와 앰퍼샌드가 없는
+(`pre-yinyeng-completion-main-wip`)로 보존했다. 로컬 JUCE 8.0.4와 앰퍼샌드가 없는
 임시 소스 심볼릭 링크에서 Release 빌드를 재현했다.
 
 | 검증 | 결과 |
