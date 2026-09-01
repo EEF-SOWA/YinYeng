@@ -2,6 +2,14 @@ cmake_minimum_required(VERSION 3.22)
 
 project(YinYeng VERSION 0.1.0 LANGUAGES C CXX)
 
+# Keep native overrides possible, but make macOS release builds loadable by
+# both Apple-Silicon and Rosetta Ableton Live by default.  An explicitly
+# supplied -DCMAKE_OSX_ARCHITECTURES=... always wins.
+if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING
+        "macOS architectures (Universal 2 by default)" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -11,7 +19,6 @@ option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 
 add_library(YinYengDSP STATIC
     Source/DSP/YinYengDSP.cpp
-    Source/DSP/HarmonicEngine.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
@@ -56,7 +63,12 @@ if(YINYENG_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE
-        VST3_AUTO_MANIFEST FALSE
+        # Keep the Steinberg moduleinfo.json in the built VST3 bundle.  The
+        # JUCE helper's post-build shell step is safe when configured from an
+        # ampersand-free out-of-tree path (the source checkout itself contains
+        # an ampersand), which is the release verification path documented in
+        # TEST_REPORT.md.
+        VST3_AUTO_MANIFEST TRUE
     )
     juce_generate_juce_header(YinYeng)
     target_sources(YinYeng PRIVATE

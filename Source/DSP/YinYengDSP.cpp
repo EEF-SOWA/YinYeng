@@ -15,9 +15,22 @@ float Processor::OnePole::process(float input) noexcept {
     return state;
 }
 
+void Processor::DcBlocker::setCutoff(float cutoffHz, double sampleRate) {
+    const auto safeRate = std::max(1.0, sampleRate);
+    coefficient = static_cast<float>(std::exp(-2.0 * 3.14159265358979323846
+                                               * std::max(1.0f, cutoffHz) / safeRate));
+}
+
+float Processor::DcBlocker::process(float input) noexcept {
+    const auto output = input - previousInput + coefficient * previousOutput;
+    previousInput = input;
+    previousOutput = output;
+    return output;
+}
+
 void Processor::prepare(double newSampleRate, std::size_t newMaxBlockSize) {
     sampleRate = std::max(1.0, newSampleRate);
-    maxBlockSize = newMaxBlockSize;
+    (void) newMaxBlockSize;
     lowL.setCutoff(180.0f, sampleRate);
     lowR.setCutoff(180.0f, sampleRate);
     highL.setCutoff(4800.0f, sampleRate);
@@ -26,17 +39,19 @@ void Processor::prepare(double newSampleRate, std::size_t newMaxBlockSize) {
     tapeR.setCutoff(12000.0f, sampleRate);
     for (auto& filter : tapeBandsL) filter.setCutoff(12000.0f, sampleRate);
     for (auto& filter : tapeBandsR) filter.setCutoff(12000.0f, sampleRate);
+    dcBlockL.setCutoff(12.0f, sampleRate);
+    dcBlockR.setCutoff(12.0f, sampleRate);
     reset();
 }
 
 void Processor::reset() {
     lowL.reset(); lowR.reset(); highL.reset(); highR.reset(); tapeL.reset(); tapeR.reset();
-    previousInputL = previousInputR = 0.0f;
-    smoothedYin = smoothedYang = smoothedTape = 0.0f;
+    dcBlockL.reset(); dcBlockR.reset();
+    smoothedYin = parameters.yinEffect;
+    smoothedYang = parameters.yangDrive;
+    smoothedTape = parameters.tapeDrive;
     smoothedWet = parameters.dryWet;
-    antiAliasL.fill(0.0f);
-    antiAliasR.fill(0.0f);
-    antiAliasIndexL = antiAliasIndexR = 0;
+    tapeStateL = tapeStateR = 0.0f;
     tapeBandStatesL.fill(0.0f);
     tapeBandStatesR.fill(0.0f);
     for (auto& filter : tapeBandsL) filter.reset();
@@ -58,7 +73,8 @@ void Processor::setParameters(const Parameters& newParameters) {
     parameters.tapeMix = std::clamp(finiteOr(parameters.tapeMix, 0.0f), 0.0f, 1.0f);
     parameters.outputTrimDb = std::clamp(finiteOr(parameters.outputTrimDb, 0.0f), -24.0f, 24.0f);
     parameters.dryWet = std::clamp(finiteOr(parameters.dryWet, 1.0f), 0.0f, 1.0f);
-    parameters.oversampling = parameters.oversampling >= 4 ? 4 : 2;
+    inputGain = dbToGain(parameters.inputTrimDb);
+    outputGain = dbToGain(parameters.outputTrimDb);
 }
 
 float Processor::dbToGain(float db) noexcept {
@@ -88,6 +104,14 @@ float Processor::yin(float input, float amount) const noexcept {
                                        -0.5f * 3.14159265358979323846f,
                                         0.5f * 3.14159265358979323846f));
             break;
+        case YinAlgorithm::chebyshev3: {
+            // T3(x) = 4x^3 - 3x isolates a third-order, odd-symmetric contour.
+            // Blend it with the driven input so low settings retain the fundamental.
+            const auto x = std::clamp(input * (1.0f + amount * 2.0f), -1.0f, 1.0f);
+            const auto third = 4.0f * x * x * x - 3.0f * x;
+            base = x * (1.0f - amount * 0.45f) + third * (amount * 0.45f);
+            break;
+        }
     }
     // Curve adds an odd-symmetric contour without moving Yin into Yang's even-order role.
     const auto contour = curve * 0.22f * input * input * (input >= 0.0f ? 1.0f : -1.0f);
@@ -97,37 +121,55 @@ float Processor::yin(float input, float amount) const noexcept {
 
 float Processor::yang(float input, float amount) const noexcept {
     if (amount <= 0.0001f) return input;
-    const auto drive = 1.0f + amount * 19.0f;
-    float shaped = input;
+    const auto drive = 1.0f + amount * 9.0f;
+    const auto polarity = parameters.tapeBias < -0.001f ? -1.0f : 1.0f;
+    const auto asymmetry = 0.10f + std::abs(parameters.tapeBias) * 0.24f;
+    float evenComponent = 0.0f;
     switch (parameters.yangAlgorithm) {
-        case DistortionAlgorithm::softClip:
-            shaped = std::tanh(input * drive);
+        case DistortionAlgorithm::softClip: {
+            // Extract the even component of a biased transfer curve. This makes
+            // Yang's second-order role explicit instead of relying on accidental bias.
+            const auto bias = polarity * asymmetry;
+            const auto offset = std::tanh(drive * bias);
+            const auto positive = std::tanh(drive * (input + bias)) - offset;
+            const auto negative = std::tanh(drive * (-input + bias)) - offset;
+            evenComponent = 0.5f * (positive + negative);
             break;
+        }
         case DistortionAlgorithm::waveFold: {
-            const auto x = input * drive;
-            shaped = std::abs(std::fmod(x + 1.0f, 4.0f) - 2.0f) - 1.0f;
+            const auto magnitude = std::abs(input) * (1.0f + amount * 5.0f);
+            evenComponent = polarity * (2.0f / 3.14159265358979323846f)
+                          * std::asin(std::sin(magnitude * 3.14159265358979323846f * 0.5f));
             break;
         }
         case DistortionAlgorithm::bitCrush: {
-            const auto steps = 8.0f + (1.0f - amount) * 248.0f;
-            shaped = std::round(std::clamp(input * drive, -1.0f, 1.0f) * steps) / steps;
+            const auto steps = 10.0f + (1.0f - amount) * 118.0f;
+            const auto magnitude = std::clamp(std::abs(input) * (1.0f + amount * 2.5f), 0.0f, 1.0f);
+            const auto quantized = std::round(magnitude * steps) / steps;
+            evenComponent = polarity * (quantized - magnitude * 0.35f);
             break;
         }
-        case DistortionAlgorithm::rectify:
-            shaped = std::abs(input * drive) * (input < 0.0f ? -0.35f : 1.0f);
-            shaped = std::tanh(shaped);
+        case DistortionAlgorithm::rectify: {
+            const auto normalized = std::max(0.001f, std::tanh(drive));
+            evenComponent = polarity * std::tanh(std::abs(input) * drive) / normalized;
             break;
+        }
     }
-    return input + parameters.yangMix * amount * (shaped - input);
+    const auto evenGain = parameters.yangMix * amount * (0.55f + 0.20f * std::abs(parameters.tapeBias));
+    return input + evenGain * evenComponent;
 }
 
 float Processor::tape(float input, float amount, float& state, OnePole& filter) const noexcept {
     if (amount <= 0.0001f) return input;
-    const auto biased = input + parameters.tapeBias * 0.08f;
-    const auto saturated = std::tanh(biased * (1.0f + amount * 7.0f));
+    // Keep the Yin body path strictly odd-symmetric. The legacy tapeBias
+    // parameter now belongs exclusively to Yang's even-order asymmetry control.
+    const auto saturated = std::tanh(input * (1.0f + amount * 7.0f));
     const auto filtered = filter.process(saturated);
-    // A slow state term approximates hysteresis/flux memory without allocations.
-    state = state * (0.995f - amount * 0.002f) + filtered * (0.005f + amount * 0.002f);
+    // Rate-invariant flux memory: changing the plug-in oversampling factor no
+    // longer changes the apparent tape time constant.
+    const auto timeSeconds = 0.0042 - static_cast<double>(amount) * 0.0012;
+    const auto memoryBlend = static_cast<float>(1.0 - std::exp(-1.0 / (sampleRate * timeSeconds)));
+    state += memoryBlend * (filtered - state);
     const auto withMemory = saturated * 0.82f + state * 0.18f;
     return input + parameters.tapeMix * amount * (withMemory - input);
 }
@@ -140,24 +182,7 @@ float Processor::processBand(float input, float yinAmount, float yangAmount,
     return clampFinite(value);
 }
 
-float Processor::antiAlias(float input, bool leftChannel) noexcept {
-    // Symmetric 7-tap half-band-ish FIR. At the oversampled rate this removes
-    // the highest images before decimation while keeping the RT path bounded.
-    constexpr std::array<float, 7> taps { 0.02f, 0.10f, 0.23f, 0.30f, 0.23f, 0.10f, 0.02f };
-    auto& history = leftChannel ? antiAliasL : antiAliasR;
-    auto& index = leftChannel ? antiAliasIndexL : antiAliasIndexR;
-    history[index] = input;
-    float output = 0.0f;
-    for (std::size_t tap = 0; tap < taps.size(); ++tap) {
-        const auto position = (index + taps.size() - tap) % taps.size();
-        output += taps[tap] * history[position];
-    }
-    index = (index + 1) % taps.size();
-    return output;
-}
-
-float Processor::processSample(float input, bool leftChannel, float& previousInput) {
-    const auto inputGain = dbToGain(parameters.inputTrimDb);
+float Processor::processSample(float input, bool leftChannel) {
     const auto dry = input * inputGain;
 
     auto processed = dry;
@@ -174,53 +199,30 @@ float Processor::processSample(float input, bool leftChannel, float& previousInp
                   + processBand(midBand, smoothedYin, smoothedYang, tapeStates[1], tapeFilters[1])
                   + processBand(highBand, smoothedYin * 0.6f, smoothedYang * 0.8f, tapeStates[2], tapeFilters[2]);
     } else {
-        auto& tapeState = leftChannel ? tapeL.state : tapeR.state;
+        auto& tapeState = leftChannel ? tapeStateL : tapeStateR;
         auto& tapeFilter = leftChannel ? tapeL : tapeR;
         processed = processBand(dry, smoothedYin, smoothedYang, tapeState, tapeFilter);
     }
-    previousInput = dry;
-    const auto mixed = dry + smoothedWet * (processed - dry);
-    return clampFinite(mixed * dbToGain(parameters.outputTrimDb));
+    // Remove only the nonlinear delta's DC. The dry path, including sub-bass,
+    // remains sample-accurate and untouched by the blocker.
+    auto& dcBlocker = leftChannel ? dcBlockL : dcBlockR;
+    const auto nonlinearDelta = dcBlocker.process(processed - dry);
+    const auto mixed = dry + smoothedWet * nonlinearDelta;
+    return clampFinite(mixed * outputGain);
 }
 
 void Processor::processStereo(float* left, float* right, std::size_t numSamples) {
     if (left == nullptr || right == nullptr) return;
     const auto mono = left == right;
-    numSamples = std::min(numSamples, maxBlockSize == 0 ? numSamples : maxBlockSize);
-    const auto nonlinearActive = parameters.yinEffect > 0.0001f
-                              || parameters.yangDrive > 0.0001f
-                              || parameters.tapeDrive > 0.0001f;
-    const auto factor = nonlinearActive ? (parameters.oversampling >= 4 ? 4 : 2) : 1;
-    // Smooth once per sub-sample, before processing L/R, so identical stereo
-    // input remains bit-identical on both channels.
     const auto smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.010 * sampleRate)));
     for (std::size_t i = 0; i < numSamples; ++i) {
-        const auto inL = left[i];
-        const auto inR = right[i];
-        const auto startL = previousInputL;
-        const auto startR = previousInputR;
-        float outL = 0.0f, outR = 0.0f;
-        for (int sub = 0; sub < factor; ++sub) {
-            smoothedYin += smoothing * (parameters.yinEffect - smoothedYin);
-            smoothedYang += smoothing * (parameters.yangDrive - smoothedYang);
-            smoothedTape += smoothing * (parameters.tapeDrive - smoothedTape);
-            smoothedWet += smoothing * (parameters.dryWet - smoothedWet);
-            const auto fraction = static_cast<float>(sub + 1) / static_cast<float>(factor);
-            const auto upL = startL + (inL - startL) * fraction;
-            const auto processedL = processSample(upL, true, previousInputL);
-            outL += nonlinearActive ? antiAlias(processedL, true) : processedL;
-            if (mono) {
-                outR = outL;
-            } else {
-                const auto upR = startR + (inR - startR) * fraction;
-                const auto processedR = processSample(upR, false, previousInputR);
-                outR += nonlinearActive ? antiAlias(processedR, false) : processedR;
-            }
-        }
-        previousInputL = inL;
-        if (!mono) previousInputR = inR;
-        left[i] = outL / static_cast<float>(factor);
-        if (!mono) right[i] = outR / static_cast<float>(factor);
+        // Advance smoothing once per sample before L/R so identical stereo stays identical.
+        smoothedYin += smoothing * (parameters.yinEffect - smoothedYin);
+        smoothedYang += smoothing * (parameters.yangDrive - smoothedYang);
+        smoothedTape += smoothing * (parameters.tapeDrive - smoothedTape);
+        smoothedWet += smoothing * (parameters.dryWet - smoothedWet);
+        left[i] = processSample(left[i], true);
+        if (!mono) right[i] = processSample(right[i], false);
     }
 }
 

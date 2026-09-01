@@ -4,12 +4,11 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <vector>
 
 namespace yinyeng {
 
 enum class DistortionAlgorithm { softClip = 0, waveFold, bitCrush, rectify };
-enum class YinAlgorithm { softSaturation = 0, cubic, sineShape };
+enum class YinAlgorithm { softSaturation = 0, cubic, sineShape, chebyshev3 };
 
 struct Parameters {
     float inputTrimDb = 0.0f;
@@ -24,7 +23,6 @@ struct Parameters {
     float tapeMix = 0.0f;
     float outputTrimDb = 0.0f;
     float dryWet = 1.0f;
-    int oversampling = 2;
     bool multiband = false;
 };
 
@@ -46,31 +44,36 @@ private:
         void reset() noexcept { state = 0.0f; }
     } lowL, lowR, highL, highR, tapeL, tapeR;
 
+    struct DcBlocker {
+        float previousInput = 0.0f;
+        float previousOutput = 0.0f;
+        float coefficient = 0.0f;
+        void setCutoff(float cutoffHz, double sampleRate);
+        float process(float input) noexcept;
+        void reset() noexcept { previousInput = previousOutput = 0.0f; }
+    } dcBlockL, dcBlockR;
+
     Parameters parameters;
     double sampleRate = 44100.0;
-    std::size_t maxBlockSize = 0;
-    float previousInputL = 0.0f;
-    float previousInputR = 0.0f;
+    float inputGain = 1.0f;
+    float outputGain = 1.0f;
     float smoothedYin = 0.0f;
     float smoothedYang = 0.0f;
     float smoothedTape = 0.0f;
     float smoothedWet = 1.0f;
-    std::array<float, 7> antiAliasL{};
-    std::array<float, 7> antiAliasR{};
-    std::size_t antiAliasIndexL = 0;
-    std::size_t antiAliasIndexR = 0;
     std::array<OnePole, 3> tapeBandsL{};
     std::array<OnePole, 3> tapeBandsR{};
+    float tapeStateL = 0.0f;
+    float tapeStateR = 0.0f;
     std::array<float, 3> tapeBandStatesL{};
     std::array<float, 3> tapeBandStatesR{};
 
-    float processSample(float input, bool leftChannel, float& previousInput);
+    float processSample(float input, bool leftChannel);
     float processBand(float input, float yinAmount, float yangAmount,
                       float& tapeState, OnePole& tapeFilter) const;
     float yin(float input, float amount) const noexcept;
     float yang(float input, float amount) const noexcept;
     float tape(float input, float amount, float& state, OnePole& filter) const noexcept;
-    float antiAlias(float input, bool leftChannel) noexcept;
     static float dbToGain(float db) noexcept;
     static float clampFinite(float value) noexcept;
 };

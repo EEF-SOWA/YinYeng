@@ -8,11 +8,13 @@
 class YinYengAudioProcessorEditor final : public juce::AudioProcessorEditor {
 public:
     explicit YinYengAudioProcessorEditor(YinYengAudioProcessor&);
+    ~YinYengAudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
     YinYengAudioProcessor& processor;
+    std::unique_ptr<juce::LookAndFeel_V4> lookAndFeel;
     juce::Label title;
     std::array<juce::Slider, 10> sliders;
     std::array<juce::Label, 10> labels;
