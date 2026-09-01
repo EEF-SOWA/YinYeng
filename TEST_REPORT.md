@@ -13,6 +13,7 @@
 | 전체 CTest | 8/8 통과 |
 | VST3 `moduleinfo.json` 이름/버전/카테고리 검사 | 통과 |
 | VST3/AU/Standalone 아키텍처 | Universal 2 (`arm64` + `x86_64`) |
+| `codesign --verify --deep --strict` | VST3 통과(ad-hoc), AU/Standalone 미서명 |
 
 재현에 사용한 검증 산출물:
 
