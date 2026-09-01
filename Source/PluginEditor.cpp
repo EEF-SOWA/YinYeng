@@ -4,13 +4,13 @@
 #include <cmath>
 
 namespace {
-const auto ink       = juce::Colour(0xff0b0d10);
-const auto slate     = juce::Colour(0xff141821);
-const auto porcelain = juce::Colour(0xfff4f1e8);
-const auto muted     = juce::Colour(0xff8b93a1);
-const auto yinTint   = juce::Colour(0xff6ec6ff);
-const auto yangTint  = juce::Colour(0xffe8a33d);
-const auto yangPaper = juce::Colour(0xffe9e2d1);
+const auto ink       = juce::Colour(0xff090f11);
+const auto slate     = juce::Colour(0xff142326);
+const auto porcelain = juce::Colour(0xffeef8f2);
+const auto muted     = juce::Colour(0xff8ca9a2);
+const auto yinTint   = juce::Colour(0xff57dfc1);
+const auto yangTint  = juce::Colour(0xffa9efd2);
+const auto yangPaper = juce::Colour(0xffdcefe5);
 const auto hairline  = juce::Colour(0x22ffffff);
 
 constexpr float rotaryStart = juce::MathConstants<float>::pi * 1.25f;
@@ -82,7 +82,7 @@ void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
 }
 
 // A very large, low-contrast taiji field sits behind the controls.  It is
-// deliberately stretched in the horizontal direction by the layout caller:
+// deliberately stretched in the horizontal direction inside this helper:
 // the two macro faces become the two opposing poles of one continuous mark,
 // instead of two generic knobs with a logo placed between them.
 void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
@@ -193,7 +193,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     // Keeping the two surfaces materially different makes the reference
     // unmistakable before the user even touches a parameter.
     const auto bodyTop = role == macroYang ? yangPaper.brighter(0.03f) : slate.brighter(0.16f);
-    const auto bodyBottom = role == macroYang ? juce::Colour(0xffb9ae9a) : ink.darker(0.4f);
+    const auto bodyBottom = role == macroYang ? juce::Colour(0xffa3c7b7) : ink.darker(0.4f);
     juce::ColourGradient body(bodyTop, centre.x, dial.getY(),
                               bodyBottom, centre.x, dial.getBottom(), false);
     g.setGradientFill(body);
@@ -225,7 +225,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, radius - trackWidth, radius - trackWidth,
                         0.0f, startAngle, endAngle, true);
-    g.setColour(role == macroYang ? juce::Colour(0xff6f6759) : juce::Colour(0xff232833));
+    g.setColour(role == macroYang ? juce::Colour(0xff527569) : juce::Colour(0xff232833));
     g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 
@@ -717,15 +717,15 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
 
         const auto yinPanel = yinMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
         const auto yangPanel = yangMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
-        juce::ColourGradient yinSurface(juce::Colour(0xff1a2432), yinPanel.getCentreX(), yinPanel.getY(),
-                                        juce::Colour(0xff080b10), yinPanel.getCentreX(), yinPanel.getBottom(), false);
+        juce::ColourGradient yinSurface(juce::Colour(0xff172d2d), yinPanel.getCentreX(), yinPanel.getY(),
+                                        juce::Colour(0xff071113), yinPanel.getCentreX(), yinPanel.getBottom(), false);
         g.setGradientFill(yinSurface);
         g.fillRoundedRectangle(yinPanel, 18.0f);
         g.setColour(yinTint.withAlpha(0.20f));
         g.drawRoundedRectangle(yinPanel.reduced(0.5f), 18.0f, 1.0f);
 
         juce::ColourGradient yangSurface(yangPaper.withAlpha(0.24f), yangPanel.getCentreX(), yangPanel.getY(),
-                                         juce::Colour(0xff877e6e).withAlpha(0.16f), yangPanel.getCentreX(),
+                                         juce::Colour(0xff709689).withAlpha(0.16f), yangPanel.getCentreX(),
                                          yangPanel.getBottom(), false);
         g.setGradientFill(yangSurface);
         g.fillRoundedRectangle(yangPanel, 18.0f);
