@@ -10,6 +10,7 @@ from .errors import ConfigError
 
 MAX_CONFIG_BYTES = 1024 * 1024
 TOKEN_PATTERN = re.compile(r"\{[A-Za-z0-9_.:-]+\}")
+KNOWN_NATIVE_CHECKS = frozenset({"native.ctest"})
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,8 @@ def validate_references(config: ProjectConfig) -> None:
             raise ConfigError(f"suite {suite['id']!r} extends missing suite {parent!r}")
         for check_id in suite.get("required", []) + suite.get("advisory", []):
             if check_id.startswith("native."):
+                if check_id not in KNOWN_NATIVE_CHECKS:
+                    raise ConfigError(f"suite {suite['id']!r} references unknown native check {check_id!r}")
                 continue
             if check_id not in rule_ids:
                 raise ConfigError(f"suite {suite['id']!r} references missing rule {check_id!r}")
@@ -127,7 +130,14 @@ def resolve_suite(config: ProjectConfig, suite_id: str) -> dict[str, Any]:
             result = merge(parent)
         for field in ("required", "advisory"):
             for check_id in current.get(field, []):
-                if check_id not in result[field]:
+                if check_id in result["required"]:
+                    # required in parent stays required regardless of child field
+                    continue
+                if check_id in result["advisory"] and field == "required":
+                    # promote advisory to required
+                    result["advisory"].remove(check_id)
+                    result["required"].append(check_id)
+                elif check_id not in result[field]:
                     result[field].append(check_id)
         visiting.remove(current_id)
         return result

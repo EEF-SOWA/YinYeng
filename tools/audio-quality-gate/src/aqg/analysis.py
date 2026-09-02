@@ -67,17 +67,35 @@ def analyze_case(case: dict[str, Any], wav_path: str | Path) -> dict[str, float 
     if wav.frames != expected_frames:
         raise AnalysisError(f"frame-count mismatch: expected {expected_frames}, got {wav.frames}")
 
+    # Analyze all channels and aggregate
+    all_finite = True
+    total_non_finite = 0
+    all_peaks: list[float] = []
+    all_rms: list[float] = []
+    all_dc: list[float] = []
+    for channel_samples in wav.samples:
+        channel = list(channel_samples)
+        finite_vals = [v for v in channel if math.isfinite(v)]
+        non_finite = len(channel) - len(finite_vals)
+        total_non_finite += non_finite
+        if non_finite:
+            all_finite = False
+        all_peaks.append(_peak(finite_vals))
+        all_rms.append(_rms(finite_vals))
+        all_dc.append(math.fsum(finite_vals) / len(finite_vals) if finite_vals else 0.0)
+
+    # Use first channel for detailed harmonic/transient analysis (matches existing behavior)
     signal = list(wav.samples[0])
     finite_values = [value for value in signal if math.isfinite(value)]
-    non_finite_count = len(signal) - len(finite_values)
     metrics: dict[str, float | bool | int] = {
-        "samples.finite": non_finite_count == 0,
-        "samples.non_finite_count": non_finite_count,
-        "amplitude.peak": _peak(finite_values),
-        "amplitude.rms": _rms(finite_values),
-        "amplitude.dc": math.fsum(finite_values) / len(finite_values) if finite_values else 0.0,
+        "samples.finite": all_finite,
+        "samples.non_finite_count": total_non_finite,
+        "samples.channels": wav.channels,
+        "amplitude.peak": max(all_peaks) if all_peaks else 0.0,
+        "amplitude.rms": math.sqrt(math.fsum(r * r for r in all_rms) / len(all_rms)) if all_rms else 0.0,
+        "amplitude.dc": max(abs(d) for d in all_dc) if all_dc else 0.0,
     }
-    if non_finite_count:
+    if not all_finite:
         return metrics
 
     warmup = int(case.get("warmup_samples", 0))

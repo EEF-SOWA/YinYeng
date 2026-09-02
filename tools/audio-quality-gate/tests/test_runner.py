@@ -4,9 +4,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import json
 
 from aqg.config import load_config
-from aqg.runner import run_quality
+from aqg.config import ProjectConfig
+from aqg.runner import run_quality, _clear_directory
 
 
 class RunnerTests(unittest.TestCase):
@@ -77,6 +79,105 @@ operator = "finite"
             self.assertEqual(failing["overall_status"], "FAILED")
             peak_check = next(check for check in failing["checks"] if check["check_id"] == "test.peak")
             self.assertEqual(peak_check["status"], "FAIL")
+
+    def test_stale_render_not_reused(self) -> None:
+        """Reusing a report directory must not pass based on old renders."""
+        fake_adapter = Path(__file__).with_name("fake_adapter.py").resolve()
+        with tempfile.TemporaryDirectory(prefix="AQG stale ") as temp:
+            project = Path(temp)
+            quality = project / "quality"
+            quality.mkdir()
+            config_path = quality / "aqg.toml"
+            config_path.write_text(
+                f'''schema_version = 1
+project_id = "test.stale"
+kind = "effect"
+
+[adapter]
+protocol = 1
+command = ["{sys.executable}", "{fake_adapter}"]
+timeout_seconds = 10
+
+[[suites]]
+id = "core"
+required = ["test.peak"]
+
+[[cases]]
+id = "tone"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [64]
+duration_samples = 4096
+warmup_samples = 256
+frequency_hz = 375.0
+amplitude = 1.0
+
+[[rules]]
+id = "test.peak"
+metric = "amplitude.peak"
+case = "tone"
+operator = "gte"
+threshold = 0.99
+''',
+                encoding="utf-8",
+            )
+            config = load_config(config_path)
+            report_dir = project / "result"
+
+            # First run should pass with real adapter
+            first = run_quality(config, "core", project / "build", report_dir)
+            self.assertEqual(first["overall_status"], "PASSED")
+
+            # Write an empty adapter script to a file
+            empty_script = project / "empty_adapter.py"
+            empty_script.write_text('''
+import json, sys, pathlib
+if "describe" in sys.argv:
+    pathlib.Path(sys.argv[sys.argv.index("--output")+1]).write_text(
+        json.dumps({"protocol_version": 1, "adapter_id": "empty", "ready": True}))
+else:
+    out = pathlib.Path(sys.argv[sys.argv.index("--output-dir")+1])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "adapter-result.json").write_text(json.dumps({"protocol_version": 1, "adapter_id": "empty", "cases": []}))
+''', encoding="utf-8")
+
+            config2_path = quality / "aqg2.toml"
+            config2_path.write_text(
+                f'''schema_version = 1
+project_id = "test.stale"
+kind = "effect"
+
+[adapter]
+protocol = 1
+command = ["{sys.executable}", "{empty_script}"]
+timeout_seconds = 10
+
+[[suites]]
+id = "core"
+required = ["test.peak"]
+
+[[cases]]
+id = "tone"
+fixture = "sine"
+sample_rate = 48000
+block_pattern = [64]
+duration_samples = 4096
+warmup_samples = 256
+frequency_hz = 375.0
+amplitude = 1.0
+
+[[rules]]
+id = "test.peak"
+metric = "amplitude.peak"
+case = "tone"
+operator = "gte"
+threshold = 0.99
+''',
+                encoding="utf-8",
+            )
+            second = run_quality(load_config(config2_path), "core", project / "build", report_dir)
+            # Without old renders, this must fail or be incomplete - not pass
+            self.assertNotEqual(second["overall_status"], "PASSED")
 
 
 if __name__ == "__main__":

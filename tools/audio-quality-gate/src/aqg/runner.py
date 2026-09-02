@@ -20,6 +20,18 @@ from .protocol import contained_path, read_json, require_protocol, write_json
 from .reporting import write_reports
 
 
+def _clear_directory(path: Path) -> None:
+    """Remove all files and subdirectories inside path, but keep path itself."""
+    if not path.is_dir():
+        return
+    for child in path.iterdir():
+        if child.is_dir():
+            _clear_directory(child)
+            child.rmdir()
+        else:
+            child.unlink()
+
+
 @dataclass(frozen=True)
 class CommandResult:
     status: str
@@ -116,6 +128,7 @@ def run_quality(
 ) -> dict[str, Any]:
     target = Path(report_dir).expanduser().resolve()
     target.mkdir(parents=True, exist_ok=True)
+    _clear_directory(target)
     (target / "logs").mkdir(exist_ok=True)
     adapter_output = target / "adapter"
     adapter_output.mkdir(exist_ok=True)

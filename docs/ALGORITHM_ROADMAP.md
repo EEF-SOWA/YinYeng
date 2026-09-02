@@ -107,7 +107,20 @@ JUCE 생태계 실제 플러그인(ChowTape 등)에 쓰인 WDF 라이브러리.
 
 ## 5. 착수 전 확인 사항
 
+### AQG 도구 신뢰성 (검증 파이프라인 전제조건)
+
+- [x] stale render 재사용 방지 (report_dir 초기화)
+- [x] native.* 오타 config 단계에서 거부
+- [x] required/advisory 중복 시 required 우선
+- [x] 멀티채널 non-finite 검출
+- [ ] 글로벌 PATH 설치 (현재 zipapp만 존재)
+
+### 외부 의존성 확인
+
 - [x] chowdsp_wdf 현재 버전(1.0.0)·BSD-3-Clause·CMake 연결 방식 확인
 - [x] RTNeural BSD-3-Clause·compile-time inference 경로 확인
+
+### 제품 검증 (1번 착수 전 완료 권장)
+
 - [ ] pluginval / auval / DAW 청취 검증 (1번 착수 전 완료 권장)
 - [ ] SPICE 비교용 기준 시뮬레이션 확보 (6번 검증용)
