@@ -5,6 +5,8 @@
 node_modules/
 .claude/plugins/cache/
 .claude/plugins/cache/**
+**/__pycache__/
+*.py[cod]
 
 # macOS metadata
 .DS_Store
@@ -15,3 +17,10 @@ build/
 build*/
 Distribution/
 uishots/
+
+# Large generated review assets stay local; keep their Markdown/CSV evidence.
+docs/ui-concepts/
+docs/ui-skins/*.zip
+docs/sound-quality-review/*.zip
+docs/sound-quality-review/**/*.wav
+docs/sound-quality-review/**/manifest.json

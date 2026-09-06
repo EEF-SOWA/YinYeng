@@ -1,0 +1,13 @@
+label,source_basename,source_sha256,start_seconds,duration_seconds,character,match_gain_db,post_match_difference_db,safety_scale
+personal-mix,SERO_REBOUND_113 Db.wav,71cfc9158527680c9b5492b0fa487cedd05b4164b2a06ea2a8a90fbcaa8ba4aa,45.0,12.0,yin,-0.041285,0.0,1.0
+personal-mix,SERO_REBOUND_113 Db.wav,71cfc9158527680c9b5492b0fa487cedd05b4164b2a06ea2a8a90fbcaa8ba4aa,45.0,12.0,yang,-0.00396,0.0,1.0
+personal-mix,SERO_REBOUND_113 Db.wav,71cfc9158527680c9b5492b0fa487cedd05b4164b2a06ea2a8a90fbcaa8ba4aa,45.0,12.0,balanced,-0.071533,0.0,1.0
+vocal-guide,Aoi Yume guide2.wav,e25ab3f3ac1d80645c977a00a3be3f638e063478901f561d0edfd9f9aea7eab1,35.0,12.0,yin,-1.015751,-0.0,0.619821386
+vocal-guide,Aoi Yume guide2.wav,e25ab3f3ac1d80645c977a00a3be3f638e063478901f561d0edfd9f9aea7eab1,35.0,12.0,yang,-0.051585,0.0,0.619821386
+vocal-guide,Aoi Yume guide2.wav,e25ab3f3ac1d80645c977a00a3be3f638e063478901f561d0edfd9f9aea7eab1,35.0,12.0,balanced,-1.412303,0.0,0.619821386
+drum-loop,Vintage Soul Break.caf,e7b59c80730a3ef3a314fdc69cbfcc8f9ca0705010aba770e04bda948f160825,0.0,10.0,yin,-0.026249,0.0,1.0
+drum-loop,Vintage Soul Break.caf,e7b59c80730a3ef3a314fdc69cbfcc8f9ca0705010aba770e04bda948f160825,0.0,10.0,yang,0.003608,0.0,1.0
+drum-loop,Vintage Soul Break.caf,e7b59c80730a3ef3a314fdc69cbfcc8f9ca0705010aba770e04bda948f160825,0.0,10.0,balanced,-0.038778,-0.0,1.0
+vocal-loop,Feeling The Flow Vocal 01.caf,2e47d166b5e88705ef1676c4e4790b16c93547e3fbaf94dfcf4df2a42f63a970,0.0,8.0,yin,-0.131484,0.0,1.0
+vocal-loop,Feeling The Flow Vocal 01.caf,2e47d166b5e88705ef1676c4e4790b16c93547e3fbaf94dfcf4df2a42f63a970,0.0,8.0,yang,0.047687,0.0,1.0
+vocal-loop,Feeling The Flow Vocal 01.caf,2e47d166b5e88705ef1676c4e4790b16c93547e3fbaf94dfcf4df2a42f63a970,0.0,8.0,balanced,-0.183759,0.0,1.0
