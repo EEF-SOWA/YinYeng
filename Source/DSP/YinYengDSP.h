@@ -64,6 +64,7 @@ private:
 
     struct ShapingState {
         float lowpass = 0.0f;
+        float harmonicDriveLowpass = 0.0f;
         float fastEnvelope = 0.0f;
         float slowEnvelope = 0.0f;
     };
@@ -74,6 +75,7 @@ private:
     LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
     float lowpassCoefficient = 0.0f;
+    float harmonicDriveLowpassCoefficient = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;

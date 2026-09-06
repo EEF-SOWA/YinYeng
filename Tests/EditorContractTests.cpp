@@ -64,7 +64,7 @@ void collectVisibleLeaves(juce::Component& root, std::vector<juce::Component*>& 
 const std::vector<juce::String>& requiredIds() {
     static const std::vector<juce::String> ids {
         "yinMacro", "yangMacro", "input", "mix", "output", "autoGain", "quality",
-        "bypass", "presetBrowser", "inputMeter", "outputMeter", "compensationReadout"
+        "bypass", "presetBrowser", "skinSelector", "inputMeter", "outputMeter", "compensationReadout"
     };
     return ids;
 }
@@ -173,6 +173,8 @@ void testControlsAreAccessibleAndBoundToParameters() {
             "quality is not a combo box");
     require(dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser")) != nullptr,
             "presetBrowser is not a combo box");
+    require(dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector")) != nullptr,
+            "skinSelector is not a combo box");
     require(dynamic_cast<juce::Button*>(findByIdRecursive(editor, "autoGain")) != nullptr,
             "autoGain is not a button");
     require(dynamic_cast<juce::Button*>(findByIdRecursive(editor, "bypass")) != nullptr,
@@ -197,6 +199,30 @@ void testPresetBrowserListsTheFactoryBank() {
     require(browser != nullptr, "presetBrowser is missing");
     require(browser->getNumItems() >= processor.getNumPrograms(),
             "presetBrowser does not list the full factory bank");
+}
+
+void testSkinSelectorChangesOnlyTheEditorPalette() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+
+    auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
+    require(selector != nullptr, "skinSelector is missing");
+    require(selector->getNumItems() == 4, "skinSelector does not expose four skins");
+
+    const auto yinBefore = processor.parameters.getRawParameterValue("yin")->load();
+    const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&selector->getLookAndFeel());
+    require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
+    const auto jadeAccent = lookAndFeel->getPalette().yinTint;
+
+    selector->setSelectedId(4, juce::sendNotificationSync);
+    require(lookAndFeel->getSkin() == YinYengLookAndFeel::Skin::moonlight,
+            "skin selection did not activate the requested palette");
+    require(lookAndFeel->getPalette().yinTint != jadeAccent,
+            "skin selection did not change the visual palette");
+    require(processor.parameters.getRawParameterValue("yin")->load() == yinBefore,
+            "skin selection changed an audio parameter");
 }
 
 // Regression guard: the taiji emblem is painted by the editor between the two
@@ -241,6 +267,7 @@ int main() {
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
     testPresetBrowserListsTheFactoryBank();
+    testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;

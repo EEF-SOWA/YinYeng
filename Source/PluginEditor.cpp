@@ -4,14 +4,31 @@
 #include <cmath>
 
 namespace {
-const auto ink       = juce::Colour(0xff090f11);
-const auto slate     = juce::Colour(0xff142326);
-const auto porcelain = juce::Colour(0xffeef8f2);
-const auto muted     = juce::Colour(0xff8ca9a2);
-const auto yinTint   = juce::Colour(0xff57dfc1);
-const auto yangTint  = juce::Colour(0xffa9efd2);
-const auto yangPaper = juce::Colour(0xffdcefe5);
-const auto hairline  = juce::Colour(0x22ffffff);
+YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
+    switch (skin) {
+        case YinYengLookAndFeel::Skin::celadon:
+            return { juce::Colour(0xff17231f), juce::Colour(0xff425d53), juce::Colour(0xfff5f2df),
+                     juce::Colour(0xff9eaa99), juce::Colour(0xff2f9f88), juce::Colour(0xffcce7a7),
+                     juce::Colour(0xffe8efd0), juce::Colour(0x33343a34), juce::Colour(0xffb86e48),
+                     juce::Colour(0xffc8b279) };
+        case YinYengLookAndFeel::Skin::vermilion:
+            return { juce::Colour(0xff120b0b), juce::Colour(0xff2b1717), juce::Colour(0xffffeee5),
+                     juce::Colour(0xffc9a59b), juce::Colour(0xffffb35a), juce::Colour(0xffff7768),
+                     juce::Colour(0xffffd3c7), juce::Colour(0x33fff0e8), juce::Colour(0xffd84b3f),
+                     juce::Colour(0xffd7ae67) };
+        case YinYengLookAndFeel::Skin::moonlight:
+            return { juce::Colour(0xff080b1a), juce::Colour(0xff161f3d), juce::Colour(0xffe8eeff),
+                     juce::Colour(0xff8c9bc1), juce::Colour(0xff7de3ff), juce::Colour(0xffc0b4ff),
+                     juce::Colour(0xffd9d6ff), juce::Colour(0x333d4b70), juce::Colour(0xffb15cff),
+                     juce::Colour(0xffb5a7e8) };
+        case YinYengLookAndFeel::Skin::jade:
+        default:
+            return { juce::Colour(0xff090f11), juce::Colour(0xff142326), juce::Colour(0xffeef8f2),
+                     juce::Colour(0xff8ca9a2), juce::Colour(0xff57dfc1), juce::Colour(0xffa9efd2),
+                     juce::Colour(0xffdcefe5), juce::Colour(0x22ffffff), juce::Colour(0xffc9825b),
+                     juce::Colour(0xffc9a86a) };
+    }
+}
 
 constexpr float rotaryStart = juce::MathConstants<float>::pi * 1.25f;
 constexpr float rotaryEnd   = juce::MathConstants<float>::pi * 2.75f;
@@ -20,12 +37,12 @@ juce::Font uiFont(float size, bool bold = false) {
     return juce::Font(juce::FontOptions(size, bold ? juce::Font::bold : juce::Font::plain));
 }
 
-juce::Colour roleTint(int role) {
+juce::Colour roleTint(int role, const YinYengPalette& palette) {
     if (role == YinYengLookAndFeel::macroYin)
-        return yinTint;
+        return palette.yinTint;
     if (role == YinYengLookAndFeel::macroYang)
-        return yangTint;
-    return porcelain.withAlpha(0.85f);
+        return palette.yangTint;
+    return palette.porcelain.withAlpha(0.85f);
 }
 
 int roleOf(const juce::Slider& slider) {
@@ -50,7 +67,7 @@ juce::Path buildYinComma(float r) {
 // brighten each eye so the glyph visibly answers to the live macro values,
 // not just a static rotation snapshot.
 void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
-               float yinLevel = 0.0f, float yangLevel = 0.0f) {
+               const YinYengPalette& palette, float yinLevel = 0.0f, float yangLevel = 0.0f) {
     const auto side = juce::jmin(area.getWidth(), area.getHeight());
     if (side < 6.0f)
         return;
@@ -61,9 +78,9 @@ void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
     const auto light = buildYinComma(r);
     const auto transform = juce::AffineTransform::rotation(rotation).translated(centre.x, centre.y);
 
-    g.setColour(yangTint.withAlpha(0.9f));
+    g.setColour(palette.yangTint.withAlpha(0.9f));
     g.fillEllipse(circle);
-    g.setColour(yinTint.withAlpha(0.92f));
+    g.setColour(palette.yinTint.withAlpha(0.92f));
     g.fillPath(light, transform);
 
     const auto yin01 = juce::jlimit(0.0f, 1.0f, yinLevel);
@@ -72,12 +89,12 @@ void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
     const auto eyeYin = r * (0.17f + 0.05f * yin01);
     const auto upper = juce::Point<float>(0.0f, -r * 0.5f).transformedBy(transform);
     const auto lower = juce::Point<float>(0.0f, r * 0.5f).transformedBy(transform);
-    g.setColour(yangTint.withAlpha(juce::jmin(1.0f, 0.95f + 0.05f * yang01)));
+    g.setColour(palette.yangTint.withAlpha(juce::jmin(1.0f, 0.95f + 0.05f * yang01)));
     g.fillEllipse(juce::Rectangle<float>(eyeYang * 2.0f, eyeYang * 2.0f).withCentre(upper));
-    g.setColour(yinTint.withAlpha(juce::jmin(1.0f, 0.95f + 0.05f * yin01)));
+    g.setColour(palette.yinTint.withAlpha(juce::jmin(1.0f, 0.95f + 0.05f * yin01)));
     g.fillEllipse(juce::Rectangle<float>(eyeYin * 2.0f, eyeYin * 2.0f).withCentre(lower));
 
-    g.setColour(hairline);
+    g.setColour(palette.hairline);
     g.drawEllipse(circle, 1.0f);
 }
 
@@ -86,7 +103,7 @@ void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
 // the two macro faces become the two opposing poles of one continuous mark,
 // instead of two generic knobs with a logo placed between them.
 void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
-                    float yinLevel, float yangLevel) {
+                    const YinYengPalette& palette, float yinLevel, float yangLevel) {
     const auto side = juce::jmin(area.getWidth(), area.getHeight());
     if (side < 12.0f)
         return;
@@ -109,9 +126,9 @@ void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotati
 
     // Ink and paper are intentionally just above the backdrop: at a glance
     // the eye reads the S-curve, while the controls remain the visual focus.
-    g.setColour(yangPaper.withAlpha(0.045f + 0.02f * yang01));
+    g.setColour(palette.yangPaper.withAlpha(0.045f + 0.02f * yang01));
     g.fillEllipse(circle);
-    g.setColour(ink.withAlpha(0.12f + 0.025f * yin01));
+    g.setColour(palette.ink.withAlpha(0.12f + 0.025f * yin01));
     g.fillPath(light, transform);
 
     // The eyes are the only brighter marks in this watermark. Their opposing
@@ -120,17 +137,17 @@ void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotati
     const auto eyeRadius = r * 0.075f;
     const auto upper = juce::Point<float>(0.0f, -r * 0.5f).transformedBy(transform);
     const auto lower = juce::Point<float>(0.0f, r * 0.5f).transformedBy(transform);
-    g.setColour(yangTint.withAlpha(0.14f + 0.06f * yang01));
+    g.setColour(palette.yangTint.withAlpha(0.14f + 0.06f * yang01));
     g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(upper));
-    g.setColour(yinTint.withAlpha(0.14f + 0.06f * yin01));
+    g.setColour(palette.yinTint.withAlpha(0.14f + 0.06f * yin01));
     g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(lower));
 
-    g.setColour(porcelain.withAlpha(0.10f));
+    g.setColour(palette.porcelain.withAlpha(0.10f));
     g.drawEllipse(circle, 1.0f);
 }
 
 void drawBalanceOrbit(juce::Graphics& g, juce::Point<float> left, juce::Point<float> right,
-                      float balance) {
+                      const YinYengPalette& palette, float balance) {
     const auto span = right.x - left.x;
     if (span < 24.0f)
         return;
@@ -140,7 +157,7 @@ void drawBalanceOrbit(juce::Graphics& g, juce::Point<float> left, juce::Point<fl
     orbit.cubicTo(left.x + span * 0.28f, left.y - 18.0f - balance * 12.0f,
                   right.x - span * 0.28f, right.y + 18.0f - balance * 12.0f,
                   right.x, right.y);
-    g.setColour(porcelain.withAlpha(0.11f));
+    g.setColour(palette.porcelain.withAlpha(0.11f));
     g.strokePath(orbit, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 
@@ -148,32 +165,44 @@ void drawBalanceOrbit(juce::Graphics& g, juce::Point<float> left, juce::Point<fl
     const auto t = juce::jmap(juce::jlimit(-1.0f, 1.0f, balance), -1.0f, 1.0f, 0.18f, 0.82f);
     const auto marker = juce::Point<float>(juce::jmap(t, 0.0f, 1.0f, left.x, right.x),
                                            left.y - std::sin(t * juce::MathConstants<float>::pi) * 16.0f);
-    g.setColour(balance < 0.0f ? yinTint.withAlpha(0.66f) : yangTint.withAlpha(0.66f));
+    g.setColour(balance < 0.0f ? palette.yinTint.withAlpha(0.66f) : palette.yangTint.withAlpha(0.66f));
     g.fillEllipse(juce::Rectangle<float>(markerRadius * 2.0f, markerRadius * 2.0f).withCentre(marker));
 }
 } // namespace
 
 //==============================================================================
 YinYengLookAndFeel::YinYengLookAndFeel() {
-    setColour(juce::ResizableWindow::backgroundColourId, ink);
-    setColour(juce::Label::textColourId, porcelain);
-    setColour(juce::Slider::textBoxTextColourId, porcelain);
-    setColour(juce::Slider::textBoxHighlightColourId, yinTint.withAlpha(0.35f));
+    applyPalette();
+}
+
+void YinYengLookAndFeel::setSkin(Skin requestedSkin) {
+    if (skin == requestedSkin)
+        return;
+    skin = requestedSkin;
+    applyPalette();
+}
+
+void YinYengLookAndFeel::applyPalette() {
+    palette = paletteFor(skin);
+    setColour(juce::ResizableWindow::backgroundColourId, palette.ink);
+    setColour(juce::Label::textColourId, palette.porcelain);
+    setColour(juce::Slider::textBoxTextColourId, palette.porcelain);
+    setColour(juce::Slider::textBoxHighlightColourId, palette.yinTint.withAlpha(0.35f));
     setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    setColour(juce::ComboBox::textColourId, porcelain);
-    setColour(juce::ComboBox::backgroundColourId, slate);
-    setColour(juce::ComboBox::outlineColourId, hairline);
-    setColour(juce::ComboBox::arrowColourId, muted);
-    setColour(juce::PopupMenu::backgroundColourId, slate);
-    setColour(juce::PopupMenu::textColourId, porcelain);
-    setColour(juce::PopupMenu::highlightedBackgroundColourId, yinTint.withAlpha(0.25f));
+    setColour(juce::ComboBox::textColourId, palette.porcelain);
+    setColour(juce::ComboBox::backgroundColourId, palette.slate);
+    setColour(juce::ComboBox::outlineColourId, palette.hairline);
+    setColour(juce::ComboBox::arrowColourId, palette.muted);
+    setColour(juce::PopupMenu::backgroundColourId, palette.slate);
+    setColour(juce::PopupMenu::textColourId, palette.porcelain);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId, palette.yinTint.withAlpha(0.25f));
     setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
-    setColour(juce::PopupMenu::headerTextColourId, muted);
-    setColour(juce::TooltipWindow::backgroundColourId, slate);
-    setColour(juce::TooltipWindow::textColourId, porcelain);
-    setColour(juce::TooltipWindow::outlineColourId, hairline);
-    setColour(juce::ToggleButton::textColourId, porcelain);
+    setColour(juce::PopupMenu::headerTextColourId, palette.muted);
+    setColour(juce::TooltipWindow::backgroundColourId, palette.slate);
+    setColour(juce::TooltipWindow::textColourId, palette.porcelain);
+    setColour(juce::TooltipWindow::outlineColourId, palette.hairline);
+    setColour(juce::ToggleButton::textColourId, palette.porcelain);
 }
 
 void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
@@ -185,15 +214,15 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     const auto centre = dial.getCentre();
     const auto radius = dial.getWidth() * 0.5f;
     const auto role = roleOf(slider);
-    const auto tint = roleTint(role);
+    const auto tint = roleTint(role, palette);
     const auto angle = startAngle + sliderPos * (endAngle - startAngle);
     const auto trackWidth = juce::jmax(3.0f, radius * 0.085f);
 
     // Recessed body. Yin is the ink vessel; Yang is its paper counterpart.
     // Keeping the two surfaces materially different makes the reference
     // unmistakable before the user even touches a parameter.
-    const auto bodyTop = role == macroYang ? yangPaper.brighter(0.03f) : slate.brighter(0.16f);
-    const auto bodyBottom = role == macroYang ? juce::Colour(0xffa3c7b7) : ink.darker(0.4f);
+    const auto bodyTop = role == macroYang ? palette.yangPaper.brighter(0.03f) : palette.slate.brighter(0.16f);
+    const auto bodyBottom = role == macroYang ? palette.yangPaper.darker(0.16f) : palette.ink.darker(0.4f);
     juce::ColourGradient body(bodyTop, centre.x, dial.getY(),
                               bodyBottom, centre.x, dial.getBottom(), false);
     g.setGradientFill(body);
@@ -218,7 +247,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         g.fillPath(comma, commaTransform);
     }
 
-    g.setColour(role == macroYang ? juce::Colour(0x550b0d10) : hairline);
+    g.setColour(role == macroYang ? palette.ink.withAlpha(0.34f) : palette.hairline);
     g.drawEllipse(bodyDisc, 1.0f);
 
     // Track.
@@ -254,7 +283,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
                                        centre.y - std::cos(tickAngle) * inner);
             const juce::Point<float> b(centre.x + std::sin(tickAngle) * outer,
                                        centre.y - std::cos(tickAngle) * outer);
-            const auto dormant = role == macroYang ? ink : porcelain;
+            const auto dormant = role == macroYang ? palette.ink : palette.porcelain;
             g.setColour(emphasised ? tint.withAlpha(proportion <= sliderPos ? 0.95f : 0.34f)
                                    : dormant.withAlpha(proportion <= sliderPos ? 0.45f : 0.14f));
             g.drawLine({ a, b }, emphasised ? 1.6f : 1.0f);
@@ -266,7 +295,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     juce::Path pointer;
     pointer.addRoundedRectangle(-trackWidth * 0.34f, -radius * 0.74f,
                                 trackWidth * 0.68f, pointerLength, trackWidth * 0.34f);
-    g.setColour(role == macroYang ? ink : porcelain);
+    g.setColour(role == macroYang ? palette.ink : palette.porcelain);
     g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre));
 
     // Opposite-colour eye: Yin carries a small paper eye, Yang carries an ink
@@ -276,7 +305,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
                                .rotatedAboutOrigin(angle * 0.18f);
     const auto eye = juce::Rectangle<float>(radius * 0.15f, radius * 0.15f)
                          .withCentre(centre + eyeOffset);
-    g.setColour(role == macroYang ? ink.withAlpha(0.28f) : porcelain.withAlpha(0.20f));
+    g.setColour(role == macroYang ? palette.ink.withAlpha(0.28f) : palette.porcelain.withAlpha(0.20f));
     g.fillEllipse(eye);
 
     g.setColour(tint.withAlpha(0.85f));
@@ -290,13 +319,14 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 
 void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,
                                           bool highlighted, bool /*down*/) {
+    const auto& palette = this->palette;
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
-    const auto accent = button.getComponentID() == "bypass" ? yangTint : yinTint;
+    const auto accent = button.getComponentID() == "bypass" ? palette.yangTint : palette.yinTint;
 
-    g.setColour(on ? accent.withAlpha(0.18f) : juce::Colour(0xff161b24));
+    g.setColour(on ? accent.withAlpha(0.18f) : palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
-    g.setColour(on ? accent.withAlpha(0.85f) : hairline);
+    g.setColour(on ? accent.withAlpha(0.85f) : palette.hairline);
     g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, on ? 1.4f : 1.0f);
 
     const auto lampSize = bounds.getHeight() * 0.42f;
@@ -310,18 +340,19 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
     }
 
     auto textArea = bounds.withTrimmedLeft(bounds.getHeight()).reduced(4.0f, 0.0f);
-    g.setColour(on ? porcelain : muted.brighter(highlighted ? 0.4f : 0.0f));
+    g.setColour(on ? palette.porcelain : palette.muted.brighter(highlighted ? 0.4f : 0.0f));
     g.setFont(uiFont(juce::jlimit(9.0f, 12.0f, bounds.getHeight() * 0.42f), true));
     g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredLeft, 1);
 }
 
 void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool,
                                       int, int, int, int, juce::ComboBox& box) {
+    const auto& palette = this->palette;
     const auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
     const auto corner = juce::jmin(8.0f, bounds.getHeight() * 0.32f);
-    g.setColour(juce::Colour(0xff161b24));
+    g.setColour(palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, corner);
-    g.setColour(box.hasKeyboardFocus(false) ? yinTint.withAlpha(0.55f) : hairline);
+    g.setColour(box.hasKeyboardFocus(false) ? palette.yinTint.withAlpha(0.55f) : palette.hairline);
     g.drawRoundedRectangle(bounds, corner, 1.0f);
 
     juce::Path arrow;
@@ -330,7 +361,7 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
     arrow.startNewSubPath(cx - 4.5f, cy - 2.2f);
     arrow.lineTo(cx, cy + 2.8f);
     arrow.lineTo(cx + 4.5f, cy - 2.2f);
-    g.setColour(muted);
+    g.setColour(palette.muted);
     g.strokePath(arrow, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 }
@@ -342,19 +373,20 @@ void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& 
 }
 
 juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
+    const auto& palette = this->palette;
     auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
     // Borderless, flush value readout: the white outline of the default text box
     // fights with the engraved dial styling.
     label->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
     label->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
-    label->setColour(juce::Label::outlineWhenEditingColourId, roleTint(roleOf(slider)).withAlpha(0.7f));
-    label->setColour(juce::Label::backgroundWhenEditingColourId, juce::Colour(0xff10141c));
-    label->setColour(juce::Label::textWhenEditingColourId, porcelain);
+    label->setColour(juce::Label::outlineWhenEditingColourId, roleTint(roleOf(slider), palette).withAlpha(0.7f));
+    label->setColour(juce::Label::backgroundWhenEditingColourId, palette.ink.brighter(0.04f));
+    label->setColour(juce::Label::textWhenEditingColourId, palette.porcelain);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
     label->setFont(uiFont(role == macroNone ? 11.0f : 19.0f, role != macroNone));
     if (role != macroNone)
-        label->setColour(juce::Label::textColourId, roleTint(role));
+        label->setColour(juce::Label::textColourId, roleTint(role, palette));
     return label;
 }
 
@@ -383,15 +415,20 @@ void YinYengMeter::setLevel(float linearPeak) noexcept {
 void YinYengMeter::paint(juce::Graphics& g) {
     const auto bounds = getLocalBounds().toFloat();
     const auto corner = bounds.getWidth() * 0.5f;
-    g.setColour(juce::Colour(0xff10141c));
+    const auto* yyLookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&getLookAndFeel());
+    const auto porcelain = findColour(juce::Label::textColourId);
+    const auto accent = yyLookAndFeel != nullptr
+        ? (output ? yyLookAndFeel->getPalette().yangTint : yyLookAndFeel->getPalette().yinTint)
+        : porcelain;
+    g.setColour(findColour(juce::ComboBox::backgroundColourId).darker(0.22f));
     g.fillRoundedRectangle(bounds, corner);
-    g.setColour(hairline);
+    g.setColour(findColour(juce::ComboBox::outlineColourId));
     g.drawRoundedRectangle(bounds.reduced(0.5f), corner, 1.0f);
 
     const auto inner = bounds.reduced(2.0f);
     const auto filled = inner.withTop(inner.getBottom() - inner.getHeight() * level);
     if (filled.getHeight() > 1.0f) {
-        juce::ColourGradient gradient(output ? yangTint : yinTint, inner.getCentreX(), inner.getBottom(),
+        juce::ColourGradient gradient(accent, inner.getCentreX(), inner.getBottom(),
                                       juce::Colour(0xffff5f56), inner.getCentreX(), inner.getY(), false);
         gradient.addColour(0.78, juce::Colour(0xffffd166));
         g.setGradientFill(gradient);
@@ -447,6 +484,13 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     addAndMakeVisible(presetBrowser);
     buildPresetBrowser();
 
+    skinSelector.setComponentID("skinSelector");
+    skinSelector.setTitle("UI skin");
+    skinSelector.setTooltip("Choose the editor colour treatment. This changes appearance only, not the sound.");
+    skinSelector.setWantsKeyboardFocus(true);
+    addAndMakeVisible(skinSelector);
+    buildSkinSelector();
+
     autoGain.setComponentID("autoGain");
     autoGain.setTitle("Auto gain compensation");
     autoGain.setTooltip("Level-matches the processed signal to the input so louder never sounds better by accident.");
@@ -465,7 +509,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     compensationReadout.setTooltip("Live gain the level matcher is applying to keep loudness constant.");
     compensationReadout.setJustificationType(juce::Justification::centred);
     compensationReadout.setFont(uiFont(13.0f, true));
-    compensationReadout.setColour(juce::Label::textColourId, porcelain);
+    compensationReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().porcelain);
     compensationReadout.setText("MATCH 0.0 dB", juce::dontSendNotification);
     addAndMakeVisible(compensationReadout);
 
@@ -527,6 +571,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
             processor.setCurrentProgram(index);
         }
     };
+    skinSelector.onChange = [this] { applySkinFromSelector(); };
     refreshPresetSelection();
 
     setResizable(true, true);
@@ -594,6 +639,30 @@ void YinYengAudioProcessorEditor::buildPresetBrowser() {
     }
 }
 
+void YinYengAudioProcessorEditor::buildSkinSelector() {
+    skinSelector.clear(juce::dontSendNotification);
+    skinSelector.addItemList({ "JADE", "CELADON", "VERMILION", "MOONLIGHT" }, 1);
+    skinSelector.setSelectedId(static_cast<int>(lookAndFeel.getSkin()) + 1,
+                               juce::dontSendNotification);
+}
+
+void YinYengAudioProcessorEditor::applySkinFromSelector() {
+    const auto selected = juce::jlimit(1, 4, skinSelector.getSelectedId());
+    lookAndFeel.setSkin(static_cast<YinYengLookAndFeel::Skin>(selected - 1));
+    // A skin is an editor-only preference, so it deliberately does not enter
+    // APVTS state or alter the audio processor's parameter contract.
+    compensationReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().porcelain);
+    for (auto* slider : { &yinMacro, &yangMacro, &inputTrim, &mix, &outputTrim }) {
+        slider->setTextBoxStyle(slider->getTextBoxPosition(), false,
+                                slider->getTextBoxWidth(), slider->getTextBoxHeight());
+        slider->updateText();
+    }
+    sendLookAndFeelChange();
+    repaint();
+    for (auto* child : getChildren())
+        child->repaint();
+}
+
 void YinYengAudioProcessorEditor::refreshPresetSelection() {
     const auto program = processor.getCurrentProgram();
     if (program == lastProgram)
@@ -627,12 +696,18 @@ void YinYengAudioProcessorEditor::resized() {
     content.removeFromBottom(14);
     stageArea = content;
 
-    // Header: title on the left, preset browser on the right.
+    // Header: title on the left, preset and editor-only skin selectors on the right.
     auto header = headerArea;
-    auto browserArea = header.removeFromRight(juce::jmin(320, header.getWidth() / 2)).reduced(0, 14);
-    presetBrowser.setBounds(browserArea.removeFromBottom(32));
-    captions.push_back({ "PRESET", { browserArea.getX(), headerArea.getY() + 2,
-                                     browserArea.getWidth(), 14 }, 10.0f, false });
+    auto controlsArea = header.removeFromRight(juce::jmin(360, header.getWidth() / 2)).reduced(0, 14);
+    auto skinArea = controlsArea.removeFromRight(juce::jmin(124, controlsArea.getWidth() / 3));
+    controlsArea.removeFromRight(12);
+    const auto selectorY = controlsArea.getBottom() - 32;
+    presetBrowser.setBounds(controlsArea.withY(selectorY).withHeight(32));
+    skinSelector.setBounds(skinArea.withY(selectorY).withHeight(32));
+    captions.push_back({ "PRESET", { controlsArea.getX(), headerArea.getY() + 2,
+                                     controlsArea.getWidth(), 14 }, 10.0f, false });
+    captions.push_back({ "SKIN", { skinArea.getX(), headerArea.getY() + 2,
+                                   skinArea.getWidth(), 14 }, 10.0f, false });
 
     // Stage: meters at both edges, two macros centred with a taiji gap.
     const auto meterWidth = 30;
@@ -697,11 +772,20 @@ void YinYengAudioProcessorEditor::resized() {
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
     const auto bounds = getLocalBounds().toFloat();
 
-    juce::ColourGradient backdrop(juce::Colour(0xff11151d), bounds.getCentreX(), bounds.getY(),
-                                  juce::Colour(0xff06080c), bounds.getCentreX(), bounds.getBottom(), false);
+    juce::ColourGradient backdrop(palette.slate.brighter(0.04f), bounds.getCentreX(), bounds.getY(),
+                                  palette.ink, bounds.getCentreX(), bounds.getBottom(), false);
     g.setGradientFill(backdrop);
+    g.fillRect(bounds);
+
+    // A restrained lacquer-like vignette gives the flat vector surface a more
+    // tactile, premium instrument feel without introducing image assets.
+    juce::ColourGradient sheen(palette.antiqueGold.withAlpha(0.10f), bounds.getX(), bounds.getY(),
+                               juce::Colours::transparentBlack, bounds.getRight() * 0.72f,
+                               bounds.getBottom() * 0.42f, true);
+    g.setGradientFill(sheen);
     g.fillRect(bounds);
 
     // The stage is a stretched taiji: ink and paper flow through one S-curve,
@@ -713,7 +797,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         const auto field = stage.withHeight(stage.getHeight() * 1.16f).withCentre(stage.getCentre());
         const auto yinValue = static_cast<float>(yinMacro.getValue());
         const auto yangValue = static_cast<float>(yangMacro.getValue());
-        drawTaijiField(g, field, juce::MathConstants<float>::halfPi, yinValue, yangValue);
+        drawTaijiField(g, field, juce::MathConstants<float>::halfPi, palette, yinValue, yangValue);
 
         const auto yinPanel = yinMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
         const auto yangPanel = yangMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
@@ -721,19 +805,23 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
                                         juce::Colour(0xff071113), yinPanel.getCentreX(), yinPanel.getBottom(), false);
         g.setGradientFill(yinSurface);
         g.fillRoundedRectangle(yinPanel, 18.0f);
-        g.setColour(yinTint.withAlpha(0.20f));
+        g.setColour(palette.yinTint.withAlpha(0.20f));
         g.drawRoundedRectangle(yinPanel.reduced(0.5f), 18.0f, 1.0f);
+        g.setColour(palette.antiqueGold.withAlpha(0.22f));
+        g.drawRoundedRectangle(yinPanel.reduced(2.5f), 16.0f, 0.7f);
 
-        juce::ColourGradient yangSurface(yangPaper.withAlpha(0.24f), yangPanel.getCentreX(), yangPanel.getY(),
-                                         juce::Colour(0xff709689).withAlpha(0.16f), yangPanel.getCentreX(),
+        juce::ColourGradient yangSurface(palette.yangPaper.withAlpha(0.24f), yangPanel.getCentreX(), yangPanel.getY(),
+                                         palette.yangPaper.darker(0.18f).withAlpha(0.16f), yangPanel.getCentreX(),
                                          yangPanel.getBottom(), false);
         g.setGradientFill(yangSurface);
         g.fillRoundedRectangle(yangPanel, 18.0f);
-        g.setColour(yangTint.withAlpha(0.30f));
+        g.setColour(palette.yangTint.withAlpha(0.30f));
         g.drawRoundedRectangle(yangPanel.reduced(0.5f), 18.0f, 1.0f);
+        g.setColour(palette.antiqueGold.withAlpha(0.28f));
+        g.drawRoundedRectangle(yangPanel.reduced(2.5f), 16.0f, 0.7f);
 
         drawBalanceOrbit(g, yinMacro.getBounds().toFloat().getCentre(),
-                         yangMacro.getBounds().toFloat().getCentre(), yangValue - yinValue);
+                         yangMacro.getBounds().toFloat().getCentre(), palette, yangValue - yinValue);
     }
 
     // Soft polar glows behind each macro, coloured by their harmonic family.
@@ -746,8 +834,8 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
             g.setGradientFill(halo);
             g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre));
         };
-        glow(yinMacro.getBounds(), yinTint);
-        glow(yangMacro.getBounds(), yangTint);
+        glow(yinMacro.getBounds(), palette.yinTint);
+        glow(yangMacro.getBounds(), palette.yangTint);
     }
 
     // Header identity: the wordmark is locked to a small taiji stamp so the
@@ -755,21 +843,35 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     auto header = headerArea;
     const auto stamp = juce::Rectangle<float>(34.0f, 34.0f)
                            .withCentre({ header.getX() + 18.0f, header.getCentreY() - 1.0f });
-    drawTaiji(g, stamp, juce::MathConstants<float>::halfPi,
-              static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
+        drawTaiji(g, stamp, juce::MathConstants<float>::halfPi, palette,
+                  static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
 
-    g.setColour(porcelain);
+    // Small vermilion seal: a familiar East-Asian mark that anchors the
+    // product identity and balances the cool jade controls.
+    const auto seal = juce::Rectangle<float>(22.0f, 22.0f)
+                          .withCentre(juce::Point<float>(header.getRight() - 18.0f,
+                                                         static_cast<float>(header.getCentreY())));
+    g.setColour(palette.vermilion.withAlpha(0.92f));
+    g.fillRoundedRectangle(seal, 3.0f);
+    g.setColour(juce::Colour(0xfff4dfb0).withAlpha(0.86f));
+    g.drawRect(seal.reduced(4.0f), 1.0f);
+    g.setFont(uiFont(10.0f, true));
+    g.drawFittedText("YY", seal.toNearestInt(), juce::Justification::centred, 1);
+
+    g.setColour(palette.porcelain);
     g.setFont(uiFont(24.0f, true));
     g.drawFittedText("YIN & YENG", header.withTrimmedLeft(46).withHeight(30),
                      juce::Justification::centredLeft, 1);
-    g.setColour(muted);
+    g.setColour(palette.muted);
     g.setFont(uiFont(11.0f));
     g.drawFittedText("TAIJI HARMONIC PRESENCE ENGINE", header.withTrimmedLeft(46).withTrimmedTop(30).withHeight(16),
                      juce::Justification::topLeft, 1);
 
-    g.setColour(hairline);
+    g.setColour(palette.hairline);
     g.drawHorizontalLine(headerArea.getBottom() + 6, bounds.getX() + 22.0f, bounds.getRight() - 22.0f);
     g.drawHorizontalLine(stripArea.getY() - 8, bounds.getX() + 22.0f, bounds.getRight() - 22.0f);
+    g.setColour(palette.antiqueGold.withAlpha(0.38f));
+    g.fillRect(juce::Rectangle<float>(bounds.getX() + 22.0f, headerArea.getBottom() + 5.0f, 74.0f, 2.0f));
 
     // Central taiji emblem between the two macros. This is the live balance
     // seal; the orbit and the watermark are its larger, structural echoes.
@@ -780,10 +882,10 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         const auto side = juce::jmin(gapArea.getWidth() * 0.82f, 84.0f);
         const auto emblem = juce::Rectangle<float>(side, side).withCentre(gapArea.getCentre());
         const auto balance = static_cast<float>(yangMacro.getValue() - yinMacro.getValue());
-        drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f,
+        drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f, palette,
                  static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
 
-        g.setColour(muted.withAlpha(0.7f));
+        g.setColour(palette.muted.withAlpha(0.7f));
         g.setFont(uiFont(9.0f, true));
         g.drawFittedText("BALANCE",
                          juce::Rectangle<float>(gapArea.getX(), emblem.getBottom() + 8.0f,
@@ -792,11 +894,11 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     }
 
     for (const auto& caption : captions) {
-        auto captionColour = muted;
+        auto captionColour = palette.muted;
         if (caption.text.startsWith("YIN") || caption.text == "IN")
-            captionColour = yinTint.withAlpha(0.88f);
+            captionColour = palette.yinTint.withAlpha(0.88f);
         else if (caption.text.startsWith("YANG") || caption.text == "OUT")
-            captionColour = yangTint.withAlpha(0.90f);
+            captionColour = palette.yangTint.withAlpha(0.90f);
         g.setColour(captionColour);
         g.setFont(uiFont(caption.size, true));
         g.drawFittedText(caption.text, caption.area,

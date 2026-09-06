@@ -81,6 +81,7 @@ def render_case(renderer: Path, case: dict, output_root: Path) -> dict:
         "--duration-samples", str(case["duration_samples"]),
         "--block-pattern", ",".join(str(value) for value in block_pattern),
         "--frequency-hz", str(case.get("frequency_hz", 0.0)),
+        "--frequency2-hz", str(case.get("frequency2_hz", 0.0)),
         "--amplitude", str(case.get("amplitude", 1.0)),
         "--decay-per-duration", str(case.get("decay_per_duration", 3.0)),
         "--yin", str(parameters.get("yin", 0.0)),
@@ -90,6 +91,7 @@ def render_case(renderer: Path, case: dict, output_root: Path) -> dict:
         "--output-db", str(parameters.get("outputDb", 0.0)),
         "--auto-gain", "true" if parameters.get("autoGain", False) else "false",
         "--bypass", "true" if parameters.get("bypass", False) else "false",
+        "--quality", str(parameters.get("quality", 1)),
     ]
     started = time.perf_counter_ns()
     completed = subprocess.run(command, text=True, capture_output=True, timeout=30, check=False)

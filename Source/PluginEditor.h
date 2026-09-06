@@ -7,11 +7,35 @@
 #include <memory>
 #include <vector>
 
+struct YinYengPalette {
+    juce::Colour ink;
+    juce::Colour slate;
+    juce::Colour porcelain;
+    juce::Colour muted;
+    juce::Colour yinTint;
+    juce::Colour yangTint;
+    juce::Colour yangPaper;
+    juce::Colour hairline;
+    juce::Colour vermilion;
+    juce::Colour antiqueGold;
+};
+
 // Vector-only look and feel for the Yin & Yeng editor. Every control is drawn
 // with paths and gradients so the plug-in ships without image assets.
 class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
+    enum class Skin {
+        jade = 0,
+        celadon,
+        vermilion,
+        moonlight
+    };
+
     YinYengLookAndFeel();
+
+    void setSkin(Skin skin);
+    Skin getSkin() const noexcept { return skin; }
+    const YinYengPalette& getPalette() const noexcept { return palette; }
 
     void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
@@ -26,6 +50,12 @@ public:
     static constexpr int macroNone = 0;
     static constexpr int macroYin = 1;
     static constexpr int macroYang = 2;
+
+private:
+    void applyPalette();
+
+    Skin skin = Skin::jade;
+    YinYengPalette palette;
 };
 
 // Slim vertical level meter with a slow-falling peak marker.
@@ -66,7 +96,9 @@ private:
     void configureRotary(juce::Slider&, const juce::String& componentId, const juce::String& title,
                          const juce::String& tooltip, int macroRole);
     void buildPresetBrowser();
+    void buildSkinSelector();
     void refreshPresetSelection();
+    void applySkinFromSelector();
     juce::Rectangle<int> emblemRepaintArea() const;
     void repaintEmblem();
 
@@ -81,6 +113,7 @@ private:
     juce::Slider outputTrim;
     juce::ComboBox quality;
     juce::ComboBox presetBrowser;
+    juce::ComboBox skinSelector;
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
     juce::Label compensationReadout;

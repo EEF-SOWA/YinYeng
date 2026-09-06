@@ -58,6 +58,28 @@ std::vector<float> renderTone(yinyeng::Parameters parameters,
     return left;
 }
 
+std::vector<float> renderTwoTone(yinyeng::Parameters parameters,
+                                 float firstFrequencyHz,
+                                 float secondFrequencyHz,
+                                 float sampleRateHz,
+                                 std::size_t numSamples,
+                                 float amplitudePerTone) {
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(parameters);
+    std::vector<float> left(numSamples);
+    std::vector<float> right(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto time = static_cast<float>(index) / sampleRateHz;
+        left[index] = amplitudePerTone
+                    * (std::sin(2.0f * static_cast<float>(M_PI) * firstFrequencyHz * time)
+                       + std::sin(2.0f * static_cast<float>(M_PI) * secondFrequencyHz * time));
+    }
+    right = left;
+    processor.processStereo(left.data(), right.data(), numSamples);
+    return left;
+}
+
 void testTwoMacroParameterContract() {
     yinyeng::Processor processor;
     yinyeng::Parameters requested;
@@ -363,6 +385,33 @@ void testHarmonicDensityTracksInputLevel() {
             "high-level harmonic density exceeded the bounded safety contract");
 }
 
+void testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone() {
+    constexpr float sampleRateHz = 384000.0f;
+    constexpr std::size_t numSamples = 65536;
+    constexpr std::size_t warmup = 8192;
+    constexpr std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters yangOnly;
+    yangOnly.yang = 1.0f;
+    yangOnly.mix = 1.0f;
+    yangOnly.autoGain = false;
+
+    const auto output = renderTwoTone(yangOnly, 18000.0f, 19000.0f,
+                                      sampleRateHz, numSamples, 0.30f);
+    const auto differenceTone = toneMagnitude(output, warmup, analysis,
+                                              1000.0f, sampleRateHz);
+    const auto firstTone = toneMagnitude(output, warmup, analysis,
+                                         18000.0f, sampleRateHz);
+    const auto secondTone = toneMagnitude(output, warmup, analysis,
+                                          19000.0f, sampleRateHz);
+    const auto relativeDifferenceTone = differenceTone
+        / std::max(0.5f * (firstTone + secondTone), 1.0e-9f);
+
+    std::cout << "  18/19 kHz difference tone ratio=" << relativeDifferenceTone << '\n';
+    require(relativeDifferenceTone < 0.025f,
+            "high-frequency YANG drive generated excessive 1 kHz intermodulation");
+}
+
 void testFrequencyShapingPreservesBass() {
     const float sampleRateHz = 48000.0f;
     const std::size_t numSamples = 8192;
@@ -602,6 +651,7 @@ int main() {
     testYangFavorsEvenHarmonics();
     testHarmonicGrowthIsBoundedAtHighLevel();
     testHarmonicDensityTracksInputLevel();
+    testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone();
     testFrequencyShapingPreservesBass();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();

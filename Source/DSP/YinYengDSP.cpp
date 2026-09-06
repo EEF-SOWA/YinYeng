@@ -23,6 +23,10 @@ float multiplyFinite(float value, float gain) noexcept {
 // generation during transient attacks so drum/pluck impacts stay intact.
 constexpr float kLowpassCutoffHz = 200.0f;
 constexpr float kLowBandGain = 0.72f;
+// Keep the full-band dry signal intact while gently reducing ultrasonic drive
+// into the nonlinear branch. This lowers folded harmonics and high-frequency
+// intermodulation without dulling the direct path.
+constexpr float kHarmonicDriveLowpassCutoffHz = 15000.0f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
@@ -72,6 +76,8 @@ float Processor::LinearSmoother::next() noexcept {
 void Processor::prepare(double newSampleRate, std::size_t) {
     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
+    harmonicDriveLowpassCoefficient = onePoleLowpassCoefficient(
+        sampleRate, kHarmonicDriveLowpassCutoffHz);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
@@ -187,7 +193,13 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
 
         const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : dry;
-        const auto shapedInput = safePresenceInput
+        shaping.harmonicDriveLowpass = harmonicDriveLowpassCoefficient
+                                         * shaping.harmonicDriveLowpass
+                                     + (1.0f - harmonicDriveLowpassCoefficient)
+                                         * safePresenceInput;
+        if (!std::isfinite(shaping.harmonicDriveLowpass))
+            shaping.harmonicDriveLowpass = 0.0f;
+        const auto shapedInput = shaping.harmonicDriveLowpass
                                * (1.0f - kAttackAttenuation * normalizedAttack);
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
         const auto residual = shapedWet - shapedInput;

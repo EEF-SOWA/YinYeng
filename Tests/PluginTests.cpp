@@ -956,6 +956,40 @@ void testQualityModesRemainFiniteAcrossHostMatrices() {
     }
 }
 
+void testNonFiniteInputIsContainedBeforeOversampling() {
+    constexpr int blockSize = 128;
+    for (int quality = 0; quality < 3; ++quality) {
+        auto processor = makePreparedQualityProcessor(quality);
+        setParameter(*processor, "yin", 1.0f);
+        setParameter(*processor, "yang", 1.0f);
+        setParameter(*processor, "mix", 1.0f);
+        setParameter(*processor, "autoGain", 1.0f);
+        juce::MidiBuffer midi;
+        for (int blockIndex = 0; blockIndex < 4; ++blockIndex) {
+            juce::AudioBuffer<float> block(2, blockSize);
+            block.clear();
+            if (blockIndex == 0) {
+                block.setSample(0, 0, std::numeric_limits<float>::quiet_NaN());
+                block.setSample(0, 1, std::numeric_limits<float>::infinity());
+                block.setSample(1, 0, -std::numeric_limits<float>::infinity());
+            } else {
+                for (int sample = 0; sample < blockSize; ++sample) {
+                    const auto value = 0.2f * std::sin(
+                        2.0f * static_cast<float>(M_PI) * 997.0f
+                        * static_cast<float>(blockIndex * blockSize + sample) / 48000.0f);
+                    block.setSample(0, sample, value);
+                    block.setSample(1, sample, value);
+                }
+            }
+            processor->processBlock(block, midi);
+            for (int channel = 0; channel < 2; ++channel)
+                for (int sample = 0; sample < blockSize; ++sample)
+                    require(std::isfinite(block.getSample(channel, sample)),
+                            "non-finite input escaped or poisoned the plug-in oversampling path");
+        }
+    }
+}
+
 void testMonoBusProcessingRemainsFiniteAndAligned() {
     constexpr int blockSize = 64;
     constexpr double sampleRate = 96000.0;
@@ -1011,6 +1045,7 @@ int main() {
     testQualityTransitionUsesLiteralEqualPowerGains();
     testQualityTransitionPrimingIsBounded();
     testQualityModesRemainFiniteAcrossHostMatrices();
+    testNonFiniteInputIsContainedBeforeOversampling();
     testMonoBusProcessingRemainsFiniteAndAligned();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;

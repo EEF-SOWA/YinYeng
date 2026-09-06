@@ -178,6 +178,16 @@ void YinYengAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
 void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset,
                                          int samples, int channels, const yinyeng::Parameters& values) {
+    // JUCE's oversampling filters run before the core DSP safety guard. Sanitize
+    // at the plug-in boundary so NaN/Inf cannot poison a filter, bypass delay,
+    // meter, or the history later used to prime a quality transition.
+    for (int channel = 0; channel < channels; ++channel) {
+        auto* input = inputScratch.getWritePointer(channel);
+        for (int sample = 0; sample < samples; ++sample)
+            if (!std::isfinite(input[sample]))
+                input[sample] = 0.0f;
+    }
+
     auto processedValues = values;
     processedValues.bypass = false;
     const auto requestedQuality = qualityIndex(getParam(parameters, "quality"));

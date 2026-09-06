@@ -50,13 +50,22 @@ if(YINYENG_BUILD_QUALITY_ADAPTER)
     add_executable(YinYengQualityRender
         quality/adapter/YinYengQualityRender.cpp
     )
-    target_link_libraries(YinYengQualityRender PRIVATE YinYengDSP)
+    if(NOT YINYENG_BUILD_PLUGIN)
+        target_link_libraries(YinYengQualityRender PRIVATE YinYengDSP)
+    endif()
     target_compile_features(YinYengQualityRender PRIVATE cxx_std_20)
     target_compile_options(YinYengQualityRender PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 if(YINYENG_BUILD_TESTS)
     enable_testing()
+    if(TARGET YinYengQualityRender)
+        add_test(NAME YinYengQualityFixtureTests
+                 COMMAND ${CMAKE_COMMAND}
+                         "-DRENDERER=$<TARGET_FILE:YinYengQualityRender>"
+                         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/quality-fixtures-ctest"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/QualityFixtureTests.cmake")
+    endif()
     add_executable(YinYengDSPTests Tests/DSPTests.cpp)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
     target_compile_options(YinYengDSPTests PRIVATE -Wall -Wextra -Wpedantic)
@@ -139,6 +148,21 @@ if(YINYENG_BUILD_PLUGIN)
     # conflict guard is silenced for the VST3 build.
     target_compile_definitions(YinYeng PRIVATE
         JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING=1)
+
+    if(TARGET YinYengQualityRender)
+        target_link_libraries(YinYengQualityRender PRIVATE
+            YinYeng
+            juce::juce_audio_processors
+            juce::juce_audio_formats
+            juce::juce_dsp
+        )
+        target_include_directories(YinYengQualityRender PRIVATE
+            Source
+            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
+        )
+        target_compile_definitions(YinYengQualityRender PRIVATE
+            YINYENG_RENDER_PLUGIN=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    endif()
 
     if(APPLE AND TARGET YinYeng_VST3)
         get_target_property(YINYENG_VST3_BUNDLE YinYeng_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
