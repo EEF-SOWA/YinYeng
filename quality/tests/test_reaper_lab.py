@@ -164,5 +164,34 @@ class AnalyserTests(unittest.TestCase):
             reaper_lab.analyse_tone([float("nan")] * 16, 48000.0, 220.0)
 
 
+class RenderProjectTests(unittest.TestCase):
+    def test_write_render_project_substitutes_placeholders(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = reaper_lab.write_render_project(
+                reaper_lab.PROJECT_ROOT / "reaper" / "projects" / "YinYeng-JSFX-Render.RPP.in",
+                root / "lab.RPP",
+                render_dir=root / "renders",
+                trial_id="trial-01",
+            )
+            text = project.read_text(encoding="utf-8")
+            self.assertNotIn("{{RENDER_DIR}}", text)
+            self.assertNotIn("{{TRIAL_ID}}", text)
+            self.assertIn(str(root / "renders"), text)
+            self.assertIn("trial-01", text)
+
+    def test_stage_profile_creates_expected_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "profile"
+            candidate = reaper_lab.load_candidate(BASELINE)
+            manifest = reaper_lab.stage_profile(candidate, BASELINE, root)
+            self.assertTrue((root / "reaper.ini").is_file())
+            self.assertTrue((root / "Effects" / "EON" / "YinYeng_DSP_Lab.jsfx").is_file())
+            self.assertTrue((root / "Effects" / "EON" / "yinyeng_candidate.jsfx-inc").is_file())
+            self.assertEqual(manifest["candidate_id"], candidate.identifier)
+            ini = (root / "reaper.ini").read_text(encoding="utf-8")
+            self.assertIn("jsfx", ini.lower())
+
+
 if __name__ == "__main__":
     unittest.main()
