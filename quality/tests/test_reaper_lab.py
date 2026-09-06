@@ -109,5 +109,24 @@ class StagingTests(unittest.TestCase):
             self.assertEqual(include_a, include_b)
 
 
+class CommandTests(unittest.TestCase):
+    def test_reaper_command_prefix_is_exact(self) -> None:
+        profile = Path("/tmp/fake profile")
+        command = reaper_lab.reaper_command(profile)
+        import os
+        expected_prefix = [
+            "/Applications/REAPER.app/Contents/MacOS/REAPER",
+            "-newinst",
+            "-nosplash",
+            "-cfgfile",
+            str(Path(os.path.realpath(profile)) / "reaper.ini"),
+        ]
+        self.assertEqual(command[:5], expected_prefix)
+
+    def test_reaper_command_rejects_outside_render_project(self) -> None:
+        with self.assertRaisesRegex(ValueError, "outside"):
+            reaper_lab.reaper_command(Path("/tmp/p"), render_project=Path("/elsewhere/x.RPP"))
+
+
 if __name__ == "__main__":
     unittest.main()
