@@ -169,6 +169,42 @@ def reaper_command(profile: Path, render_project: Path | None = None) -> list[st
     return command
 
 
+REAPER_INI_TEMPLATE = """[REAPER]
+jsfxpath={effects_dir}
+vstpath={vst_dir}
+splash=0
+loadlastproj=0
+newprojdo=0
+autosave=0
+monitorfx=0
+defrecpath={render_dir}
+"""
+
+
+def stage_profile(candidate: Candidate, candidate_path: Path, root: Path, reaper_version: str = "unspecified") -> dict:
+    """Create the project-local isolated REAPER resource tree."""
+    root.mkdir(parents=True, exist_ok=True)
+    effects_dir = root / "Effects" / "EON"
+    manifest = stage_candidate(candidate, candidate_path, root, reaper_version=reaper_version)
+    render_dir = PROJECT_ROOT / "reaper" / "out" / "renders"
+    render_dir.mkdir(parents=True, exist_ok=True)
+    ini = REAPER_INI_TEMPLATE.format(
+        effects_dir=effects_dir,
+        vst_dir=root / "VST",
+        render_dir=render_dir,
+    )
+    (root / "reaper.ini").write_text(ini, encoding="utf-8")
+    return manifest
+
+
+def write_render_project(template: Path, destination: Path, render_dir: Path, trial_id: str) -> Path:
+    text = template.read_text(encoding="utf-8")
+    text = text.replace("{{RENDER_DIR}}", str(render_dir)).replace("{{TRIAL_ID}}", trial_id)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(text, encoding="utf-8")
+    return destination
+
+
 class DCBlocker:
     """Same 3.8 Hz one-pole DC blocker family used by the DSP engine."""
 
