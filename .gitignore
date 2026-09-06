@@ -24,3 +24,7 @@ docs/ui-skins/*.zip
 docs/sound-quality-review/*.zip
 docs/sound-quality-review/**/*.wav
 docs/sound-quality-review/**/manifest.json
+
+# REAPER DSP lab private state
+reaper/out/
+reaper/sources.local.json
