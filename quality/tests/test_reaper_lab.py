@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 
@@ -69,6 +70,43 @@ class CandidateTests(unittest.TestCase):
         payload["id"] = "../escape"
         with self.assertRaisesRegex(ValueError, "id must match"):
             reaper_lab.parse_candidate(payload)
+
+
+class StagingTests(unittest.TestCase):
+    def test_stage_candidate_writes_reproducible_jsfx_include(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            candidate = reaper_lab.load_candidate(BASELINE)
+            manifest = reaper_lab.stage_candidate(candidate, BASELINE, root)
+            include = root / "Effects" / "EON" / "yinyeng_candidate.jsfx-inc"
+            text = include.read_text(encoding="utf-8")
+            self.assertIn("drive_per_macro = 1.25;", text)
+            self.assertIn("even_normalisation = 0.187;", text)
+            self.assertEqual(manifest["candidate_id"], candidate.identifier)
+            self.assertEqual(manifest["candidate_sha256"], reaper_lab.sha256(BASELINE))
+
+    def test_stage_candidate_copies_prototype_and_hides_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            candidate = reaper_lab.load_candidate(BASELINE)
+            reaper_lab.stage_candidate(candidate, BASELINE, root)
+            staged = root / "Effects" / "EON" / "YinYeng_DSP_Lab.jsfx"
+            self.assertTrue(staged.is_file())
+            include_text = (root / "Effects" / "EON" / "yinyeng_candidate.jsfx-inc").read_text(encoding="utf-8")
+            self.assertNotIn(str(reaper_lab.PROJECT_ROOT), include_text)
+            self.assertNotIn("/tmp", include_text)
+            self.assertNotIn("/Users", include_text)
+
+    def test_stage_manifest_is_deterministic(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_a, tempfile.TemporaryDirectory() as temp_b:
+            root_a, root_b = Path(temp_a), Path(temp_b)
+            candidate = reaper_lab.load_candidate(BASELINE)
+            manifest_a = reaper_lab.stage_candidate(candidate, BASELINE, root_a, reaper_version="test")
+            manifest_b = reaper_lab.stage_candidate(candidate, BASELINE, root_b, reaper_version="test")
+            self.assertEqual(manifest_a, manifest_b)
+            include_a = (root_a / "Effects" / "EON" / "yinyeng_candidate.jsfx-inc").read_bytes()
+            include_b = (root_b / "Effects" / "EON" / "yinyeng_candidate.jsfx-inc").read_bytes()
+            self.assertEqual(include_a, include_b)
 
 
 if __name__ == "__main__":

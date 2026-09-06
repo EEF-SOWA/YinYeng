@@ -1,0 +1,121 @@
+desc:EON YinYeng DSP Lab - NOT FOR SHIPPING
+//tags: analysis harmonic lab
+//author: EON
+
+import yinyeng_candidate.jsfx-inc;
+
+slider1:0<0,1,0.01>Yin
+slider2:0<0,1,0.01>Yang
+slider3:1<0,4,0.1>Input
+slider4:1<0,1,0.01>Mix
+slider5:1<0,4,0.1>Output
+
+@slider
+yin = slider1;
+yang = slider2;
+input_gain = slider3;
+mix = slider4;
+output_gain = slider5;
+
+@init
+two_pi = 2 * $pi;
+
+lp_a = 1 - exp(-two_pi * lowpass_cutoff_hz / srate);
+dlp_a = 1 - exp(-two_pi * harmonic_drive_lowpass_hz / srate);
+tf_a = 1 - exp(-1000 / (srate * transient_attack_ms));
+tr_a = 1 - exp(-1000 / (srate * transient_release_ms));
+pf_a = 1 - exp(-1000 / (srate * engine_attack_ms));
+pr_a = 1 - exp(-1000 / (srate * engine_release_ms));
+dcr = exp(-two_pi * 3.8 / srate);
+
+lp0 = lp1 = 0;
+dlp0 = dlp1 = 0;
+tfast0 = tfast1 = tslow0 = tslow1 = 0;
+pfast0 = pfast1 = pslow0 = pslow1 = 0;
+dcxo0 = dcyo0 = dcxe0 = dcye0 = 0;
+dcxo1 = dcyo1 = dcxe1 = dcye1 = 0;
+
+@sample
+in0 = spl0 * input_gain;
+in1 = spl1 * input_gain;
+abs0 = abs(in0);
+abs1 = abs(in1);
+bad = abs0 > 16 || abs1 > 16;
+bad |= in0 != in0 || in1 != in1;
+
+bad ? (
+  spl0 = spl1 = 0;
+  tfast0 = tfast1 = tslow0 = tslow1 = 0;
+  pfast0 = pfast1 = pslow0 = pslow1 = 0;
+) : (
+  dry0 = in0;
+  dry1 = in1;
+
+  lp0 += lp_a * (dry0 - lp0);
+  lp1 += lp_a * (dry1 - lp1);
+  low0 = lp0 * low_band_gain;
+  low1 = lp1 * low_band_gain;
+  hi0 = dry0 - low0;
+  hi1 = dry1 - low1;
+
+  tfast0 += tf_a * (abs0 - tfast0);
+  tslow0 += tr_a * (abs0 - tslow0);
+  tfast1 += tf_a * (abs1 - tfast1);
+  tslow1 += tr_a * (abs1 - tslow1);
+  tr0 = min(1, tfast0 / (tslow0 * program_envelope_scale + 1e-9));
+  tr1 = min(1, tfast1 / (tslow1 * program_envelope_scale + 1e-9));
+  hi0 *= 1 - attack_attenuation * (1 - tr0);
+  hi1 *= 1 - attack_attenuation * (1 - tr1);
+
+  dlp0 += dlp_a * (hi0 - dlp0);
+  dlp1 += dlp_a * (hi1 - dlp1);
+  s0 = dlp0;
+  s1 = dlp1;
+
+  pfast0 += pf_a * (abs0 - pfast0);
+  pslow0 += pr_a * (abs0 - pslow0);
+  pfast1 += pf_a * (abs1 - pfast1);
+  pslow1 += pr_a * (abs1 - pslow1);
+  pw0 = program_weight_floor + program_weight_scale * min(1, pfast0 * program_envelope_scale);
+  pw1 = program_weight_floor + program_weight_scale * min(1, pfast1 * program_envelope_scale);
+
+  xo0 = tanh(s0 * (1 + drive_per_macro * yin));
+  xe0 = tanh(s0 * (1 + drive_per_macro * yang));
+  xo1 = tanh(s1 * (1 + drive_per_macro * yin));
+  xe1 = tanh(s1 * (1 + drive_per_macro * yang));
+
+  xo2_0 = xo0 * xo0;
+  xe2_0 = xe0 * xe0;
+  xo2_1 = xo1 * xo1;
+  xe2_1 = xe1 * xe1;
+  o3_0 = xo0 * xo2_0;
+  o5_0 = xo2_0 * xo2_0 * xo0;
+  e2_0 = 2 * xe2_0;
+  e4_0 = 2 * xe2_0 * xe2_0;
+  o3_1 = xo1 * xo2_1;
+  o5_1 = xo2_1 * xo2_1 * xo1;
+  e2_1 = 2 * xe2_1;
+  e4_1 = 2 * xe2_1 * xe2_1;
+  odd0 = yin * pw0 * (odd3_weight * o3_0 + odd5_weight * o5_0);
+  even0 = yang * pw0 * even_normalisation * (even2_weight * e2_0 + even4_weight * e4_0);
+  odd1 = yin * pw1 * (odd3_weight * o3_1 + odd5_weight * o5_1);
+  even1 = yang * pw1 * even_normalisation * (even2_weight * e2_1 + even4_weight * e4_1);
+
+  do0 = odd0 - dcxo0 + dcr * dcyo0;
+  dcxo0 = odd0;
+  dcyo0 = do0;
+  de0 = even0 - dcxe0 + dcr * dcye0;
+  dcxe0 = even0;
+  dcye0 = de0;
+  do1 = odd1 - dcxo1 + dcr * dcyo1;
+  dcxo1 = odd1;
+  dcyo1 = do1;
+  de1 = even1 - dcxe1 + dcr * dcye1;
+  dcxe1 = even1;
+  dcye1 = de1;
+
+  wet0 = dry0 + residual_gain * (do0 + de0);
+  wet1 = dry1 + residual_gain * (do1 + de1);
+  spl0 = (dry0 * (1 - mix) + wet0 * mix) * output_gain;
+  spl1 = (dry1 * (1 - mix) + wet1 * mix) * output_gain;
+);
