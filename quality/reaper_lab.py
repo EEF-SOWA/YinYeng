@@ -12,7 +12,6 @@ import argparse
 import hashlib
 import json
 import math
-import hashlib
 import re
 import shutil
 import sys
@@ -168,6 +167,53 @@ def reaper_command(profile: Path, render_project: Path | None = None) -> list[st
             raise ValueError(f"render project {render_project} is outside the lab output tree {out_root}")
         command += ["-renderproject", str(render_project)]
     return command
+
+
+class DCBlocker:
+    """Same 3.8 Hz one-pole DC blocker family used by the DSP engine."""
+
+    def __init__(self, cutoff_hz: float = 3.8, rate: float = 48000.0) -> None:
+        self._r = math.exp(-2.0 * math.pi * cutoff_hz / rate)
+        self._x = 0.0
+        self._y = 0.0
+
+    def process(self, value: float) -> float:
+        out = value - self._x + self._r * self._y
+        self._x = value
+        self._y = out
+        return out
+
+
+def _goertzel_power(signal: list[float], rate: float, frequency: float) -> float:
+    n = len(signal)
+    k = round(n * frequency / rate)
+    w = 2.0 * math.pi * k / n
+    coeff = 2.0 * math.cos(w)
+    s1 = s2 = 0.0
+    for sample in signal:
+        s0 = sample + coeff * s1 - s2
+        s2 = s1
+        s1 = s0
+    return s1 * s1 + s2 * s2 - coeff * s1 * s2
+
+
+def analyse_tone(signal: list[float], rate: float, frequency: float, harmonic_limit: int = 8) -> dict:
+    if any(not math.isfinite(v) for v in signal):
+        raise ValueError("non-finite sample in tone analysis input")
+    fundamental = _goertzel_power(signal, rate, frequency)
+    if fundamental <= 0.0:
+        raise ValueError("no measurable fundamental")
+    fundamental_amp = math.sqrt(fundamental * 2.0 / len(signal))
+    harmonics: dict[int, float] = {}
+    residual = 0.0
+    for h in range(2, harmonic_limit + 1):
+        power = _goertzel_power(signal, rate, frequency * h)
+        amp = math.sqrt(power * 2.0 / len(signal))
+        if frequency * h < rate / 2.0:
+            harmonics[h - 1] = 20.0 * math.log10(amp / fundamental_amp + 1e-12)
+            residual += amp * amp
+    residual_db = 10.0 * math.log10(residual / fundamental + 1e-12)
+    return {"fundamental_amp": fundamental_amp, "harmonics": harmonics, "residual_db": residual_db}
 
 
 def load_candidate(path: Path) -> Candidate:
