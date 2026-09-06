@@ -144,6 +144,32 @@ def stage_candidate(candidate: Candidate, candidate_path: Path, root: Path, reap
     return manifest
 
 
+def reaper_command(profile: Path, render_project: Path | None = None) -> list[str]:
+    """Build the isolated REAPER launch command.
+
+    The profile ini keeps REAPER project-local; render projects must stay
+    inside the lab output tree so no user project is touched.
+    """
+    profile = profile.resolve()
+    command = [
+        "/Applications/REAPER.app/Contents/MacOS/REAPER",
+        "-newinst",
+        "-nosplash",
+        "-cfgfile",
+        str(profile / "reaper.ini"),
+    ]
+    if render_project is not None:
+        render_project = render_project.resolve()
+    if render_project is not None:
+        out_root = PROJECT_ROOT / "reaper" / "out"
+        try:
+            render_project.relative_to(out_root)
+        except ValueError:
+            raise ValueError(f"render project {render_project} is outside the lab output tree {out_root}")
+        command += ["-renderproject", str(render_project)]
+    return command
+
+
 def load_candidate(path: Path) -> Candidate:
     with path.open("r", encoding="utf-8") as handle:
         return parse_candidate(json.load(handle))
@@ -157,6 +183,9 @@ def main(argv: list[str] | None = None) -> int:
     stage = subparsers.add_parser("stage", help="stage a candidate into an isolated REAPER resource tree")
     stage.add_argument("candidate", type=Path)
     stage.add_argument("root", type=Path)
+    launch = subparsers.add_parser("launch", help="print the isolated REAPER command")
+    launch.add_argument("profile", type=Path)
+    launch.add_argument("--render-project", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.command == "validate":
         candidate = load_candidate(args.candidate)
@@ -166,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
         candidate = load_candidate(args.candidate)
         manifest = stage_candidate(candidate, args.candidate, args.root)
         print(json.dumps(manifest, indent=2))
+        return 0
+    if args.command == "launch":
+        command = reaper_command(args.profile, args.render_project)
+        print(" ".join(command))
         return 0
     print(f"command not implemented yet: {args.command}", file=sys.stderr)
     return 2
