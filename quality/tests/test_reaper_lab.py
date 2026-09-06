@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -126,6 +127,41 @@ class CommandTests(unittest.TestCase):
     def test_reaper_command_rejects_outside_render_project(self) -> None:
         with self.assertRaisesRegex(ValueError, "outside"):
             reaper_lab.reaper_command(Path("/tmp/p"), render_project=Path("/elsewhere/x.RPP"))
+
+
+class AnalyserTests(unittest.TestCase):
+    def test_dc_blocker_rejects_constant(self) -> None:
+        blocker = reaper_lab.DCBlocker()
+        out = 0.0
+        for _ in range(65536):
+            out = blocker.process(0.75)
+        self.assertAlmostEqual(out, 0.0, places=6)
+
+    def test_dc_blocker_passes_tone(self) -> None:
+        blocker = reaper_lab.DCBlocker()
+        rate = 48000.0
+        peak = 0.0
+        for n in range(4800):
+            value = 0.5 * math.sin(2.0 * math.pi * 220.0 * n / rate)
+            peak = max(peak, abs(blocker.process(value)))
+        self.assertGreater(peak, 0.45)
+
+    def test_analyse_tone_finds_expected_harmonics(self) -> None:
+        rate = 48000.0
+        frames = 8192
+        frequency = 375.0
+        signal = [
+            math.sin(2.0 * math.pi * frequency * n / rate)
+            + 0.2 * math.sin(2.0 * math.pi * 2.0 * frequency * n / rate)
+            for n in range(frames)
+        ]
+        result = reaper_lab.analyse_tone(signal, rate, frequency, harmonic_limit=4)
+        self.assertAlmostEqual(result["harmonics"][1], 20.0 * math.log10(0.2), delta=0.3)
+        self.assertLess(result["residual_db"], -30.0)
+
+    def test_non_finite_input_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            reaper_lab.analyse_tone([float("nan")] * 16, 48000.0, 220.0)
 
 
 if __name__ == "__main__":
