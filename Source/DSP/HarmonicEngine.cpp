@@ -59,13 +59,16 @@ float HarmonicEngine::process(float input, int channel) noexcept {
 
     // Bounded drive keeps the waveshaper stable for any finite input,
     // including the extreme-magnitude safety test in DSPTests.cpp.
-    // Keep the hottest two-macro setting below hard tanh saturation for
-    // normalised programme material. The previous 7x maximum drive flattened
-    // x so early that its even residual collapsed again at high input levels.
+    // Each macro drives its own waveshaper. A shared drive term made YANG
+    // rewrite the odd balance owned by YIN and vice versa, so the two controls
+    // could not be used as independent tone choices.
     constexpr float kDrivePerMacro = 1.25f;
-    const auto driveAmount = 1.0f + kDrivePerMacro * (yinMacro + yangMacro);
-    const auto x = std::tanh(input * driveAmount);
-    const auto x2 = x * x;
+    const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
+    const auto evenDrive = 1.0f + kDrivePerMacro * yangMacro;
+    const auto xOdd = std::tanh(input * oddDrive);
+    const auto xEven = std::tanh(input * evenDrive);
+    const auto xOdd2 = xOdd * xOdd;
+    const auto xEven2 = xEven * xEven;
 
     // Use odd residual powers without a linear term. Raw Chebyshev T3/T5
     // polynomials contain large +/-x terms; after the input tanh is driven,
@@ -73,12 +76,15 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // perceived distortion decrease again as the input gets louder. Cubic
     // and quintic residuals keep the YIN path bounded and odd-symmetric while
     // making harmonic density track input level predictably.
-    const auto odd3 = x * x2;
-    const auto odd5 = odd3 * x2;
-    // Remove the constant terms analytically so the even branch has an exact
-    // zero output for digital silence, including immediately after reset.
-    const auto even2 = 2.0f * x2;
-    const auto even4 = 8.0f * x2 * x2 - 8.0f * x2;
+    const auto odd3 = xOdd * xOdd2;
+    const auto odd5 = odd3 * xOdd2;
+    // Both even powers carry their second-harmonic term with the same sign and
+    // vanish at x = 0, so the branch stays silent on digital silence and its
+    // second harmonic keeps growing across the whole macro range. Mixing
+    // Chebyshev T2 and T4 instead subtracted one x^2 term from the other and
+    // made YANG collapse near the top of its travel.
+    const auto even2 = 2.0f * xEven2;
+    const auto even4 = 2.0f * xEven2 * xEven2;
 
     // Weight higher orders less so the character stays musical rather than
     // fizzy as the macro approaches 1.0, and scale by the program envelope so
@@ -87,10 +93,16 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     const auto oddDelta = yinMacro * programWeight * (0.75f * odd3 + 0.25f * odd5);
     const auto polynomialEven = 0.75f * even2 + 0.25f * even4;
     const auto circuitEven = yangMacro > 0.0f
-        ? analogEvenStages[static_cast<std::size_t>(channel)].process(x)
+        ? analogEvenStages[static_cast<std::size_t>(channel)].process(xEven)
         : 0.0f;
     constexpr float kCircuitBlend = 0.25f;
-    const auto evenDelta = yangMacro * programWeight
+    // The previous even polynomial cancelled a large part of its own second
+    // harmonic, so removing that cancellation left YANG much hotter than YIN
+    // for the same macro value. Trim the whole even path so the two macros have
+    // equal authority and the factory presets keep the balance they were tuned
+    // for: the higher macro owns the harmonic character.
+    constexpr float kEvenNormalisation = 0.187f;
+    const auto evenDelta = yangMacro * programWeight * kEvenNormalisation
                          * ((1.0f - kCircuitBlend) * polynomialEven
                             + kCircuitBlend * circuitEven);
 

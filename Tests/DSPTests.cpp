@@ -80,6 +80,20 @@ std::vector<float> renderTwoTone(yinyeng::Parameters parameters,
     return left;
 }
 
+float harmonicToFundamentalDb(const std::vector<float>& signal,
+                              float fundamentalHz,
+                              float harmonicHz,
+                              float sampleRateHz,
+                              std::size_t warmup,
+                              std::size_t analysis) {
+    const auto fundamental = toneMagnitude(signal, warmup, analysis,
+                                           fundamentalHz, sampleRateHz);
+    const auto harmonic = toneMagnitude(signal, warmup, analysis,
+                                        harmonicHz, sampleRateHz);
+    return 20.0f * std::log10(std::max(harmonic, 1.0e-12f)
+                              / std::max(fundamental, 1.0e-12f));
+}
+
 void testTwoMacroParameterContract() {
     yinyeng::Processor processor;
     yinyeng::Parameters requested;
@@ -412,6 +426,93 @@ void testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone() {
             "high-frequency YANG drive generated excessive 1 kHz intermodulation");
 }
 
+// Each macro must own its harmonic family. Moving one macro may change overall
+// loudness, but it must not rewrite the harmonic balance the other macro is
+// responsible for, otherwise the two controls are not independent.
+void testMacrosDoNotCrossModulateEachOther() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 16384;
+    constexpr std::size_t warmup = 2048;
+    constexpr std::size_t analysis = numSamples - warmup;
+    constexpr float amplitude = 0.4f;
+
+    const auto renderMacros = [&](float yin, float yang) {
+        yinyeng::Parameters parameters;
+        parameters.yin = yin;
+        parameters.yang = yang;
+        parameters.mix = 1.0f;
+        parameters.autoGain = false;
+        return renderTone(parameters, toneHz, sampleRateHz, numSamples, amplitude);
+    };
+
+    const auto oddQuiet = harmonicToFundamentalDb(renderMacros(0.5f, 0.0f),
+                                                  toneHz, 3.0f * toneHz,
+                                                  sampleRateHz, warmup, analysis);
+    const auto oddLoud = harmonicToFundamentalDb(renderMacros(0.5f, 1.0f),
+                                                 toneHz, 3.0f * toneHz,
+                                                 sampleRateHz, warmup, analysis);
+    const auto evenQuiet = harmonicToFundamentalDb(renderMacros(0.0f, 0.5f),
+                                                   toneHz, 2.0f * toneHz,
+                                                   sampleRateHz, warmup, analysis);
+    const auto evenLoud = harmonicToFundamentalDb(renderMacros(1.0f, 0.5f),
+                                                  toneHz, 2.0f * toneHz,
+                                                  sampleRateHz, warmup, analysis);
+
+    const auto yangPullsYin = std::abs(oddLoud - oddQuiet);
+    const auto yinPullsYang = std::abs(evenLoud - evenQuiet);
+    std::cout << "  macro cross-talk yang->yin=" << yangPullsYin
+              << " dB yin->yang=" << yinPullsYang << " dB\n";
+
+    require(yangPullsYin < 3.0f,
+            "YANG changed the odd-harmonic balance owned by YIN");
+    require(yinPullsYang < 3.0f,
+            "YIN changed the even-harmonic balance owned by YANG");
+}
+
+// Turning a macro up must keep adding its own harmonic family. A dip anywhere
+// in the sweep makes the control feel broken even when the endpoints look fine.
+void testMacroHarmonicGrowthIsMonotonic() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 16384;
+    constexpr std::size_t warmup = 2048;
+    constexpr std::size_t analysis = numSamples - warmup;
+
+    const auto sweep = [&](bool isYang, float amplitude) {
+        std::vector<float> curve;
+        for (int step = 1; step <= 10; ++step) {
+            const auto macro = static_cast<float>(step) / 10.0f;
+            yinyeng::Parameters parameters;
+            parameters.yin = isYang ? 0.0f : macro;
+            parameters.yang = isYang ? macro : 0.0f;
+            parameters.mix = 1.0f;
+            parameters.autoGain = false;
+            const auto rendered = renderTone(parameters, toneHz, sampleRateHz,
+                                             numSamples, amplitude);
+            curve.push_back(harmonicToFundamentalDb(rendered, toneHz,
+                                                    (isYang ? 2.0f : 3.0f) * toneHz,
+                                                    sampleRateHz, warmup, analysis));
+        }
+        return curve;
+    };
+
+    for (float amplitude : { 0.1f, 0.4f, 0.8f }) {
+        for (int branch = 0; branch < 2; ++branch) {
+            const auto isYang = branch == 1;
+            const auto curve = sweep(isYang, amplitude);
+            std::cout << "  " << (isYang ? "yang" : "yin") << " sweep amp="
+                      << amplitude << ":";
+            for (float value : curve)
+                std::cout << ' ' << value;
+            std::cout << '\n';
+            for (std::size_t index = 1; index < curve.size(); ++index)
+                require(curve[index] > curve[index - 1] - 0.10f,
+                        "macro harmonic content dipped while the macro was raised");
+        }
+    }
+}
+
 void testFrequencyShapingPreservesBass() {
     const float sampleRateHz = 48000.0f;
     const std::size_t numSamples = 8192;
@@ -652,6 +753,8 @@ int main() {
     testHarmonicGrowthIsBoundedAtHighLevel();
     testHarmonicDensityTracksInputLevel();
     testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone();
+    testMacrosDoNotCrossModulateEachOther();
+    testMacroHarmonicGrowthIsMonotonic();
     testFrequencyShapingPreservesBass();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
