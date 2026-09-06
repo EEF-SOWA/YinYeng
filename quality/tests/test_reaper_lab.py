@@ -177,6 +177,7 @@ class RenderProjectTests(unittest.TestCase):
             text = project.read_text(encoding="utf-8")
             self.assertNotIn("{{RENDER_DIR}}", text)
             self.assertNotIn("{{TRIAL_ID}}", text)
+            self.assertNotIn("{{PROBE_WAV}}", text)
             self.assertIn(str(root / "renders"), text)
             self.assertIn("trial-01", text)
 
@@ -191,6 +192,48 @@ class RenderProjectTests(unittest.TestCase):
             self.assertEqual(manifest["candidate_id"], candidate.identifier)
             ini = (root / "reaper.ini").read_text(encoding="utf-8")
             self.assertIn("jsfx", ini.lower())
+
+    def test_stage_profile_ini_suppresses_first_run_dialogs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "profile"
+            candidate = reaper_lab.load_candidate(BASELINE)
+            reaper_lab.stage_profile(candidate, BASELINE, root)
+            ini = (root / "reaper.ini").read_text(encoding="utf-8")
+            self.assertIn("splashmode=0", ini)
+            self.assertIn("renderclosewhendone=4", ini)
+            self.assertIn("coreaudioindevnew=", ini)
+            self.assertNotIn("coreaudioindevnew=<default>", ini)
+            self.assertNotIn("coreaudiobs=512", ini)
+
+    def test_stage_profile_merges_base_ini_and_overrides_lab_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp) / "base-reaper.ini"
+            base.write_text(
+                "[REAPER]\n"
+                "coreaudiosrate=44100\n"
+                "lastproject=/private/secret/session.RPP\n"
+                "splashmode=1\n"
+                "[Recent]\n"
+                "recent01=/private/secret/session.RPP\n",
+                encoding="utf-8",
+            )
+            root = Path(temp) / "profile"
+            candidate = reaper_lab.load_candidate(BASELINE)
+            reaper_lab.stage_profile(candidate, BASELINE, root, base_ini=base)
+            ini = (root / "reaper.ini").read_text(encoding="utf-8")
+            self.assertIn("coreaudiosrate=44100", ini)
+            self.assertNotIn("coreaudioindevnew=<default>", ini)
+            self.assertIn("splashmode=0", ini)
+            self.assertIn("jsfxpath=", ini)
+            self.assertNotIn("/private/secret/session.RPP", ini)
+
+    def test_reaper_command_rejects_render_project_in_script_mode(self) -> None:
+        profile = Path("/tmp/yinyeng-reaper-lab-unused-profile")
+        script = reaper_lab.PROJECT_ROOT / "reaper" / "Scripts" / "EON" / "yinyeng_render.lua"
+        with self.assertRaises(ValueError):
+            reaper_lab.reaper_command(profile, render_project=Path("/tmp/x.RPP"), script=script)
+        cmd = reaper_lab.reaper_command(profile, script=script)
+        self.assertIn(str(script), cmd)
 
 
 if __name__ == "__main__":
