@@ -18,6 +18,13 @@ import sys
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+if __package__:
+    from .reaper_blind import (BlindTrial, make_blind_session, parse_votes,
+                               score_preferences, score_session)
+else:
+    from reaper_blind import (BlindTrial, make_blind_session, parse_votes,
+                              score_preferences, score_session)
+
 
 IDENTIFIER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -143,7 +150,7 @@ def stage_candidate(candidate: Candidate, candidate_path: Path, root: Path, reap
     return manifest
 
 
-def reaper_command(profile: Path, render_project: Path | None = None) -> list[str]:
+def reaper_command(profile: Path, render_project: Path | None = None, script: Path | None = None) -> list[str]:
     """Build the isolated REAPER launch command.
 
     The profile ini keeps REAPER project-local; render projects must stay
@@ -157,6 +164,8 @@ def reaper_command(profile: Path, render_project: Path | None = None) -> list[st
         "-cfgfile",
         str(profile / "reaper.ini"),
     ]
+    if render_project is not None and script is not None:
+        raise ValueError("render_project and script are mutually exclusive launch modes")
     if render_project is not None:
         render_project = render_project.resolve()
     if render_project is not None:
@@ -166,40 +175,127 @@ def reaper_command(profile: Path, render_project: Path | None = None) -> list[st
         except ValueError:
             raise ValueError(f"render project {render_project} is outside the lab output tree {out_root}")
         command += ["-renderproject", str(render_project)]
+    if script is not None:
+        script = script.resolve()
+        command += [str(script)]
     return command
 
 
 REAPER_INI_TEMPLATE = """[REAPER]
 jsfxpath={effects_dir}
 vstpath={vst_dir}
-splash=0
+splashmode=0
 loadlastproj=0
 newprojdo=0
 autosave=0
 monitorfx=0
+renderclosewhendone=4
+coreaudioindevnew=<default>
+coreaudiooutdevnew=<default>
+coreaudiosrate=48000
 defrecpath={render_dir}
 """
 
+_INI_STRIP_KEYS = (
+    "lastproject",
+    "lastprojuiref",
+    "lastrenderpath",
+    "lastscript",
+    "lastscript_safe",
+    "hasrecentsec",
+    "numrecent",
+    "faultyproject",
+    "coreaudiobs",
+    "coreaudiobsuse",
+    "coreaudioindevnew",
+    "coreaudiooutdevnew",
+    "coreaudioignorereset",
+    "coreaudioignprojsr",
+    "coreaudiosrateuse",
+)
+_INI_STRIP_SECTIONS = ("nag", "recent")
+_INI_LAB_OVERRIDES = {
+    "splashmode": "0",
+    "loadlastproj": "0",
+    "newprojdo": "0",
+    "autosave": "0",
+    "renderclosewhendone": "4",
+}
 
-def stage_profile(candidate: Candidate, candidate_path: Path, root: Path, reaper_version: str = "unspecified") -> dict:
+
+def _parse_ini(text: str) -> dict:
+    sections: dict[str, dict[str, str]] = {}
+    current: dict[str, str] | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith((";", "#")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = sections.setdefault(line[1:-1].strip().lower(), {})
+            continue
+        if current is None or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        current[key.strip().lower()] = value.strip()
+    return sections
+
+
+def _merged_ini_text(base_ini: Path | None, effects_dir: Path, vst_dir: Path, render_dir: Path) -> str:
+    defaults: dict[str, str] = {
+        "splashmode": "0",
+        "loadlastproj": "0",
+        "newprojdo": "0",
+        "autosave": "0",
+        "monitorfx": "0",
+        "renderclosewhendone": "4",
+        "coreaudioindevnew": "",
+        "coreaudiooutdevnew": "",
+        "coreaudiosrate": "48000",
+    }
+    merged = dict(defaults)
+    if base_ini is not None and base_ini.is_file():
+        sections = _parse_ini(base_ini.read_text(encoding="utf-8"))
+        for name in _INI_STRIP_SECTIONS:
+            sections.pop(name, None)
+        base_reaper = sections.get("reaper", {})
+        for key, value in base_reaper.items():
+            if key not in _INI_STRIP_KEYS:
+                merged[key] = value
+    for key, value in _INI_LAB_OVERRIDES.items():
+        merged[key] = value
+    merged["jsfxpath"] = str(effects_dir)
+    merged["vstpath"] = str(vst_dir)
+    merged["defrecpath"] = str(render_dir)
+    lines = ["[REAPER]"] + [f"{key}={merged[key]}" for key in sorted(merged)]
+    return "\n".join(lines) + "\n"
+
+
+def stage_profile(
+    candidate: Candidate,
+    candidate_path: Path,
+    root: Path,
+    reaper_version: str = "unspecified",
+    base_ini: Path | None = None,
+) -> dict:
     """Create the project-local isolated REAPER resource tree."""
     root.mkdir(parents=True, exist_ok=True)
     effects_dir = root / "Effects" / "EON"
     manifest = stage_candidate(candidate, candidate_path, root, reaper_version=reaper_version)
     render_dir = PROJECT_ROOT / "reaper" / "out" / "renders"
     render_dir.mkdir(parents=True, exist_ok=True)
-    ini = REAPER_INI_TEMPLATE.format(
-        effects_dir=effects_dir,
-        vst_dir=root / "VST",
-        render_dir=render_dir,
-    )
+    ini = _merged_ini_text(base_ini, root / "Effects", root / "VST", render_dir)
     (root / "reaper.ini").write_text(ini, encoding="utf-8")
     return manifest
 
 
 def write_render_project(template: Path, destination: Path, render_dir: Path, trial_id: str) -> Path:
     text = template.read_text(encoding="utf-8")
-    text = text.replace("{{RENDER_DIR}}", str(render_dir)).replace("{{TRIAL_ID}}", trial_id)
+    probe = PROJECT_ROOT / "reaper" / "out" / "silence-probe.wav"
+    text = (
+        text.replace("{{RENDER_DIR}}", str(render_dir))
+        .replace("{{TRIAL_ID}}", trial_id)
+        .replace("{{PROBE_WAV}}", str(probe))
+    )
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(text, encoding="utf-8")
     return destination
@@ -268,6 +364,12 @@ def main(argv: list[str] | None = None) -> int:
     launch = subparsers.add_parser("launch", help="print the isolated REAPER command")
     launch.add_argument("profile", type=Path)
     launch.add_argument("--render-project", type=Path, default=None)
+    launch.add_argument("--script", type=Path, default=None)
+    listening = subparsers.add_parser("listening-project", help="build an anonymous PCM listening pack")
+    listening.add_argument("spec", type=Path)
+    listening.add_argument("destination", type=Path)
+    score = subparsers.add_parser("score-preferences", help="reveal a closed 12-trial session")
+    score.add_argument("session", type=Path)
     args = parser.parse_args(argv)
     if args.command == "validate":
         candidate = load_candidate(args.candidate)
@@ -279,8 +381,29 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(manifest, indent=2))
         return 0
     if args.command == "launch":
-        command = reaper_command(args.profile, args.render_project)
-        print(" ".join(command))
+        import shlex
+        command = reaper_command(args.profile, args.render_project, args.script)
+        print(shlex.join(command))
+        return 0
+    if args.command == "listening-project":
+        spec = json.loads(args.spec.read_text())
+        root = (PROJECT_ROOT / "reaper/out").resolve()
+        if not args.destination.resolve().is_relative_to(root):
+            raise ValueError("listening destination must be inside reaper/out")
+        trials = [BlindTrial(
+            source=row["source"], setting=row["setting"],
+            baseline=(args.spec.resolve().parent / row["baseline"]).resolve(),
+            candidate=(args.spec.resolve().parent / row["candidate"]).resolve(),
+            rms_delta_db=row["rms_delta_db"], loudness_delta_lu=row["loudness_delta_lu"],
+        ) for row in spec["trials"]]
+        session = make_blind_session(trials, args.destination,
+                                     objective_passed=spec.get("objective_passed", False),
+                                     purpose=spec.get("purpose", "confirmation"))
+        print(session.root / "listen.lua")
+        return 0
+    if args.command == "score-preferences":
+        from dataclasses import asdict
+        print(json.dumps(asdict(score_session(args.session)), indent=2))
         return 0
     print(f"command not implemented yet: {args.command}", file=sys.stderr)
     return 2
