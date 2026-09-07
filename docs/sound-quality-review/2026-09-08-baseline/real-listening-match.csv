@@ -1,0 +1,13 @@
+label,source_basename,source_sha256,start_seconds,duration_seconds,character,match_gain_db,post_match_difference_db,safety_scale
+broke,BROKE O Lee.wav,9d74da3a9610f95a811f2f9fdd22fdeaed095c228afb73f5cf0c2d7b99a4447f,60.0,10.0,yin,-0.19768,0.0,0.847020549
+broke,BROKE O Lee.wav,9d74da3a9610f95a811f2f9fdd22fdeaed095c228afb73f5cf0c2d7b99a4447f,60.0,10.0,yang,-0.008156,0.0,0.847020549
+broke,BROKE O Lee.wav,9d74da3a9610f95a811f2f9fdd22fdeaed095c228afb73f5cf0c2d7b99a4447f,60.0,10.0,balanced,-0.148507,0.0,0.847020549
+perky,PERKY 시도3.wav,ab6defb9de1776b393c9fa2a69a012f14a96eee2be755ec3fcbcfb365a140c1f,40.0,10.0,yin,-0.819713,0.0,0.718067408
+perky,PERKY 시도3.wav,ab6defb9de1776b393c9fa2a69a012f14a96eee2be755ec3fcbcfb365a140c1f,40.0,10.0,yang,-0.005358,0.0,0.718067408
+perky,PERKY 시도3.wav,ab6defb9de1776b393c9fa2a69a012f14a96eee2be755ec3fcbcfb365a140c1f,40.0,10.0,balanced,-0.623943,0.0,0.718067408
+pain,Pain_im healing but still bleeding 48 24 (1).wav,075a2fdfcfc3fe6818cdb4ffd686b4a4dacd743785c0a538798a0421b005591d,50.0,10.0,yin,-0.64219,0.0,0.774546823
+pain,Pain_im healing but still bleeding 48 24 (1).wav,075a2fdfcfc3fe6818cdb4ffd686b4a4dacd743785c0a538798a0421b005591d,50.0,10.0,yang,-0.006505,0.0,0.774546823
+pain,Pain_im healing but still bleeding 48 24 (1).wav,075a2fdfcfc3fe6818cdb4ffd686b4a4dacd743785c0a538798a0421b005591d,50.0,10.0,balanced,-0.484214,0.0,0.774546823
+sero,SERO_REBOUND_113 Db.wav,71cfc9158527680c9b5492b0fa487cedd05b4164b2a06ea2a8a90fbcaa8ba4aa,60.0,10.0,yin,-0.096536,0.0,0.871241214
+sero,SERO_REBOUND_113 Db.wav,71cfc9158527680c9b5492b0fa487cedd05b4164b2a06ea2a8a90fbcaa8ba4aa,60.0,10.0,yang,0.004517,0.0,0.871241214
+sero,SERO_REBOUND_113 Db.wav,71cfc9158527680c9b5492b0fa487cedd05b4164b2a06ea2a8a90fbcaa8ba4aa,60.0,10.0,balanced,-0.068324,0.0,0.871241214

@@ -1,0 +1,46 @@
+{
+  "dc_response": {
+    "dry_output_dc": 0.49957,
+    "input_dc": 0.5,
+    "wet_dc_db": -6.03,
+    "wet_output_dc": 0.499301,
+    "wet_peak": 0.5449
+  },
+  "macro_interaction_375hz": {
+    "both_over_best_single_db": {
+      "h2_boost_over_single_db": 0.009,
+      "h3_boost_over_single_db": 0.005,
+      "h4_boost_over_single_db": -0.032,
+      "h5_boost_over_single_db": 0.018
+    },
+    "harmonic_levels_db": {
+      "both": {
+        "h2": -40.11,
+        "h3": -41.13,
+        "h4": -72.25,
+        "h5": -68.87
+      },
+      "yang": {
+        "h2": -40.12,
+        "h3": -104.38,
+        "h4": -72.22,
+        "h5": -110.08
+      },
+      "yin": {
+        "h2": -99.85,
+        "h3": -41.13,
+        "h4": -120.79,
+        "h5": -68.89
+      }
+    }
+  },
+  "throughput_quality2": {
+    "audio_seconds": 10.0,
+    "realtime_multiplier": 15.2,
+    "render_seconds": [
+      0.6597,
+      0.6589,
+      0.6585
+    ]
+  }
+}
