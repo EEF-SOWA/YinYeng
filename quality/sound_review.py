@@ -610,11 +610,11 @@ def _write_report(
         "",
         "## Objective assessment",
         "",
-        "Engineering inference: the algorithm is at a strong pre-release/beta level, not yet a fully demonstrated commercial release. Normal and High keep the worst measured high-frequency folded harmonic at "
+        "Normal and High have the worst measured high-frequency folded harmonic at "
         f"{worst_alias_by_quality[1]:.2f} dB and {worst_alias_by_quality[2]:.2f} dB, while Eco reaches {worst_alias_by_quality[0]:.2f} dB under hot synthetic tones. "
         f"The 60 Hz + 7 kHz IMD case peaks at {programme_imd:.2f} dB, but the deliberately severe 18/19 kHz pair reaches {ultrasonic_imd:.2f} dB. "
         f"With Auto Gain disabled, the sweep reaches {maximum_peak:.2f} peak, so output headroom remains a user-facing concern. "
-        "The deterministic gates pass and stereo real-source renders are included, but a release-grade claim still needs human audition and DAW/host evidence.",
+        "These measurements do not establish that CTest or AQG passed. Consult their separate reports. RMS matching is not an integrated-loudness measurement; host behavior and listening preference remain unverified.",
         "",
         "## Loudness-matched A/B pack",
         "",

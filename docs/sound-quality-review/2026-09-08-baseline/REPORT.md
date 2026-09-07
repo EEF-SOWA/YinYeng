@@ -10,7 +10,7 @@ This pack uses deterministic synthetic mono fixtures plus selected stereo excerp
 
 ## Objective assessment
 
-Engineering inference: the algorithm is at a strong pre-release/beta level, not yet a fully demonstrated commercial release. Normal and High keep the worst measured high-frequency folded harmonic at -85.46 dB and -96.35 dB, while Eco reaches -53.45 dB under hot synthetic tones. The 60 Hz + 7 kHz IMD case peaks at -31.88 dB, but the deliberately severe 18/19 kHz pair reaches -29.47 dB. With Auto Gain disabled, the sweep reaches 1.22 peak, so output headroom remains a user-facing concern. The deterministic gates pass and stereo real-source renders are included, but a release-grade claim still needs human audition and DAW/host evidence.
+Historical measurements: Normal and High keep the worst measured high-frequency folded harmonic at -85.46 dB and -96.35 dB, while Eco reaches -53.45 dB under hot synthetic tones. The 60 Hz + 7 kHz IMD case peaks at -31.88 dB, but the deliberately severe 18/19 kHz pair reaches -29.47 dB. With Auto Gain disabled, the sweep reaches 1.22 peak, so output headroom remains a user-facing concern. The contemporaneous AQG overall result was FAILED. Individual DSP checks passed; these measurements do not establish host behavior or listening preference. See BASELINE.md for corrections and subsequent evidence.
 
 ## Loudness-matched A/B pack
 

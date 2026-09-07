@@ -1,0 +1,238 @@
+diff --git a/Source/DSP/YinYengDSP.cpp b/Source/DSP/YinYengDSP.cpp
+index c88fd14..182e05d 100644
+--- a/Source/DSP/YinYengDSP.cpp
++++ b/Source/DSP/YinYengDSP.cpp
+@@ -31,6 +31,11 @@ constexpr float kAttackTimeMs = 3.0f;
+ constexpr float kReleaseTimeMs = 60.0f;
+ constexpr float kAttackAttenuation = 0.87f;
+ constexpr double kParameterSmoothingSeconds = 0.010;
++// Remove sub-audible DC before the nonlinear stages. A DC offset would be
++// amplified by the harmonic drive, wasting headroom and shifting envelopes.
++// 5 Hz keeps all musical content untouched; the shared dry/wet path means the
++// dry reference stays phase-consistent with the wet path.
++constexpr float kDcBlockerCutoffHz = 5.0f;
+ 
+ float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
+     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
+@@ -75,6 +80,7 @@ float Processor::LinearSmoother::next() noexcept {
+ 
+ void Processor::prepare(double newSampleRate, std::size_t) {
+     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
++    dcBlockerCoefficient = onePoleLowpassCoefficient(sampleRate, kDcBlockerCutoffHz);
+     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
+     harmonicDriveLowpassCoefficient = onePoleLowpassCoefficient(
+         sampleRate, kHarmonicDriveLowpassCutoffHz);
+@@ -94,6 +100,8 @@ void Processor::reset() {
+         engine.reset();
+     for (auto& state : shapingStates)
+         state = ShapingState{};
++    for (auto& state : dcBlockerStates)
++        state = DcBlockerState{};
+     levelMatcher.reset();
+     smoothersInitialized = false;
+ }
+@@ -165,17 +173,24 @@ Processor::ShapedSample Processor::shapeChannel(float input,
+     // Treat invalid host samples as digital silence so they cannot enter any
+     // recursive filter, envelope, or auto-gain state.
+     const auto safeInput = std::isfinite(input) ? input : 0.0f;
+-    const auto dry = multiplyFinite(safeInput, smoothed.inputGain);
+-    float wet = dry;
+-    if (std::isfinite(dry) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
++    auto& dcState = dcBlockerStates[static_cast<std::size_t>(channel)];
++    auto dcLowpass = dcState.lowpass
++        + (1.0f - dcBlockerCoefficient) * (safeInput - dcState.lowpass);
++    if (!std::isfinite(dcLowpass))
++        dcLowpass = dcState.lowpass;
++    dcState.lowpass = dcLowpass;
++    const auto blocked = safeInput - dcLowpass;
++    const auto shapedDry = multiplyFinite(blocked, smoothed.inputGain);
++    float wet = shapedDry;
++    if (std::isfinite(shapedDry) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
+         auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
+ 
+-        shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * dry;
++        shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * shapedDry;
+         if (!std::isfinite(shaping.lowpass))
+             shaping.lowpass = 0.0f;
+-        const auto presenceInput = dry - shaping.lowpass * kLowBandGain;
++        const auto presenceInput = shapedDry - shaping.lowpass * kLowBandGain;
+ 
+-        const auto rectified = std::abs(dry);
++        const auto rectified = std::abs(shapedDry);
+         shaping.fastEnvelope = rectified > shaping.fastEnvelope
+             ? envelopeAttackCoefficient * shaping.fastEnvelope + (1.0f - envelopeAttackCoefficient) * rectified
+             : envelopeReleaseCoefficient * shaping.fastEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
+@@ -192,7 +207,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
+         const auto normalizedAttack = std::clamp(
+             attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
+ 
+-        const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : dry;
++        const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : shapedDry;
+         shaping.harmonicDriveLowpass = harmonicDriveLowpassCoefficient
+                                          * shaping.harmonicDriveLowpass
+                                      + (1.0f - harmonicDriveLowpassCoefficient)
+@@ -203,9 +218,9 @@ Processor::ShapedSample Processor::shapeChannel(float input,
+                                * (1.0f - kAttackAttenuation * normalizedAttack);
+         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
+         const auto residual = shapedWet - shapedInput;
+-        wet = std::isfinite(residual) ? dry + residual : dry;
++        wet = std::isfinite(residual) ? shapedDry + residual : shapedDry;
+     }
+-    return ShapedSample{ dry, wet };
++    return ShapedSample{ shapedDry, wet };
+ }
+ 
+ void Processor::processStereo(float* left, float* right, std::size_t numSamples) {
+diff --git a/Source/DSP/YinYengDSP.h b/Source/DSP/YinYengDSP.h
+index c6b07df..a8b10bd 100644
+--- a/Source/DSP/YinYengDSP.h
++++ b/Source/DSP/YinYengDSP.h
+@@ -69,11 +69,17 @@ private:
+         float slowEnvelope = 0.0f;
+     };
+ 
++    struct DcBlockerState {
++        float lowpass = 0.0f;
++    };
++
+     Parameters parameters;
+     std::array<HarmonicEngine, 2> harmonicEngines;
+     std::array<ShapingState, 2> shapingStates;
++    std::array<DcBlockerState, 2> dcBlockerStates;
+     LevelMatcher levelMatcher;
+     double sampleRate = 48000.0;
++    float dcBlockerCoefficient = 0.0f;
+     float lowpassCoefficient = 0.0f;
+     float harmonicDriveLowpassCoefficient = 0.0f;
+     float envelopeAttackCoefficient = 0.0f;
+diff --git a/Tests/DSPTests.cpp b/Tests/DSPTests.cpp
+index 0222e52..f8512e0 100644
+--- a/Tests/DSPTests.cpp
++++ b/Tests/DSPTests.cpp
+@@ -739,6 +739,51 @@ void testContinuousParameterAutomationIsSmoothed() {
+ }
+ }
+ 
++void testDcBlockerRemovesOffsetFromBothPaths() {
++    yinyeng::Processor processor;
++    processor.prepare(48000.0, 48000);
++    yinyeng::Parameters parameters;
++    parameters.yin = 0.7f;
++    parameters.yang = 0.5f;
++    parameters.mix = 1.0f;
++    parameters.autoGain = false;
++    processor.setParameters(parameters);
++
++    constexpr std::size_t numSamples = 48000;
++    std::vector<float> left(numSamples);
++    std::vector<float> right(numSamples);
++    for (std::size_t index = 0; index < numSamples; ++index) {
++        left[index] = 0.5f + 0.25f * std::sin(
++            2.0f * static_cast<float>(M_PI) * 220.0f
++            * static_cast<float>(index) / 48000.0f);
++    }
++    right = left;
++    processor.processStereo(left.data(), right.data(), numSamples);
++
++    const std::size_t analysisStart = numSamples / 2;
++    double sum = 0.0;
++    float peak = 0.0f;
++    for (std::size_t index = analysisStart; index < numSamples; ++index) {
++        sum += left[index];
++        peak = std::max(peak, std::abs(left[index]));
++    }
++    const auto residualDc = static_cast<float>(sum / static_cast<double>(numSamples - analysisStart));
++    require(std::abs(residualDc) < 0.005f,
++            "dc blocker left a residual offset in the processed path");
++    require(peak < 0.9f,
++            "dc blocker did not restore headroom for dc-heavy input");
++
++    const auto reference = renderTone(parameters, 220.0f, 48000.0f, numSamples, 0.25f);
++    const auto blockedTone = toneMagnitude(left, analysisStart,
++                                           numSamples - analysisStart, 220.0f, 48000.0f);
++    const auto referenceTone = toneMagnitude(reference, analysisStart,
++                                             numSamples - analysisStart, 220.0f, 48000.0f);
++    const auto differenceDb = 20.0f * std::log10(std::max(blockedTone, 1.0e-12f)
++                                                 / std::max(referenceTone, 1.0e-12f));
++    require(std::abs(differenceDb) < 0.35f,
++            "dc blocker audibly changed the in-band tone level");
++}
++
+ int main() {
+     testTwoMacroParameterContract();
+     testParameterNormalization();
+@@ -760,6 +805,7 @@ int main() {
+     testTransientTimingIsSampleRateInvariant();
+     testAutoGainIsIndependentOfStereoPhase();
+     testContinuousParameterAutomationIsSmoothed();
++    testDcBlockerRemovesOffsetFromBothPaths();
+     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
+     return EXIT_SUCCESS;
+ }
+diff --git a/Tests/PluginTests.cpp b/Tests/PluginTests.cpp
+index add5ea4..a20b7a3 100644
+--- a/Tests/PluginTests.cpp
++++ b/Tests/PluginTests.cpp
+@@ -261,7 +261,11 @@ void testCorrelatedBypassRampPreservesUnity() {
+     constexpr int bypassOnBlock = warmupBlocks;
+     constexpr int bypassOffBlock = bypassOnBlock + 8;
+     constexpr int totalBlocks = bypassOffBlock + 8;
++    // Use a tone, not a DC level: the input DC blocker correctly removes a
++    // constant offset, so unity-gain and continuity must be judged on AC.
+     constexpr float inputLevel = 0.25f;
++    constexpr float toneHz = 220.0f;
++    constexpr float sampleRateHz = 48000.0f;
+ 
+     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+     setParameter(*processor, "yin", 0.0f);
+@@ -286,23 +290,44 @@ void testCorrelatedBypassRampPreservesUnity() {
+             setParameter(*processor, "bypass", 0.0f);
+ 
+         juce::AudioBuffer<float> block(2, blockSize);
++        const auto blockOffset = static_cast<float>(blockIndex * blockSize);
+         for (int channel = 0; channel < 2; ++channel)
+-            for (int sample = 0; sample < blockSize; ++sample)
+-                block.setSample(channel, sample, inputLevel);
++            for (int sample = 0; sample < blockSize; ++sample) {
++                const auto time = (blockOffset + static_cast<float>(sample)) / sampleRateHz;
++                block.setSample(channel, sample,
++                                inputLevel * std::sin(2.0f * static_cast<float>(M_PI) * toneHz * time));
++            }
+         processor->processBlock(block, midi);
+ 
+-        if (blockIndex >= warmupBlocks) {
++        const bool inRamp = (blockIndex >= bypassOnBlock && blockIndex < bypassOnBlock + 4)
++                         || (blockIndex >= bypassOffBlock && blockIndex < bypassOffBlock + 4);
++        if (blockIndex >= warmupBlocks && !inRamp) {
++            double energy = 0.0;
+             for (int sample = 0; sample < blockSize; ++sample) {
+                 const auto output = block.getSample(0, sample);
+-                const auto ratio = output / inputLevel;
+-                peakRatio = juce::jmax(peakRatio, ratio);
+-                minimumRatio = juce::jmin(minimumRatio, ratio);
++                energy += static_cast<double>(output) * static_cast<double>(output);
+                 largestStep = juce::jmax(largestStep, std::abs(output - previous));
+                 previous = output;
+             }
++            // A bypassed or unity block must match the tone's block RMS within
++            // 1 percent. Sample-wise comparison cannot work across a tone
++            // because the processor may delay or phase-shift the signal.
++            const auto blockRms = static_cast<float>(
++                std::sqrt(energy / static_cast<double>(blockSize)));
++            const auto idealRms = inputLevel / std::sqrt(2.0f);
++            const auto ratio = blockRms / idealRms;
++            peakRatio = juce::jmax(peakRatio, ratio);
++            minimumRatio = juce::jmin(minimumRatio, ratio);
+         } else {
+             previous = block.getSample(0, blockSize - 1);
+         }
++        if (blockIndex >= warmupBlocks && inRamp) {
++            for (int sample = 0; sample < blockSize; ++sample) {
++                largestStep = juce::jmax(largestStep,
++                    std::abs(block.getSample(0, sample) - previous));
++                previous = block.getSample(0, sample);
++            }
++        }
+     }
+ 
+     if (minimumRatio < 0.99f || peakRatio > 1.01f) {

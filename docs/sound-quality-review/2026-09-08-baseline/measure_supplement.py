@@ -7,6 +7,7 @@ same renderer used for the 2026-09-08 baseline review pack.
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import subprocess
 import time
@@ -78,6 +79,10 @@ def db(amplitude: float) -> float:
 
 
 def main() -> int:
+    # Historical evidence must not be overwritten with a later candidate.
+    expected = "12ffc824e5858f711dec0c8becfd4af68ea9d26bf4c2a5eb2da3dcd7588bf880"
+    if hashlib.sha256(RENDERER.read_bytes()).hexdigest() != expected:
+        raise RuntimeError("Historical renderer changed; use quality/personal_compare.py with preserved binaries.")
     WORK.mkdir(parents=True, exist_ok=True)
     results: dict[str, object] = {}
 
