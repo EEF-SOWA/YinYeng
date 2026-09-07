@@ -1,0 +1,30 @@
+{
+  "candidate_source_commit": "50cfd36ea53dbff29d4609951bd0224415ff088f",
+  "baseline_sonic_commit": "0cf58b915168431d622739d25d80198b71f19588",
+  "architecture": "arm64",
+  "build_type": "Release",
+  "actual_juce_version": "8.0.4",
+  "wdf_enabled": true,
+  "wdf_commit": "43bcd295e8403de913f9966f4fd7ff9d17c9f1a5",
+  "processor_path": "YINYENG_RENDER_PLUGIN=1",
+  "candidate_adopted": false,
+  "installed_bundle_modified": false,
+  "gui_blocker": "Mac locked",
+  "ctest": {
+    "baseline": "9/9",
+    "candidate": "9/9"
+  },
+  "python_tests": "51/51",
+  "preview_sha256": "d31541d217138f022cce6fdde766b366b0c6e6a6ad0eaa7c9ee6d998a2625f8e",
+  "preview_bytes": 91086299,
+  "baseline": {
+    "renderer_sha256": "7d03dd437a558a89496256557164bbf19387545c00a8913cdee9abf41d82e7b8",
+    "vst3_sha256": "0a60feb70d706b9bddabb6b6bcf934244370be6f539403862811dae1281021e0",
+    "dsp_cpp_sha256": "b5116f4e6c986ca966985b862b46fc9112561c89bb3fdd8a4da10a2be444364f"
+  },
+  "candidate": {
+    "renderer_sha256": "f5b51a94cc361ceae48ec4925cf455c2a46cf168206e04a97e31ca3e89b98c2b",
+    "vst3_sha256": "4e5ea325e0dcd44db960d050a42d6b62246a768abf093b0180db25d78d2498ab",
+    "dsp_cpp_sha256": "dadcab99c1923048abb378897591d3bd3e7aba8929c8bbab412fb72b7e1ffcd3"
+  }
+}

@@ -2,6 +2,9 @@ from pathlib import Path
 import tempfile
 import unittest
 import wave
+import hashlib
+import json
+import zipfile
 from unittest.mock import patch
 
 import numpy as np
@@ -10,6 +13,22 @@ import personal_compare as compare
 
 
 class PersonalCompareTests(unittest.TestCase):
+    def test_archive_excludes_key_and_binds_public_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "session"
+            (root / "private").mkdir(parents=True)
+            (root / "private/key.json").write_text("secret mapping")
+            (root / "session.json").write_text("{}")
+            target = Path(directory) / "preview.zip"
+            compare.archive_public_session(root, target)
+            with zipfile.ZipFile(target) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertFalse(any("private" in n or "key.json" in n for n in archive.namelist()))
+                manifest = json.loads(archive.read("YinYeng-listening/SHA256.json"))
+                for name, expected in manifest.items():
+                    self.assertEqual(hashlib.sha256(archive.read("YinYeng-listening/" + name)).hexdigest(),
+                                     expected)
+
     def test_loudness_parser_accepts_trailing_ffmpeg_log(self):
         with patch.object(compare.subprocess, "run") as run:
             run.return_value.stderr = 'log\n{"input_i": "-18.05"}\n[out#0] done\n'
