@@ -1,7 +1,7 @@
 # YinYeng sonic baseline — 2026-09-08
 
-Personal-use VST plan step 1 (preserve the current sound) and step 2
-(measure the current C++ DSP) executed from the locked-Mac terminal window.
+Historical measurements from personal-plan steps 1 and 2. These steps were
+partially executed, not completed. See the corrections below.
 
 ## Provenance
 
@@ -11,7 +11,7 @@ Personal-use VST plan step 1 (preserve the current sound) and step 2
 | Worktree HEAD | d3e598b2e3b1d787fdb91cefa096ddb38badc28c (docs/audio: add blind DSP preference tooling) |
 | Worktree | .worktrees/reaper-dsp-lab, branch codex/reaper-dsp-lab |
 | DSP source delta vs 0cf58b9 | none (Source/ and Tests/DSPTests.cpp identical) |
-| Renderer binary | build/YinYengQualityRender |
+| Renderer binary (historical; overwritten during candidate build) | build/YinYengQualityRender |
 | Renderer SHA-256 | 12ffc824e5858f711dec0c8becfd4af68ea9d26bf4c2a5eb2da3dcd7588bf880 |
 | Installed daily VST3 SHA-256 | 51a019a5ee2c20279a99cccfef532959f94c66c951ed7317b760aab3ebfd7d5c |
 | Backup of installed VST3 | Distribution/baseline-2026-09-08/YinYeng.vst3 (hash verified) |
@@ -39,13 +39,12 @@ WAVs stay local by .gitignore; the CSV/MD evidence is committable.
 
 ## Objective gate results
 
-AQG core suite: all DSP rules pass
-(.work-supplement/aqg-report/report.md was generated under
-docs/sound-quality-review/2026-09-08-baseline/aqg-report/). CTest 8/9 pass;
-the single failure is YinYengVST3Manifest because the VST3 bundle cannot be
-produced inside a path containing '&' and spaces (JUCE post-build script bug,
-pre-existing, not a DSP regression). The DSP-only targets and the renderer are
-unaffected.
+Historical AQG core result: FAILED overall; individual DSP rules passed.
+The retained aqg-report/report.md was run before all test targets were built.
+A later CTest run passed 8/9, with VST3 manifest creation failing on the
+ampersand-containing build path. Neither result establishes a complete pass.
+The local JUCE dependency was 8.0.4 (not the fallback FetchContent tag 8.0.14).
+The installed VST3 backup has no established source relationship to 0cf58b9.
 
 Key levels (REPORT.md): Normal/High worst folded harmonic -85.46/-96.35 dB,
 IMD 18/19 kHz -29.47 to -34.70 dB by character, Auto-Gain-off sweep peak 1.22.
@@ -53,19 +52,27 @@ IMD 18/19 kHz -29.47 to -34.70 dB by character, Auto-Gain-off sweep peak 1.22.
 ## Supplemental measurements (SUPPLEMENT.json)
 
 1. Macro interaction (375 Hz, 0.3, High): both-macro harmonic levels match the
-   better single macro within +/-0.04 dB for H2-H5. No measurable interference.
+   better single macro within +/-0.04 dB for H2-H5 at this one measured point.
 2. DC response: a 0.5 DC input passes to the wet output at -6.03 dBFS
-   (wet DC 0.4993, peak 0.5449). There is no DC blocking before the nonlinear
-   stages; DC-heavy material loses headroom. This is weakness #1.
+   (wet DC 0.4993, peak 0.5449). This does not establish a defect: the processor
+   preserves full-band dry input and independently DC-blocks generated odd/even
+   residuals in HarmonicEngine.cpp. The old mean included startup transients.
 3. Offline throughput at High quality, 10 s render: 15.2x real time
-   (0.659 s). Host CPU headroom is not a current constraint.
+   (0.659 s including launch and file I/O). This does not establish real-time
+   host CPU headroom, dropout behavior or callback timing.
 
-## Candidate directions this motivates (step 3 input)
+## Candidate A rejected; measurement interpretation corrected
 
-- DC blocker before the drive stage (headroom; no audible tonal change on
-  AC material expected - verify with gate set).
-- Optional pre-drive high-pass trim as a fixed internal constant, not a new
-  public parameter.
+- A global 5 Hz DC blocker changed Mix=0 and zero-macro output. The original
+  correlated-bypass unity test detected that regression.
+- Subsequent attempts to replace that test with short, non-integer-period
+  sine RMS comparisons were invalid. Restore the original test unchanged.
+- The rejected implementation and test edits are retained as
+  rejected-dc-candidate.patch for traceability, not applied production code.
+- Next bounded experiment: reduce only harmonic-path low-pass cutoff from
+  15 kHz to 12 kHz and measure the high-frequency alias/IMD tradeoff.
+- Four selected recordings are whole-track excerpts; they have not been
+  established as separate vocal/drum/instrument/mix stems.
 
 Measurement method notes: Goertzel per harmonic, post-warm-up windows,
 renderer CLI identical to sound_review.py usage. These are offline renderer

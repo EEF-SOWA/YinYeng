@@ -26,7 +26,9 @@ constexpr float kLowBandGain = 0.72f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
 // intermodulation without dulling the direct path.
-constexpr float kHarmonicDriveLowpassCutoffHz = 15000.0f;
+// Experimental top-end-drive candidate: evaluate against the 15 kHz baseline
+// before adoption. This filter affects only generated harmonics, not dry input.
+constexpr float kHarmonicDriveLowpassCutoffHz = 12000.0f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
