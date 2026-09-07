@@ -8,25 +8,29 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
     switch (skin) {
         case YinYengLookAndFeel::Skin::celadon:
             return { juce::Colour(0xff17231f), juce::Colour(0xff425d53), juce::Colour(0xfff5f2df),
-                     juce::Colour(0xff9eaa99), juce::Colour(0xff2f9f88), juce::Colour(0xffcce7a7),
+                     juce::Colour(0xffa8b4a4), juce::Colour(0xff2f9f88), juce::Colour(0xffcce7a7),
                      juce::Colour(0xffe8efd0), juce::Colour(0x33343a34), juce::Colour(0xffb86e48),
-                     juce::Colour(0xffc8b279) };
+                     juce::Colour(0xffc8b279),
+                     juce::Colour(0xff30483e), juce::Colour(0xff617c58), juce::Colour(0xff304c40), juce::Colour(0xff14231c), juce::Colour(0xff344a3e) };
         case YinYengLookAndFeel::Skin::vermilion:
             return { juce::Colour(0xff120b0b), juce::Colour(0xff2b1717), juce::Colour(0xffffeee5),
                      juce::Colour(0xffc9a59b), juce::Colour(0xffffb35a), juce::Colour(0xffff7768),
                      juce::Colour(0xffffd3c7), juce::Colour(0x33fff0e8), juce::Colour(0xffd84b3f),
-                     juce::Colour(0xffd7ae67) };
+                     juce::Colour(0xffd7ae67),
+                     juce::Colour(0xff392326), juce::Colour(0xff89554b), juce::Colour(0xff381f20), juce::Colour(0xff170c10), juce::Colour(0xff42282b) };
         case YinYengLookAndFeel::Skin::moonlight:
             return { juce::Colour(0xff080b1a), juce::Colour(0xff161f3d), juce::Colour(0xffe8eeff),
                      juce::Colour(0xff8c9bc1), juce::Colour(0xff7de3ff), juce::Colour(0xffc0b4ff),
                      juce::Colour(0xffd9d6ff), juce::Colour(0x333d4b70), juce::Colour(0xffb15cff),
-                     juce::Colour(0xffb5a7e8) };
+                     juce::Colour(0xffb5a7e8),
+                     juce::Colour(0xff273252), juce::Colour(0xff605d89), juce::Colour(0xff202e52), juce::Colour(0xff090e24), juce::Colour(0xff2b3556) };
         case YinYengLookAndFeel::Skin::jade:
         default:
             return { juce::Colour(0xff090f11), juce::Colour(0xff142326), juce::Colour(0xffeef8f2),
                      juce::Colour(0xff8ca9a2), juce::Colour(0xff57dfc1), juce::Colour(0xffa9efd2),
                      juce::Colour(0xffdcefe5), juce::Colour(0x22ffffff), juce::Colour(0xffc9825b),
-                     juce::Colour(0xffc9a86a) };
+                     juce::Colour(0xffc9a86a),
+                     juce::Colour(0xff232833), juce::Colour(0xff527569), juce::Colour(0xff172d2d), juce::Colour(0xff071113), juce::Colour(0xff2a303c) };
     }
 }
 
@@ -254,7 +258,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, radius - trackWidth, radius - trackWidth,
                         0.0f, startAngle, endAngle, true);
-    g.setColour(role == macroYang ? juce::Colour(0xff527569) : juce::Colour(0xff232833));
+    g.setColour(role == macroYang ? palette.yangTrack : palette.yinTrack);
     g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 
@@ -332,11 +336,17 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
     const auto lampSize = bounds.getHeight() * 0.42f;
     const auto lamp = juce::Rectangle<float>(lampSize, lampSize)
                           .withCentre({ bounds.getX() + bounds.getHeight() * 0.5f, bounds.getCentreY() });
-    g.setColour(on ? accent : juce::Colour(0xff2a303c));
+    g.setColour(on ? accent : palette.toggleLampOff);
     g.fillEllipse(lamp);
     if (on) {
         g.setColour(accent.withAlpha(0.28f));
         g.fillEllipse(lamp.expanded(lampSize * 0.45f));
+        g.setColour(palette.ink);
+        g.fillEllipse(lamp.reduced(lampSize * 0.30f));
+    } else {
+        g.setColour(palette.muted);
+        const auto slash = lamp.reduced(lampSize * 0.24f);
+        g.drawLine({ slash.getBottomLeft(), slash.getTopRight() }, 1.4f);
     }
 
     auto textArea = bounds.withTrimmedLeft(bounds.getHeight()).reduced(4.0f, 0.0f);
@@ -801,8 +811,8 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
 
         const auto yinPanel = yinMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
         const auto yangPanel = yangMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
-        juce::ColourGradient yinSurface(juce::Colour(0xff172d2d), yinPanel.getCentreX(), yinPanel.getY(),
-                                        juce::Colour(0xff071113), yinPanel.getCentreX(), yinPanel.getBottom(), false);
+        juce::ColourGradient yinSurface(palette.yinPanelTop, yinPanel.getCentreX(), yinPanel.getY(),
+                                        palette.yinPanelBottom, yinPanel.getCentreX(), yinPanel.getBottom(), false);
         g.setGradientFill(yinSurface);
         g.fillRoundedRectangle(yinPanel, 18.0f);
         g.setColour(palette.yinTint.withAlpha(0.20f));
@@ -849,7 +859,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     // Small vermilion seal: a familiar East-Asian mark that anchors the
     // product identity and balances the cool jade controls.
     const auto seal = juce::Rectangle<float>(22.0f, 22.0f)
-                          .withCentre(juce::Point<float>(header.getRight() - 18.0f,
+                          .withCentre(juce::Point<float>(stamp.getRight() + 18.0f,
                                                          static_cast<float>(header.getCentreY())));
     g.setColour(palette.vermilion.withAlpha(0.92f));
     g.fillRoundedRectangle(seal, 3.0f);
@@ -860,11 +870,11 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
 
     g.setColour(palette.porcelain);
     g.setFont(uiFont(24.0f, true));
-    g.drawFittedText("YIN & YENG", header.withTrimmedLeft(46).withHeight(30),
+    g.drawFittedText("YIN & YENG", header.withTrimmedLeft(78).withHeight(30),
                      juce::Justification::centredLeft, 1);
     g.setColour(palette.muted);
     g.setFont(uiFont(11.0f));
-    g.drawFittedText("TAIJI HARMONIC PRESENCE ENGINE", header.withTrimmedLeft(46).withTrimmedTop(30).withHeight(16),
+    g.drawFittedText("TAIJI HARMONIC PRESENCE ENGINE", header.withTrimmedLeft(78).withTrimmedTop(30).withHeight(16),
                      juce::Justification::topLeft, 1);
 
     g.setColour(palette.hairline);

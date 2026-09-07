@@ -18,6 +18,11 @@ struct YinYengPalette {
     juce::Colour hairline;
     juce::Colour vermilion;
     juce::Colour antiqueGold;
+    juce::Colour yinTrack;
+    juce::Colour yangTrack;
+    juce::Colour yinPanelTop;
+    juce::Colour yinPanelBottom;
+    juce::Colour toggleLampOff;
 };
 
 // Vector-only look and feel for the Yin & Yeng editor. Every control is drawn

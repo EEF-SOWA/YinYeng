@@ -1,0 +1,23 @@
+Test project /private/tmp/yinyeng-skin-fixes-build
+    Start 1: YinYengQualityFixtureTests
+1/9 Test #1: YinYengQualityFixtureTests .......   Passed    0.77 sec
+    Start 2: YinYengDSPTests
+2/9 Test #2: YinYengDSPTests ..................   Passed    0.34 sec
+    Start 3: YinYengLevelMatcherTests
+3/9 Test #3: YinYengLevelMatcherTests .........   Passed    0.23 sec
+    Start 4: YinYengFactoryPresetTests
+4/9 Test #4: YinYengFactoryPresetTests ........   Passed    0.22 sec
+    Start 5: YinYengPresetRenderTests
+5/9 Test #5: YinYengPresetRenderTests .........   Passed    1.87 sec
+    Start 6: YinYengPluginTests
+6/9 Test #6: YinYengPluginTests ...............   Passed    0.60 sec
+    Start 7: YinYengEditorContractTests
+7/9 Test #7: YinYengEditorContractTests .......   Passed    0.33 sec
+    Start 8: YinYengUIShot
+8/9 Test #8: YinYengUIShot ....................   Passed    1.81 sec
+    Start 9: YinYengVST3Manifest
+9/9 Test #9: YinYengVST3Manifest ..............   Passed    0.01 sec
+
+100% tests passed out of 9
+
+Total Test time (real) =   6.18 sec
