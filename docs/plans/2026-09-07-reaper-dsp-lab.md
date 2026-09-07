@@ -631,12 +631,14 @@ to retain `current-independent-v1`.
 **Step 1: Build and hash the final artifacts**
 
 Use an ampersand-free source symlink and a fresh Release build. Record the
-commit and SHA-256 of the VST3 executable and bundle manifest. Back up the
-currently installed YinYeng bundle before installing the candidate.
+commit and SHA-256 of the VST3 executable and bundle manifest. Preserve the
+currently installed YinYeng bundle. For validation use an isolated development
+scan path and disposable project; do not overwrite the daily-use installation.
+Final installation belongs to the personal plan's packaging step, with a backup.
 
 **Step 2: Verify host loading and output parity**
 
-In the isolated REAPER profile, force a VST rescan, insert YinYeng, load the
+In the isolated REAPER profile, rescan the scoped development path, insert YinYeng, load the
 same source and fixed parameters, and render. Compare with
 `YinYengQualityRender` after latency alignment; require correlation >= 0.99999
 and relative residual RMS <= -80 dB.
@@ -671,6 +673,34 @@ git add TEST_REPORT.md docs/harmonic-engine-v2/PROGRESS.md docs/sound-quality-re
 git commit -m "docs(audio): record final REAPER validation"
 ```
 
+### Task 9b: Validate the same final VST3 in Ableton Live
+
+The user also requires Ableton Live. This supplements Task 9; REAPER and its
+blind-listening acceptance remain required. Both host gates are currently
+unverified until actual execution evidence exists.
+
+Discover the installed Live version and architecture at execution time. Use a
+disposable Live Set and a scoped development scan path for the identical hashed
+VST3 tested in REAPER. Do not overwrite daily-use installed bundles or user Sets
+as part of this verification. Record a blocked scan/access step if necessary.
+
+Repeat Task 9's load, parameter automation, playback bypass/quality changes,
+latency, presets and save/close/restart/restore checks at 44.1/48/96 kHz and the
+requested available buffers. Record UI layout and absence/presence of clicks,
+dropouts and invalid output. Where host render comparison is performed, retain
+the same alignment and residual criteria; unsupported measurements remain
+unavailable, not passed.
+
+Measure baseline-relative CPU within Live using identical conditions and the
+Task 9 warm-up, observation period and regression limits. Report REAPER and Live
+separately: raw CPU meter percentages are not interchangeable. Do not infer
+percentiles from a screenshot if the host does not expose sampled observations.
+
+Create LIVE-VALIDATION.md beside REAPER-VALIDATION.md. Include host version,
+plugin executable/manifest hashes, source, settings, project, results and pending
+checks. Keep both reports pending while the Mac is locked or actual runs are
+unfinished. REAPER blind votes do not substitute for Live host compatibility.
+
 ### Task 10: Run final gates and package the listening evidence
 
 **Files:**
@@ -696,8 +726,8 @@ matching residuals, alias/IMD thresholds, and manifest hashes.
 
 **Step 3: Bind subjective and host evidence**
 
-Add candidate ID, baseline/final commit hashes, VST3 hashes, REAPER version,
-project/profile hashes, blind vote summary, CPU comparison, and explicit
+Add candidate ID, baseline/final commit hashes, VST3 hashes, REAPER and Live
+versions, project/profile hashes, blind vote summary, per-host CPU comparisons, and explicit
 evidence boundaries to `REPORT.md`. Do not commit randomization keys or WAVs.
 
 **Step 4: Create and verify the local archive**

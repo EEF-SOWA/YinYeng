@@ -1,0 +1,76 @@
+{
+  "adapter_id": "com.eonaudio.yinyeng.core",
+  "cases": [
+    {
+      "diagnostics": [],
+      "elapsed_ns": 15611750,
+      "id": "silence-yang",
+      "output_audio": "audio/silence-yang.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 11860042,
+      "id": "nonfinite-both",
+      "output_audio": "audio/nonfinite-both.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 15557125,
+      "id": "yin-only-375hz",
+      "output_audio": "audio/yin-only-375hz.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 17373584,
+      "id": "yang-only-375hz",
+      "output_audio": "audio/yang-only-375hz.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 17153667,
+      "id": "both-quiet",
+      "output_audio": "audio/both-quiet.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 17517459,
+      "id": "both-medium",
+      "output_audio": "audio/both-medium.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 17657667,
+      "id": "both-loud",
+      "output_audio": "audio/both-loud.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 14626875,
+      "id": "transient-both",
+      "output_audio": "audio/transient-both.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 17448125,
+      "id": "low-bass-80hz",
+      "output_audio": "audio/low-bass-80hz.wav",
+      "status": "rendered"
+    },
+    {
+      "diagnostics": [],
+      "elapsed_ns": 17534833,
+      "id": "presence-2000hz",
+      "output_audio": "audio/presence-2000hz.wav",
+      "status": "rendered"
+    }
+  ],
+  "protocol_version": 1
+}

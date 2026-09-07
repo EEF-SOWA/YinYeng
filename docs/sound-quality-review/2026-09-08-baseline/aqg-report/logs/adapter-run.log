@@ -1,0 +1,7 @@
+argv: ['python3', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/quality/adapter/yinyeng_adapter.py', '--renderer', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengQualityRender', 'run', '--plan', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/docs/sound-quality-review/2026-09-08-baseline/aqg-report/adapter-plan.json', '--output-dir', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/docs/sound-quality-review/2026-09-08-baseline/aqg-report/adapter']
+status: PASS
+reason: 
+stdout:
+
+stderr:
+
