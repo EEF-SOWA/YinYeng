@@ -211,18 +211,31 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
     require(selector != nullptr, "skinSelector is missing");
     require(selector->getNumItems() == 4, "skinSelector does not expose four skins");
 
-    const auto yinBefore = processor.parameters.getRawParameterValue("yin")->load();
+    std::vector<float> parametersBefore;
+    for (auto* parameter : processor.getParameters())
+        parametersBefore.push_back(parameter->getValue());
     const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&selector->getLookAndFeel());
     require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
-    const auto jadeAccent = lookAndFeel->getPalette().yinTint;
+    const auto jade = lookAndFeel->getPalette();
 
-    selector->setSelectedId(4, juce::sendNotificationSync);
-    require(lookAndFeel->getSkin() == YinYengLookAndFeel::Skin::moonlight,
-            "skin selection did not activate the requested palette");
-    require(lookAndFeel->getPalette().yinTint != jadeAccent,
-            "skin selection did not change the visual palette");
-    require(processor.parameters.getRawParameterValue("yin")->load() == yinBefore,
-            "skin selection changed an audio parameter");
+    for (const auto id : { 2, 3, 4, 1 }) {
+        selector->setSelectedId(id, juce::sendNotificationSync);
+        require(static_cast<int>(lookAndFeel->getSkin()) == id - 1,
+                "skin selection did not activate the requested palette");
+        const auto& palette = lookAndFeel->getPalette();
+        const bool isJade = id == 1;
+        require((palette.yinTint == jade.yinTint) == isJade,
+                "skin selection did not update the accent");
+        require((palette.yinTrack == jade.yinTrack) == isJade
+                    && (palette.yangTrack == jade.yangTrack) == isJade
+                    && (palette.yinPanelTop == jade.yinPanelTop) == isJade
+                    && (palette.yinPanelBottom == jade.yinPanelBottom) == isJade
+                    && (palette.toggleLampOff == jade.toggleLampOff) == isJade,
+                "skin selection left a surface colour unchanged");
+        for (int index = 0; index < processor.getParameters().size(); ++index)
+            require(processor.getParameters()[index]->getValue() == parametersBefore[index],
+                    "skin selection changed an audio parameter");
+    }
 }
 
 // Regression guard: the taiji emblem is painted by the editor between the two

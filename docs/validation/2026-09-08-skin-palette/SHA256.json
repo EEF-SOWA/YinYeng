@@ -1,0 +1,14 @@
+{
+  "Source/PluginEditor.cpp": "7d6c7d639364d36bac1475c233cb2078f9ea13be5bca0ff66fc366a4ba2f0afc",
+  "Source/PluginEditor.h": "f466ae605c513a635b6af78c2189bd4899fbdcd643e8d8ece26d6bdc07b82d33",
+  "Tests/EditorContractTests.cpp": "a2220aabcc5a2cfaeac25d23baa3b237a4eb2c7ce35427eee1904e6d0e2b3e79",
+  "Tests/UIShot.cpp": "ead1ebe893cb1e8812dade7cee651546834997dd5ab1ab93992f34b99ef89e44",
+  "/private/tmp/yinyeng-skin-fixes-build/YinYeng_artefacts/Release/VST3/YinYeng.vst3/Contents/MacOS/YinYeng": "a11c23d30827af0ef09967a5f0c22a762268954b4d4d4508fb18e8dc65414ff0",
+  "yinyeng-skin-celadon-default.png": "87afb59aa570a16220047a0471230f84d681e8840999084e52e5e03656915b59",
+  "yinyeng-skin-jade-default.png": "fb30b11703da362b28442e4290fef09b19d80dc3e13346b76f9e07d2fe7ece30",
+  "yinyeng-skin-moonlight-default.png": "ce9d6ff4eeb14dd0d083025ee7b5bd5088a82e35994571a72c64b7aa661db05d",
+  "yinyeng-skin-vermilion-default.png": "a29430bf5ba846fa1de6d0e4dba8dc98889b181cfd63ad0b25509018456fd74c",
+  "yinyeng-ui-default.png": "fb30b11703da362b28442e4290fef09b19d80dc3e13346b76f9e07d2fe7ece30",
+  "yinyeng-ui-max.png": "099fb6f778545bdfeadd15e4a414aac9143f16de7987e8872e4a4761b7e8287f",
+  "yinyeng-ui-min.png": "5f6d4aea3cc907a5c79c722023d4dec0fd3169515e2af15ae7d4720a1d28c1ee"
+}

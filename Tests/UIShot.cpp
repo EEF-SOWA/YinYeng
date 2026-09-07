@@ -27,7 +27,12 @@ juce::Component* findByIdRecursive(juce::Component& root, const juce::String& id
 
 bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
                 const juce::String& stem, const Shot& shot, int skinId = 1) {
-    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
+    const auto deleteEditor = [&processor](juce::AudioProcessorEditor* editor) {
+        processor.editorBeingDeleted(editor);
+        delete editor;
+    };
+    std::unique_ptr<juce::AudioProcessorEditor, decltype(deleteEditor)> editor(
+        processor.createEditorIfNeeded(), deleteEditor);
     if (editor == nullptr) {
         std::cerr << "Editor creation failed\n";
         return false;
