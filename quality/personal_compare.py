@@ -191,6 +191,17 @@ def extra_measurements(baseline: Path, candidate: Path, work: Path) -> dict:
             "host_cpu_validated": False}
 
 
+def archive_public_session(root: Path, destination: Path) -> None:
+    public = [p for p in sorted(root.rglob("*")) if p.is_file()
+              and "private" not in p.relative_to(root).parts and p.name != "SHA256.json"]
+    inventory = {str(p.relative_to(root)): digest(p) for p in public}
+    manifest = root / "SHA256.json"
+    manifest.write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n")
+    with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in public + [manifest]:
+            archive.write(path, "YinYeng-listening/" + str(path.relative_to(root)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
@@ -277,11 +288,7 @@ def main():
         "두 DAW 호환성과 최종 청취 승인은 미완료입니다. 이 팩은 후보를 자동 채택하지 않습니다.\n",
         encoding="utf-8")
     # Only anonymous public files travel in the preview; never include key.json.
-    with zipfile.ZipFile(args.out / "YinYeng-listening-preview.zip", "x",
-                         compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(session.root.rglob("*")):
-            if path.is_file() and "private" not in path.relative_to(session.root).parts:
-                archive.write(path, "YinYeng-listening/" + str(path.relative_to(session.root)))
+    archive_public_session(session.root, args.out / "YinYeng-listening-preview.zip")
     print(json.dumps({"numeric_gates": gates, "pairs": len(records),
                       "preview": str(args.out / "YinYeng-listening-preview.zip")}, indent=2))
 
