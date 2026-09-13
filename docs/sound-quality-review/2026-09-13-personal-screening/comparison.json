@@ -1,0 +1,299 @@
+{
+  "gates": {
+    "baseline": {
+      "alias_q0_db": -58.429226,
+      "imd_18_19_q0_db": -32.515676,
+      "alias_q1_db": -86.361545,
+      "imd_18_19_q1_db": -33.380169,
+      "alias_q2_db": -96.612698,
+      "imd_18_19_q2_db": -33.5407,
+      "peak": 1.218115091,
+      "aqg_ctest_passed": true,
+      "numeric_gate_passed": true,
+      "renderer_sha256": "f5b51a94cc361ceae48ec4925cf455c2a46cf168206e04a97e31ca3e89b98c2b",
+      "vst3_sha256": "4e5ea325e0dcd44db960d050a42d6b62246a768abf093b0180db25d78d2498ab"
+    },
+    "candidate": {
+      "alias_q0_db": -63.957307,
+      "imd_18_19_q0_db": -34.69681,
+      "alias_q1_db": -89.572673,
+      "imd_18_19_q1_db": -35.654522,
+      "alias_q2_db": -97.326019,
+      "imd_18_19_q2_db": -35.844423,
+      "peak": 1.164093852,
+      "aqg_ctest_passed": true,
+      "numeric_gate_passed": true,
+      "renderer_sha256": "40ba1c7dc93379b02aca53465f51b033e6871aa83e4d738b5773649b7e9da6e8",
+      "vst3_sha256": "369f88f6c1851e35a21e2b85301f80fd372a806684cd0859f449dc09f09e2a18"
+    }
+  },
+  "extra": {
+    "dry_impulse": [
+      {
+        "sample_rate": 44100,
+        "quality": 0,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 65
+      },
+      {
+        "sample_rate": 44100,
+        "quality": 1,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 64
+      },
+      {
+        "sample_rate": 44100,
+        "quality": 2,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 64
+      },
+      {
+        "sample_rate": 48000,
+        "quality": 0,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 65
+      },
+      {
+        "sample_rate": 48000,
+        "quality": 1,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 64
+      },
+      {
+        "sample_rate": 48000,
+        "quality": 2,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 64
+      },
+      {
+        "sample_rate": 96000,
+        "quality": 0,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 65
+      },
+      {
+        "sample_rate": 96000,
+        "quality": 1,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 64
+      },
+      {
+        "sample_rate": 96000,
+        "quality": 2,
+        "dry_identical": true,
+        "impulse_peak_delay_samples": 64
+      }
+    ],
+    "settled_dc": [
+      {
+        "dry_mean": 0.49952399730682373,
+        "wet_mean": 0.4995265007019043,
+        "generated_residual_mean": 2.5033950805664062e-06
+      },
+      {
+        "dry_mean": 0.49952399730682373,
+        "wet_mean": 0.49952661991119385,
+        "generated_residual_mean": 2.6226043701171875e-06
+      }
+    ],
+    "offline_wall_time_includes_launch_io": [
+      {
+        "quality": 0,
+        "stereo_audio_seconds": 10,
+        "baseline_wall_seconds": [
+          0.2538323339977069,
+          0.25556929101003334,
+          0.25349579099565744
+        ],
+        "candidate_wall_seconds": [
+          0.25580749999789987,
+          0.25271904199325945,
+          0.2532059160002973
+        ],
+        "candidate_median_change_percent": -0.24678416163295136
+      },
+      {
+        "quality": 1,
+        "stereo_audio_seconds": 10,
+        "baseline_wall_seconds": [
+          0.405960292002419,
+          0.45123758299450856,
+          0.4036587500013411
+        ],
+        "candidate_wall_seconds": [
+          0.4138590410002507,
+          0.40192774999013636,
+          0.40473458300402854
+        ],
+        "candidate_median_change_percent": -0.30192829755457673
+      },
+      {
+        "quality": 2,
+        "stereo_audio_seconds": 10,
+        "baseline_wall_seconds": [
+          0.6979945420025615,
+          0.6952576670009876,
+          0.7004264999995939
+        ],
+        "candidate_wall_seconds": [
+          0.6965662909933599,
+          0.6987979590048781,
+          0.6955438750010217
+        ],
+        "candidate_median_change_percent": -0.204622088462747
+      }
+    ],
+    "host_cpu_validated": false
+  },
+  "pairs": [
+    {
+      "source": "broke",
+      "setting": "yin",
+      "lag_samples": 0,
+      "correlation": 0.9999702120464286,
+      "candidate_match_gain_db": -0.19193991967325183,
+      "rms_delta_db": -1.0893043062192763e-11,
+      "baseline_lufs": -14.64,
+      "candidate_lufs": -14.66,
+      "loudness_delta_lu": -0.019999999999999574,
+      "matched_difference_rms_db": -43.9770872394011
+    },
+    {
+      "source": "broke",
+      "setting": "yang",
+      "lag_samples": 0,
+      "correlation": 0.9999951386682914,
+      "candidate_match_gain_db": -0.19181623964987693,
+      "rms_delta_db": -3.6583806825632347e-09,
+      "baseline_lufs": -14.14,
+      "candidate_lufs": -14.14,
+      "loudness_delta_lu": 0.0,
+      "matched_difference_rms_db": -50.757825664674314
+    },
+    {
+      "source": "broke",
+      "setting": "balanced",
+      "lag_samples": 0,
+      "correlation": 0.9999813355415389,
+      "candidate_match_gain_db": -0.1918977703176962,
+      "rms_delta_db": -1.3103281615535948e-11,
+      "baseline_lufs": -14.6,
+      "candidate_lufs": -14.61,
+      "loudness_delta_lu": -0.009999999999999787,
+      "matched_difference_rms_db": -46.38890907668339
+    },
+    {
+      "source": "pain",
+      "setting": "yin",
+      "lag_samples": 0,
+      "correlation": 0.9999398378173461,
+      "candidate_match_gain_db": -0.14351108152015898,
+      "rms_delta_db": 5.625886439870055e-12,
+      "baseline_lufs": -9.88,
+      "candidate_lufs": -9.9,
+      "loudness_delta_lu": -0.019999999999999574,
+      "matched_difference_rms_db": -38.2570804413643
+    },
+    {
+      "source": "pain",
+      "setting": "yang",
+      "lag_samples": 0,
+      "correlation": 0.9999890652678894,
+      "candidate_match_gain_db": -0.1428787275464314,
+      "rms_delta_db": -1.9588875637313757e-09,
+      "baseline_lufs": -9.43,
+      "candidate_lufs": -9.43,
+      "loudness_delta_lu": 0.0,
+      "matched_difference_rms_db": -45.719587352137765
+    },
+    {
+      "source": "pain",
+      "setting": "balanced",
+      "lag_samples": 0,
+      "correlation": 0.9999643253692501,
+      "candidate_match_gain_db": -0.1433519453766714,
+      "rms_delta_db": 2.325957849326217e-12,
+      "baseline_lufs": -9.92,
+      "candidate_lufs": -9.95,
+      "loudness_delta_lu": -0.02999999999999936,
+      "matched_difference_rms_db": -40.51137919075434
+    },
+    {
+      "source": "perky",
+      "setting": "yin",
+      "lag_samples": 0,
+      "correlation": 0.9999020556206415,
+      "candidate_match_gain_db": -0.02703029330789724,
+      "rms_delta_db": 6.491852504834303e-12,
+      "baseline_lufs": -8.7,
+      "candidate_lufs": -8.73,
+      "loudness_delta_lu": -0.030000000000001137,
+      "matched_difference_rms_db": -37.24310950135796
+    },
+    {
+      "source": "perky",
+      "setting": "yang",
+      "lag_samples": 0,
+      "correlation": 0.9999856975231282,
+      "candidate_match_gain_db": -0.025606043432319633,
+      "rms_delta_db": -1.3989450342041773e-09,
+      "baseline_lufs": -8.31,
+      "candidate_lufs": -8.31,
+      "loudness_delta_lu": 0.0,
+      "matched_difference_rms_db": -45.08817194818943
+    },
+    {
+      "source": "perky",
+      "setting": "balanced",
+      "lag_samples": 0,
+      "correlation": 0.9999408160736303,
+      "candidate_match_gain_db": -0.02669738325840751,
+      "rms_delta_db": -1.0135081673475639e-12,
+      "baseline_lufs": -8.67,
+      "candidate_lufs": -8.69,
+      "loudness_delta_lu": -0.019999999999999574,
+      "matched_difference_rms_db": -39.30882366031014
+    },
+    {
+      "source": "sero",
+      "setting": "yin",
+      "lag_samples": 0,
+      "correlation": 0.9999990282138053,
+      "candidate_match_gain_db": -0.14252069510885698,
+      "rms_delta_db": 1.1271059429067506e-11,
+      "baseline_lufs": -14.15,
+      "candidate_lufs": -14.15,
+      "loudness_delta_lu": 0.0,
+      "matched_difference_rms_db": -48.99482230758224
+    },
+    {
+      "source": "sero",
+      "setting": "yang",
+      "lag_samples": 0,
+      "correlation": 0.9999995071257312,
+      "candidate_match_gain_db": -0.14232066978620675,
+      "rms_delta_db": -3.2492840412646615e-09,
+      "baseline_lufs": -13.61,
+      "candidate_lufs": -13.61,
+      "loudness_delta_lu": 0.0,
+      "matched_difference_rms_db": -55.399127532248144
+    },
+    {
+      "source": "sero",
+      "setting": "balanced",
+      "lag_samples": 0,
+      "correlation": 0.9999994252014296,
+      "candidate_match_gain_db": -0.14245887166674234,
+      "rms_delta_db": -1.0641353593422041e-11,
+      "baseline_lufs": -13.87,
+      "candidate_lufs": -13.88,
+      "loudness_delta_lu": -0.010000000000001563,
+      "matched_difference_rms_db": -52.05572351534915
+    }
+  ],
+  "candidate_adopted": false,
+  "reaper_validated": false,
+  "live_validated": false,
+  "human_votes": 0,
+  "session_path": "/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening"
+}

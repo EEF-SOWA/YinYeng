@@ -1,0 +1,23 @@
+{
+  "date": "2026-09-13",
+  "candidate_source_commit": "bf54360e2ab789c2a3a16be9a9f97f9c34da5445",
+  "baseline_source_commit": "50cfd36ea53dbff29d4609951bd0224415ff088f",
+  "baseline_screening_evidence_date": "2026-09-08",
+  "candidate_tests_date": "2026-09-13",
+  "architecture": "arm64",
+  "configuration": "Release",
+  "actual_juce_version": "8.0.4",
+  "juce_commit": "51d11a2be6d5c97ccf12b4e5e827006e19f0555a",
+  "juce_status": "tracked files clean; untracked JuceHeader.h exists",
+  "wdf_commit": "43bcd295e8403de913f9966f4fd7ff9d17c9f1a5",
+  "wdf_enabled": true,
+  "candidate_adopted": false,
+  "installed_bundle_modified": false,
+  "reaper_validated": false,
+  "live_validated": false,
+  "human_votes": 0,
+  "ctest_candidate": "9/9",
+  "python_tests": "53/53",
+  "preview_sha256": "9e6f46ea38dabe0ec06247ec8ccd6552c1c5d9aaed7be516e61341e28b29cf31",
+  "preview_bytes": 91093096
+}
