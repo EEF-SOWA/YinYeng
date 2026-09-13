@@ -21,7 +21,11 @@ Outcome: SUCCESS — cold/warm open, editor, editor-while-processing, audio
 processing, non-releasing processing, state save/restore, automation,
 parameter fuzz, bus layout all completed without failure.
 Evidence: reaper/out/host-validation-2026-09-13/pluginval/
-(full report txt + console.log, committed).
+(full report txt + console.log, kept untracked under the gitignored reaper/out
+tree). SHA-256: console.log
+ea6e0db22e244dbf7765f8f2b3545648b39a03fe507ccf71ba77634e1cd4b3bb;
+report txt
+03255d826ae4e618f50294871ffe07e44e2e57b92af7b1b2885b588aab7c1f89.
 
 pluginval exercises the plug-in in a headless JUCE host. It is NOT a REAPER
 load, NOT audio playback, and NOT a listening test.
