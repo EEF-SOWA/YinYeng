@@ -62,7 +62,9 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // Each macro drives its own waveshaper. A shared drive term made YANG
     // rewrite the odd balance owned by YIN and vice versa, so the two controls
     // could not be used as independent tone choices.
-    constexpr float kDrivePerMacro = 1.25f;
+    // Experimental personal-use candidate: reduce internal drive while keeping
+    // polynomial balance and output trims fixed. Requires listening approval.
+    constexpr float kDrivePerMacro = 1.0f;
     const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
     const auto evenDrive = 1.0f + kDrivePerMacro * yangMacro;
     const auto xOdd = std::tanh(input * oddDrive);
