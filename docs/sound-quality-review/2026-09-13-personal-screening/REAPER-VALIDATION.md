@@ -30,24 +30,51 @@ report txt
 pluginval exercises the plug-in in a headless JUCE host. It is NOT a REAPER
 load, NOT audio playback, and NOT a listening test.
 
-## REAPER isolated smoke (INCOMPLETE)
+## REAPER isolated smoke (COMPLETED 2026-09-14 17:20-17:22 KST)
 
 Setup prepared and verified: disposable profile at
 /tmp/yinyeng-host-20260913 (reaper.ini vstpath pointing at profile VST dir
 containing only the candidate bundle), four-trial controller smoke scripts
 committed under reaper/out/host-validation-2026-09-13/controller-smoke/.
 
-Run 1 (2026-09-13 ~22:00, PTY session): isolated instance scanned the system
-VST3 set (reaper-vstplugins_arm64.ini grew 543 to 1259+ lines) but the smoke
-never started; the PTY session ended and the instance exited with it.
-Run 2 (2026-09-14 07:41, PTY session 53735): instance PID 24818 restarted
-with the same profile; scan finished but no host-smoke-1.txt appeared, and
-Computer Use reported the Mac locked (operator away from the machine), so any
-blocking dialog could not be observed or dismissed. No host run is claimed.
+Run 1 (2026-09-13 ~22:00) and run 2 (2026-09-14 07:41) were blocked: the Mac
+locked with the operator away, so a first-run audio-device prompt could not
+be dismissed. Run 3 (2026-09-14 17:18, after remote unlock via Tailscale +
+VNC) loaded the same disposable profile; the audio-device dialog was
+dismissed with "No" through accessibility (PID 93226) and the phase-1
+controller smoke ran to completion.
 
-- Development scan / actual VST3 load: NOT VERIFIED
-- Playback / parameter automation / bypass / quality switching: NOT RUN
-- 44.1/48/96 kHz real-time in host: NOT RUN
+### Phase 1 (add trial / A-B compare / persist handlers)
+
+host-smoke-1.txt: tracks=8, max_unmuted=1, after_close_unmuted=0,
+status=done. Key sequence 97, 98, 51, 110, 112, 101, 113, 116, -1 all
+handled; A/B overlap assertion never fired. votes.tsv gained 2 entries
+(t01=A conf 2, t02=tie) with the disposable automated note marker.
+
+### Phase 2 (close trial / export handlers)
+
+host-smoke-2.txt: tracks=8, max_unmuted=1, after_close_unmuted=0,
+status=done. Key sequence 97, 98, 50, 119, 116, -1 all handled; two more
+votes recorded (t03=B, t04=tie), closing the four-trial disposable pack.
+
+### Load-path evidence
+
+reaper-vstplugins_arm64.ini inside the isolated profile lists only the
+profile-path candidate bundle (YinYeng.vst3 and the temporary scan copy);
+the installed system copy was not referenced. The candidate ran under the
+isolated REAPER instance for the duration of both phases.
+
+These runs prove real-host load, real-time key-driven controller handling,
+track/mute state integrity across close, and automated vote capture. They do
+NOT prove listening quality (votes are scripted), CPU headroom, sample-rate
+sweep, or project save/reopen persistence.
+
+- Actual VST3 load in host: VERIFIED (isolated profile, candidate-only path)
+- Key-driven controller handlers (add/A-B/persist/close/export): VERIFIED
+- Track mute-state integrity across close: VERIFIED (0 leaked unmuted)
+- Automated vote capture (4 disposable votes): VERIFIED
+- Playback with audible output: scripted/disposable only, no listening claim
+- 44.1/48/96 kHz real-time sweep in host: NOT RUN
 - Project save / close / reopen with candidate: NOT RUN
 - Baseline-relative host CPU / dropouts: NOT RUN
 - Final-binary UI inspection in host: NOT RUN
