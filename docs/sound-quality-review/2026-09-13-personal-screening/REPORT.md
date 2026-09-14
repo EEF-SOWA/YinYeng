@@ -74,7 +74,9 @@ CTest 9/9 및 수치 한계는 통과했지만 Eco alias가 -58.43 → -56.64 dB
 - RMS 차이 최대 3.66e-9 dB, integrated loudness 차이 최대 **0.03 LU**.
 - 네 소스는 전체 곡 발췌이며 단독 보컬/드럼/악기 스템 범위는 아직 없다.
 - 투표 0회. REAPER의 VST3 로드·자동화·재개·PDC·CPU와 양쪽 모니터링 청취는 미완료.
-  Ableton Live는 후보 VST3 로드/UI와 빈 세트 CPU 3%까지만 확인했으며, 자동화·재개·PDC·장시간 CPU는 미완료다.
+  Ableton Live는 후보 VST3 로드/UI, Automation Arm 입력 경로, bypass 토글,
+  저장 후 재오픈 시 디바이스·Yin Curve 복원, 빈 세트 CPU 3%까지 확인했다.
+  실제 재생 중 자동화 레인, PDC, 장시간 CPU/드롭아웃, 청취 판정은 미완료다.
 - 두 VST3 ad-hoc 서명 검증 통과. 공인 notarization, pluginval, DAW 로드 증거는 아니다.
 - 이번 턴에는 Mac 잠금을 재확인하지 않았다. 과거 잠금을 현재 상태로 단정하지 않는다.
 
