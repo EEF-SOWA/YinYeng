@@ -18,6 +18,27 @@ float multiplyFinite(float value, float gain) noexcept {
     return value * gain;
 }
 
+// Final wet-path soft ceiling. Auto Gain-off saturation previously peaked
+// around 1.22 on hot tones, so the compensated wet signal is bounded by a
+// slope-matched tanh knee: perfectly transparent at or below 0.8, C1-continuous
+// at the knee, and asymptotically limited to 0.98 with no lookahead, delay, or
+// gain smoothing. The dry path is never touched, so full-scale dry material
+// stays bit-transparent.
+constexpr float kCeilingKneeTop = 0.8f;
+constexpr float kCeilingRange = 0.18f; // (asymptote 0.98 - knee) sets slope 1 at the knee
+
+float softCeiling(float value) noexcept {
+    if (!(std::abs(value) > kCeilingKneeTop))
+        return value;
+
+    const auto sign = value < 0.0f ? -1.0f : 1.0f;
+    const auto excess = std::abs(value) - kCeilingKneeTop;
+    const auto compressed = kCeilingKneeTop
+                          + kCeilingRange * std::tanh(excess / kCeilingRange);
+    const auto limited = sign * compressed;
+    return std::isfinite(limited) ? limited : 0.0f;
+}
+
 // Fixed low-frequency extraction and fast/slow envelopes used to keep the
 // harmonic path from over-exciting the low end and to attenuate harmonic
 // generation during transient attacks so drum/pluck impacts stay intact.
@@ -265,7 +286,7 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
         const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
-            const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
+            const auto compensatedWet = softCeiling(multiplyFinite(shaped.wet, compensation));
             const auto mixed = shaped.dry * (1.0f - smoothed.mix) + compensatedWet * smoothed.mix;
             return multiplyFinite(mixed, smoothed.outputGain);
         };
