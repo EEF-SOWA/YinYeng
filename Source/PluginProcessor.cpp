@@ -96,6 +96,13 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     for (auto* path : qualityPaths)
         path->compensationSamples = maximumLatency - path->latencySamples;
 
+    // Stereo component-tolerance detune: emulate the L/R part spread of a
+    // real analogue unit (about 4.5% on the right channel's YANG circuit).
+    // The left channel keeps the reference values, so mono renders and the
+    // mono bit-identity contract stay untouched.
+    for (auto* path : qualityPaths)
+        path->dsp.setStereoComponentTolerance(channels > 1 ? 1.045f : 1.0f);
+
     inputScratch.setSize(channels, blockSize, false, false, true);
     outputScratch.setSize(channels, blockSize, false, false, true);
     transitionScratch.setSize(channels, blockSize, false, false, true);

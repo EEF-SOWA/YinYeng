@@ -15,6 +15,13 @@ constexpr float kDcBlockTimeMs = 41.66f;
 constexpr float kEnvelopeAttackMs = 2.0f;
 constexpr float kEnvelopeReleaseMs = 80.0f;
 
+// YANG "valve" bias follower: slower than the density envelopes so it tracks
+// the passage, not the transient, and a dedicated glide that keeps the bias
+// moving inaudibly.
+constexpr float kBiasFollowerAttackMs = 20.0f;
+constexpr float kBiasFollowerReleaseMs = 180.0f;
+constexpr float kBiasGlideMs = 25.0f;
+
 float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
     const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001f;
     return std::exp(-1.0f / (static_cast<float>(sampleRate) * timeSeconds));
@@ -26,6 +33,9 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     dcBlockCoefficient = onePoleCoefficient(sampleRate, kDcBlockTimeMs);
     envelopeAttackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
     envelopeReleaseCoefficient = onePoleCoefficient(sampleRate, kEnvelopeReleaseMs);
+    biasAttackCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerAttackMs);
+    biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
+    biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     for (auto& stage : analogEvenStages)
         stage.prepare(sampleRate);
     reset();
@@ -41,6 +51,10 @@ void HarmonicEngine::reset() noexcept {
 void HarmonicEngine::setMacros(float yin, float yang) noexcept {
     yinMacro = std::clamp(yin, 0.0f, 1.0f);
     yangMacro = std::clamp(yang, 0.0f, 1.0f);
+}
+
+void HarmonicEngine::setComponentTolerance(float factor) noexcept {
+    analogEvenStages[1].setComponentTolerance(factor);
 }
 
 float HarmonicEngine::process(float input, int channel) noexcept {
@@ -94,9 +108,40 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     const auto programWeight = 0.35f + 0.65f * std::min(state.envelope * 3.0f, 1.0f);
     const auto oddDelta = yinMacro * programWeight * (0.75f * odd3 + 0.25f * odd5);
     const auto polynomialEven = 0.75f * even2 + 0.25f * even4;
+
+    // ---- YANG circuit cascade ----
+    // 1. A dedicated slow follower biases the "valve" operating point with
+    //    the program level: quiet passages sit deeper in class-A conduction
+    //    (thicker low-level body), loud passages glide toward cutoff (earlier
+    //    compression). This is the signal-dependent operating point that real
+    //    valve stages exhibit and the fixed polynomial lacked.
+    const auto biasFollow = rectified > state.biasFollower
+        ? biasAttackCoefficient
+        : biasReleaseCoefficient;
+    state.biasFollower = biasFollow * state.biasFollower
+                       + (1.0f - biasFollow) * rectified;
+    const auto targetBias = 0.6f * std::min(state.biasFollower, 1.0f);
+    state.yangBias = biasGlideCoefficient * state.yangBias
+                   + (1.0f - biasGlideCoefficient) * targetBias;
+
+    // 2. The WDF diode residual becomes the primary circuit signal, probed at
+    //    the biased operating point. The two half-waves see slightly different
+    //    drives, emulating the asymmetric conduction of a real stage; the
+    //    residual is then projected onto its even part so the public
+    //    YANG=even contract cannot be violated. Circuit evaluation happens
+    //    once per sample: stage.process already runs both half-waves
+    //    internally and returns their even projection.
+    auto& stage = analogEvenStages[static_cast<std::size_t>(channel)];
     const auto circuitEven = yangMacro > 0.0f
-        ? analogEvenStages[static_cast<std::size_t>(channel)].process(xEven)
+        ? stage.process(std::tanh(input * (evenDrive + state.yangBias * (2.0f / 3.0f))))
         : 0.0f;
+
+    // 3. Squaring the circuit residual yields a purely even rectification
+    //    term - the transformer-density contribution: a parabolic knee that
+    //    rises with conduction angle and thickens the low-level body.
+    const auto circuitEnergy = circuitEven * circuitEven;
+    const auto transformerDensity = circuitEnergy * (1.0f - 0.5f * circuitEnergy);
+
     constexpr float kCircuitBlend = 0.25f;
     // The previous even polynomial cancelled a large part of its own second
     // harmonic, so removing that cancellation left YANG much hotter than YIN
@@ -106,7 +151,7 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     constexpr float kEvenNormalisation = 0.187f;
     const auto evenDelta = yangMacro * programWeight * kEvenNormalisation
                          * ((1.0f - kCircuitBlend) * polynomialEven
-                            + kCircuitBlend * circuitEven);
+                            + kCircuitBlend * (circuitEven + 0.8f * transformerDensity));
 
     // DC-block each path independently. Even-order content can still have a
     // non-zero program-dependent mean, despite being centered at x = 0.

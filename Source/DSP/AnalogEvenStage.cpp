@@ -17,6 +17,22 @@ void AnalogEvenStage::reset() noexcept {
 #endif
 }
 
+void AnalogEvenStage::setComponentTolerance(float factor) noexcept {
+#if YINYENG_ENABLE_WDF
+    // Component-tolerance detune: real diodes vary tens of percent in
+    // saturation current between samples, and the drive pot contributes a
+    // little series resistance. Offsetting both moves the conduction knee
+    // without touching the even-symmetric contract. Channel 0 keeps
+    // factor == 1.0 so mono renders stay bit-identical.
+    const auto safeFactor = std::isfinite(factor) && factor > 0.0f ? factor : 1.0f;
+    source.setResistanceValue(4700.0f * (2.0f - safeFactor));
+    diode.setDiodeParameters(2.52e-9f * safeFactor, 25.85e-3f, 1.0f);
+    reset();
+#else
+    static_cast<void>(factor);
+#endif
+}
+
 float AnalogEvenStage::process(float input) noexcept {
 #if YINYENG_ENABLE_WDF
     const auto safeInput = std::isfinite(input) ? std::clamp(input, -1.0f, 1.0f) : 0.0f;
