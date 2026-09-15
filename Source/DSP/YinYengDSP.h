@@ -34,6 +34,11 @@ public:
 
     void processStereo(float* left, float* right, std::size_t numSamples);
 
+    // Circuit-tolerance detune for the right-channel YANG path. factor == 1
+    // keeps both channels identical; values like 1.045 emulate the component
+    // spread of a real stereo unit. Mono renders are unaffected.
+    void setStereoComponentTolerance(float factor) noexcept;
+
 private:
     struct LinearSmoother {
         void setCurrentAndTarget(float value) noexcept;

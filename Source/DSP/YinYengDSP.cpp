@@ -256,6 +256,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
     return ShapedSample{ dry, wet };
 }
 
+void Processor::setStereoComponentTolerance(float factor) noexcept {
+    harmonicEngines[1].setComponentTolerance(factor);
+}
+
 void Processor::processStereo(float* left, float* right, std::size_t numSamples) {
     if (left == nullptr || right == nullptr || parameters.bypass)
         return;

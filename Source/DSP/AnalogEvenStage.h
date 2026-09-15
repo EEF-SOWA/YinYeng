@@ -19,6 +19,12 @@ public:
     void reset() noexcept;
     float process(float input) noexcept;
 
+    // Per-channel circuit-tolerance detune for the YANG path. factor scales
+    // the diode saturation current and compensates the source resistance so
+    // the conduction knee shifts like a real runout component. factor == 1
+    // restores the reference circuit.
+    void setComponentTolerance(float factor) noexcept;
+
 private:
 #if YINYENG_ENABLE_WDF
     using VoltageSource = chowdsp::wdft::ResistiveVoltageSourceT<float>;

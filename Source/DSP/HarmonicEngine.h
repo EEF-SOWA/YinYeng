@@ -22,11 +22,19 @@ public:
     // (0 = left, 1 = right).
     float process(float input, int channel) noexcept;
 
+    // Per-channel circuit-tolerance detune for the YANG path. Channel 0 keeps
+    // the reference component values so mono renders stay bit-identical.
+    void setComponentTolerance(float factor) noexcept;
+
 private:
     struct ChannelState {
         float dcOdd = 0.0f;
         float dcEven = 0.0f;
         float envelope = 0.0f;
+        // YANG circuit state: slow program follower into the "valve" bias
+        // and its glide smoother.
+        float yangBias = 0.0f;
+        float biasFollower = 0.0f;
     };
 
     std::array<ChannelState, 2> channels{};
@@ -37,6 +45,10 @@ private:
     float dcBlockCoefficient = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
+    // YANG bias smoothing coefficients, precomputed in prepare().
+    float biasAttackCoefficient = 0.0f;
+    float biasReleaseCoefficient = 0.0f;
+    float biasGlideCoefficient = 0.0f;
 };
 
 } // namespace yinyeng

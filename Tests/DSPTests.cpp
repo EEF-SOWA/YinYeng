@@ -770,6 +770,86 @@ void testContinuousParameterAutomationIsSmoothed() {
             "smoothed parameters never reached their requested target");
 }
 
+// Component-tolerance detune must shift the circuit colour without
+// violating the even-symmetry contract or the silence contract.
+void testComponentTolerancePreservesEvenSymmetry() {
+    yinyeng::AnalogEvenStage reference;
+    reference.prepare(48000.0);
+    yinyeng::AnalogEvenStage detuned;
+    detuned.prepare(48000.0);
+    detuned.setComponentTolerance(1.045f);
+
+    for (float value : { 0.05f, 0.25f, 0.75f, 1.0f }) {
+        reference.reset();
+        detuned.reset();
+        const auto a = reference.process(value);
+        const auto b = detuned.process(value);
+        reference.reset();
+        detuned.reset();
+        const auto aNeg = reference.process(-value);
+        const auto bNeg = detuned.process(-value);
+        require(std::isfinite(a) && std::isfinite(b) && std::isfinite(aNeg) && std::isfinite(bNeg),
+                "tolerance detune produced a non-finite residual");
+        require(std::abs(a - aNeg) <= 1.0e-6f && std::abs(b - bNeg) <= 1.0e-6f,
+                "tolerance detune leaked an odd transfer component");
+    }
+
+    // Reset-to-reference: tolerance 1 must reproduce the reference residual.
+    detuned.setComponentTolerance(1.0f);
+    for (float value : { 0.1f, 0.5f, 1.0f }) {
+        reference.reset();
+        detuned.reset();
+        require(std::abs(reference.process(value) - detuned.process(value)) <= 1.0e-6f,
+                "tolerance 1.0 did not restore the reference circuit residual");
+    }
+}
+
+// A detuned right channel must change the stereo YANG residual (the analogue
+// image-widening effect) while both channels remain finite and bounded.
+void testStereoToleranceCreatesChannelSpread() {
+    constexpr std::size_t numSamples = 8192;
+    yinyeng::Parameters yangOnly;
+    yangOnly.yin = 0.0f;
+    yangOnly.yang = 0.9f;
+    yangOnly.mix = 1.0f;
+    yangOnly.autoGain = false;
+
+    yinyeng::Processor matched;
+    matched.prepare(48000.0, numSamples);
+    matched.setParameters(yangOnly);
+    yinyeng::Processor detuned;
+    detuned.prepare(48000.0, numSamples);
+    detuned.setStereoComponentTolerance(1.045f);
+    detuned.setParameters(yangOnly);
+
+    double matchedSpread = 0.0;
+    double detunedSpread = 0.0;
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto phase = 2.0f * static_cast<float>(M_PI) * 375.0f
+                         * static_cast<float>(index) / 48000.0f;
+        const float in = 0.3f * std::sin(phase);
+
+        float l1 = in, r1 = in;
+        matched.processStereo(&l1, &r1, 1);
+        float l2 = in, r2 = in;
+        detuned.processStereo(&l2, &r2, 1);
+
+        if (index > 2048) {
+            matchedSpread += std::abs(static_cast<double>(l1) - r1);
+            detunedSpread += std::abs(static_cast<double>(l2) - r2);
+        }
+        require(std::isfinite(l2) && std::isfinite(r2),
+                "detuned stereo YANG produced a non-finite sample");
+        require(std::abs(l2) <= 4.0f && std::abs(r2) <= 4.0f,
+                "detuned stereo YANG exceeded the bounded output range");
+    }
+
+    std::cout << "  stereo spread matched=" << matchedSpread
+              << " detuned=" << detunedSpread << '\n';
+    require(detunedSpread > matchedSpread * 2.0,
+            "right-channel tolerance detune did not create stereo spread");
+}
+
 // The wet path must stay inside full scale even with Auto Gain disabled, where
 // saturation previously peaked around 1.22 on hot tones. The soft ceiling has
 // to bound the peak without squashing the overall level into inaudibility.
@@ -802,6 +882,8 @@ int main() {
     testNonFiniteInputIsContained();
     testYangDoesNotGenerateFromDigitalSilence();
     testAnalogEvenStagePreservesEvenSymmetry();
+    testComponentTolerancePreservesEvenSymmetry();
+    testStereoToleranceCreatesChannelSpread();
     testYangDcResponseIsSampleRateInvariant();
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();
