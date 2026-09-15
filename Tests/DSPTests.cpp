@@ -769,6 +769,29 @@ void testContinuousParameterAutomationIsSmoothed() {
     require(std::abs(left.back() - beforeAutomation) > 0.5f,
             "smoothed parameters never reached their requested target");
 }
+
+// The wet path must stay inside full scale even with Auto Gain disabled, where
+// saturation previously peaked around 1.22 on hot tones. The soft ceiling has
+// to bound the peak without squashing the overall level into inaudibility.
+void testWetPathPeakIsBoundedWithoutAutoGain() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t numSamples = 65536;
+
+    yinyeng::Parameters both;
+    both.yin = 1.0f;
+    both.yang = 1.0f;
+    both.mix = 1.0f;
+    both.autoGain = false;
+    const auto output = renderTone(both, 375.0f, sampleRateHz, numSamples, 0.80f);
+
+    float peak = 0.0f;
+    for (const auto sample : output)
+        peak = std::max(peak, std::abs(sample));
+    std::cout << "  wet peak auto-gain-off=" << peak << '\n';
+    require(std::isfinite(peak), "Auto Gain-off wet output was not finite");
+    require(peak <= 0.99f, "Auto Gain-off wet peak exceeded the soft ceiling");
+    require(peak >= 0.85f, "soft ceiling over-limited the wet path");
+}
 }
 
 int main() {
@@ -792,6 +815,7 @@ int main() {
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
     testAutoGainIsIndependentOfStereoPhase();
+    testWetPathPeakIsBoundedWithoutAutoGain();
     testContinuousParameterAutomationIsSmoothed();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
