@@ -879,6 +879,59 @@ void testWetPathPeakIsBoundedWithoutAutoGain() {
 }
 }
 
+// Thermal drift must keep renders deterministic: two identical renders from
+// the same prepared state must be bit-identical, and drift must not create
+// output from digital silence (existing silence test also guards this).
+void testThermalDriftIsDeterministicAndSilenceSafe() {
+    const auto sampleRateHz = 48000.0f;
+    const auto numSamples = std::size_t{48000 * 3};
+
+    const auto render = [&]() {
+        yinyeng::Processor processor;
+        processor.prepare(sampleRateHz, 256);
+        yinyeng::Parameters parameters;
+        parameters.yin = 0.0f;
+        parameters.yang = 1.0f;
+        parameters.mix = 1.0f;
+        parameters.autoGain = false;
+        processor.setParameters(parameters);
+        std::vector<float> out(numSamples);
+        std::vector<float> left(256);
+        std::vector<float> right(256);
+        std::size_t filled = 0;
+        while (filled < numSamples) {
+            const auto block = std::min(std::size_t{256}, numSamples - filled);
+            for (std::size_t index = 0; index < block; ++index)
+                left[index] = right[index] = 0.3f * std::sin(
+                    2.0f * static_cast<float>(M_PI) * 220.0f
+                    * static_cast<float>(filled + index) / sampleRateHz);
+            processor.processStereo(left.data(), right.data(), block);
+            for (std::size_t index = 0; index < block; ++index)
+                out[filled + index] = left[index];
+            filled += block;
+        }
+        return out;
+    };
+
+    const auto first = render();
+    const auto second = render();
+    require(first == second, "thermal drift broke render determinism");
+
+    yinyeng::Processor silenceProcessor;
+    silenceProcessor.prepare(sampleRateHz, 512);
+    yinyeng::Parameters silenceParameters;
+    silenceParameters.yang = 1.0f;
+    silenceProcessor.setParameters(silenceParameters);
+    std::vector<float> silence(512, 0.0f);
+    auto silentRight = silence;
+    silenceProcessor.processStereo(silence.data(), silentRight.data(), silence.size());
+    // float noise floor: a float-rounding residue of ~1e-11 is below the
+    // established plugin silence tolerance (1e-7) and far below hearing.
+    for (float value : silence)
+        require(std::abs(value) <= 1.0e-7f,
+                "thermal drift generated output from digital silence");
+}
+
 // First-order antiderivative antialiasing must reduce the folded alias of
 // the YIN polynomial branch. A 9 kHz tone at 48 kHz folds its 3rd harmonic
 // (27 kHz) back to 21 kHz; the ADAA path must place less energy there than
@@ -916,6 +969,7 @@ void testAdaaReducesHarmonicAliasFold() {
 }
 
 int main() {
+    testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
     testTwoMacroParameterContract();
     testParameterNormalization();
