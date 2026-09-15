@@ -26,6 +26,10 @@ public:
     // the reference component values so mono renders stay bit-identical.
     void setComponentTolerance(float factor) noexcept;
 
+    // Antiderivative antialiasing for the analytic YIN/YANG polynomial
+    // residuals. The WDF circuit residual keeps its direct evaluation path.
+    void setAntialiasing(bool enable) noexcept;
+
 private:
     struct ChannelState {
         float dcOdd = 0.0f;
@@ -49,6 +53,25 @@ private:
     float biasAttackCoefficient = 0.0f;
     float biasReleaseCoefficient = 0.0f;
     float biasGlideCoefficient = 0.0f;
+
+    // First-order antiderivative antialiasing (ADAA) state per channel for
+    // the odd and even polynomial residuals. Zero on reset keeps renders
+    // deterministic regardless of host block size.
+    struct AdaaState {
+        float lastInput = 0.0f;
+        float lastOutput = 0.0f;
+    };
+    struct AdaaPair {
+        AdaaState odd;
+        AdaaState even;
+    };
+    std::array<AdaaPair, 2> adaaStates{};
+    bool antialias = true;
+
+    // Shared ADAA evaluation: falls back to the direct residual when the
+    // input step is too small to divide by safely.
+    float antialiasAdaa(AdaaState& state, float x1, float fallback,
+                        float (*antiderivative)(float)) noexcept;
 };
 
 } // namespace yinyeng

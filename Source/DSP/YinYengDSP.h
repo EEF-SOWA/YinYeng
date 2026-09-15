@@ -16,6 +16,9 @@ struct Parameters {
     float outputDb = 0.0f;
     bool autoGain = true;
     bool bypass = false;
+    // Antiderivative antialiasing for the analytic YIN/YANG shapers. Leaves
+    // the WDF circuit residual and every public parameter untouched.
+    bool antialias = true;
 };
 
 class Processor {
@@ -68,7 +71,8 @@ private:
     SmoothedParameters nextSmoothedParameters() noexcept;
     ShapedSample shapeChannel(float input,
                               int channel,
-                              const SmoothedParameters& smoothed) noexcept;
+                              const SmoothedParameters& smoothed,
+                              float sagGain) noexcept;
     static float dbToGain(float db) noexcept;
 
     struct ShapingState {
@@ -90,6 +94,12 @@ private:
     float slowEnvelopeAttackCoefficient = 0.0f;
     std::size_t smoothingSamples = 480;
     bool smoothersInitialized = false;
+    // Power-supply sag: a slow stereo-linked one-pole of the input magnitude
+    // gently attenuates the generated harmonic residual at hot levels, the
+    // way a valve rectifier sags under load. Fixed internal behaviour; no
+    // public parameter, dry path and level matcher untouched.
+    float sagEnvelope = 0.0f;
+    float sagCoefficient = 0.0f;
     float cachedInputDb = 0.0f;
     float cachedOutputDb = 0.0f;
     float inputGainTarget = 1.0f;
