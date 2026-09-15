@@ -3,6 +3,7 @@
 #include "DSP/AnalogEvenStage.h"
 
 #include <array>
+#include <cstdint>
 
 namespace yinyeng {
 
@@ -67,6 +68,15 @@ private:
     };
     std::array<AdaaPair, 2> adaaStates{};
     bool antialias = true;
+
+    // Deterministic thermal drift of the YANG operating point. Real valve
+    // stages wander slowly with temperature; UAD-class emulations reproduce
+    // this per the literature. Two incommensurate slow sinusoids keep every
+    // render reproducible (no RNG) while avoiding an audible periodicity.
+    // The drift scales the drive factor only, so digital silence stays
+    // bit-silent (tanh(0 * drive) == 0).
+    std::uint64_t driftSampleIndex = 0;
+    void advanceDrift() noexcept;
 
     // Shared ADAA evaluation: falls back to the direct residual when the
     // input step is too small to divide by safely.

@@ -39,6 +39,15 @@ float adaaEvenAntiderivative(float t) noexcept {
     return 0.5f * t2 * t + 0.1f * t2 * t2 * t;
 }
 
+// Thermal drift periods (seconds). Incommensurate so the combined wander
+// does not repeat audibly; deterministic so identical renders stay
+// bit-identical. Two-pi over period, scaled to 48 kHz, evaluated with the
+// running sample index and advanced once per processed sample.
+constexpr double kDriftOnePeriodSamples = 48000.0 * 7.3;
+constexpr double kDriftTwoPeriodSamples = 48000.0 * 19.1;
+constexpr float kDriftOneDepth = 0.035f;
+constexpr float kDriftTwoDepth = 0.02f;
+
 float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
     const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001f;
     return std::exp(-1.0f / (static_cast<float>(sampleRate) * timeSeconds));
@@ -65,6 +74,7 @@ void HarmonicEngine::reset() noexcept {
         stage.reset();
     for (auto& adaa : adaaStates)
         adaa = AdaaPair{};
+    driftSampleIndex = 0;
 }
 
 void HarmonicEngine::setMacros(float yin, float yang) noexcept {
@@ -78,6 +88,10 @@ void HarmonicEngine::setComponentTolerance(float factor) noexcept {
 
 void HarmonicEngine::setAntialiasing(bool enable) noexcept {
     antialias = enable;
+}
+
+void HarmonicEngine::advanceDrift() noexcept {
+    ++driftSampleIndex;
 }
 
 float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
@@ -99,6 +113,7 @@ float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
 
 float HarmonicEngine::process(float input, int channel) noexcept {
     channel = std::clamp(channel, 0, 1);
+    advanceDrift();
     auto& state = channels[static_cast<std::size_t>(channel)];
 
     // Program-dependent drive: louder input drives the waveshaper harder,
@@ -182,8 +197,21 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     state.biasFollower = biasFollow * state.biasFollower
                        + (1.0f - biasFollow) * rectified;
     const auto targetBias = 0.6f * std::min(state.biasFollower, 1.0f);
+    // Thermal operating-point wander, common to both channels: one hardware
+    // unit shares its thermal state across its sides, so the drift is
+    // common-mode and the per-channel difference stays owned by the
+    // component-tolerance detune. Monotonic counter keeps renders
+    // deterministic; both channels must advance exactly once per sample, so
+    // the counter lives on the engine, not per-channel state.
+    (void) channel;
+    const auto index = static_cast<double>(driftSampleIndex);
+    const auto drift = 1.0f
+        + kDriftOneDepth * static_cast<float>(
+            std::sin(2.0 * M_PI * index / kDriftOnePeriodSamples))
+        + kDriftTwoDepth * static_cast<float>(
+            std::sin(2.0 * M_PI * index / kDriftTwoPeriodSamples));
     state.yangBias = biasGlideCoefficient * state.yangBias
-                   + (1.0f - biasGlideCoefficient) * targetBias;
+                   + (1.0f - biasGlideCoefficient) * (targetBias * drift);
 
     // 2. The WDF diode residual becomes the primary circuit signal, probed at
     //    the biased operating point. The two half-waves see slightly different
