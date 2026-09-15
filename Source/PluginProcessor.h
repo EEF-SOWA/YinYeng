@@ -11,6 +11,59 @@
 
 struct PluginTestAccess;
 
+// Host-facing bool parameters snap any incoming normalised value to 0/1 at
+// setValue() time. Some hosts and fuzzers deliver fractional values (e.g. the
+// parameter fuzzer in pluginval); AudioParameterBool stores such values
+// verbatim and APVTS re-flushes the remnant into the state tree during
+// restoration, so generic round-trip checks read back a non-binary value.
+// This parameter keeps AudioParameterBool's host contract (2 steps, discrete +
+// boolean flags, On/Off text) while snapping every write. It derives from
+// RangedAudioParameter directly because AudioParameterBool::setValue and its
+// value member are private in JUCE 8.
+class SnappedAudioParameterBool final : public juce::RangedAudioParameter {
+public:
+    SnappedAudioParameterBool(const juce::ParameterID& id, const juce::String& name, bool default_)
+        : juce::RangedAudioParameter(id, name),
+          defaultValue(default_ ? 1.0f : 0.0f),
+          value(default_ ? 1.0f : 0.0f) {}
+
+    const juce::NormalisableRange<float>& getNormalisableRange() const override { return binaryRange; }
+
+    float getValue() const override { return value.load(std::memory_order_relaxed); }
+
+    void setValue(float newValue) override
+    {
+        const auto snapped = newValue >= 0.5f ? 1.0f : 0.0f;
+        value.store(snapped, std::memory_order_relaxed);
+    }
+
+    float getDefaultValue() const override { return defaultValue; }
+    int getNumSteps() const override { return 2; }
+    bool isDiscrete() const override { return true; }
+    bool isBoolean() const override { return true; }
+
+    juce::String getText(float normalisedValue, int maximumStringLength) const override
+    {
+        auto text = normalisedValue >= 0.5f ? juce::String("On") : juce::String("Off");
+        return maximumStringLength > 0 ? text.substring(0, maximumStringLength) : text;
+    }
+
+    float getValueForText(const juce::String& text) const override
+    {
+        const auto lowered = text.toLowerCase();
+        if (lowered == "on" || lowered == "yes" || lowered == "true")
+            return 1.0f;
+        if (lowered == "off" || lowered == "no" || lowered == "false")
+            return 0.0f;
+        return lowered.getIntValue() != 0 ? 1.0f : 0.0f;
+    }
+
+private:
+    const juce::NormalisableRange<float> binaryRange { 0.0f, 1.0f, 1.0f };
+    const float defaultValue;
+    std::atomic<float> value;
+};
+
 class YinYengAudioProcessor final : public juce::AudioProcessor {
 public:
     YinYengAudioProcessor();

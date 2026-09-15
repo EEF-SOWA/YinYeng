@@ -334,6 +334,43 @@ void testUserPresetSurvivesStateRoundTrip() {
             "restored user preset changed Yang");
 }
 
+// pluginval issue #160: its state-restoration test randomises float
+// parameters and keeps the randomised leftovers in the live instance before
+// the restore, then compares every parameter with a generic tolerance. A bool
+// parameter is therefore reported as "not restored" when its normalised value
+// is any non-binary remnant such as 0.758. The host-facing behaviour that
+// matters is the >= 0.5 decision boundary, so pin it explicitly here.
+void testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    auto& autoGain = parameterWithId(*processor, "autoGain");
+    autoGain.setValueNotifyingHost(0.758133f);
+    require(autoGain.getValue() > 0.5f, "setup: fuzzed value did not land above the boundary");
+
+    juce::MemoryBlock stateData;
+    processor->getStateInformation(stateData);
+    std::unique_ptr<juce::AudioProcessor> restored(createPluginFilter());
+    restored->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    auto& restoredAutoGain = parameterWithId(*restored, "autoGain");
+    require(restoredAutoGain.getValue() > 0.5f,
+            "autoGain decision boundary flipped across a state round trip");
+    require(restoredAutoGain.convertFrom0to1(restoredAutoGain.getValue()) == 1.0f,
+            "autoGain did not report the enabled state after restore");
+}
+
+void testBoolParametersSnapFractionalHostValues() {
+    YinYengAudioProcessor processor;
+    auto& autoGain = parameterWithId(processor, "autoGain");
+    autoGain.setValueNotifyingHost(0.758133f);
+    require(autoGain.getValue() == 1.0f, "autoGain kept a fractional host value");
+    autoGain.setValueNotifyingHost(0.25f);
+    require(autoGain.getValue() == 0.0f, "autoGain kept a fractional host value below the boundary");
+    auto& bypass = parameterWithId(processor, "bypass");
+    bypass.setValueNotifyingHost(0.9f);
+    require(bypass.getValue() == 1.0f, "bypass kept a fractional host value");
+    bypass.setValueNotifyingHost(0.499999f);
+    require(bypass.getValue() == 0.0f, "bypass kept a fractional host value below the boundary");
+}
+
 void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value) {
     auto& parameter = parameterWithId(processor, id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
@@ -1041,6 +1078,8 @@ int main() {
     testBypassIsLatencyAlignedAndSoft();
     testCorrelatedBypassRampPreservesUnity();
     testUserPresetSurvivesStateRoundTrip();
+    testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue();
+    testBoolParametersSnapFractionalHostValues();
     testCorruptStateValuesAreSanitized();
     testMeterDecayIsBlockSizeIndependent();
     testCommercialQualityModesAndQueuedSwitching();

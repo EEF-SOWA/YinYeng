@@ -79,9 +79,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::creat
     result.push_back(std::make_unique<Float>("input", "Input", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f, "dB"));
     result.push_back(std::make_unique<Float>("mix", "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 1.0f));
     result.push_back(std::make_unique<Float>("output", "Output", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f, "dB"));
-    result.push_back(std::make_unique<juce::AudioParameterBool>("autoGain", "Auto Gain", true));
+    result.push_back(std::make_unique<SnappedAudioParameterBool>("autoGain", "Auto Gain", true));
     result.push_back(std::make_unique<juce::AudioParameterChoice>("quality", "Quality", juce::StringArray { "Eco", "Normal", "High" }, 1));
-    result.push_back(std::make_unique<juce::AudioParameterBool>("bypass", "Bypass", false));
+    result.push_back(std::make_unique<SnappedAudioParameterBool>("bypass", "Bypass", false));
     return { result.begin(), result.end() };
 }
 
