@@ -546,6 +546,38 @@ void testFrequencyShapingPreservesBass() {
             "frequency shaping over-excited low bass");
 }
 
+void testHighSampleRateDrivePreservesAir() {
+    constexpr std::size_t numSamples = 16384;
+    constexpr std::size_t warmup = 2048;
+    constexpr float toneHz = 18000.0f;
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.yang = 1.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+
+    const auto renderResidualRms = [&](float sampleRateHz) {
+        const auto processed = renderTone(parameters, toneHz, sampleRateHz,
+                                           numSamples, 0.25f);
+        std::vector<float> dry(numSamples);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            dry[index] = 0.25f * std::sin(2.0f * static_cast<float>(M_PI) * toneHz
+                                          * static_cast<float>(index) / sampleRateHz);
+        std::vector<float> residual(numSamples);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            residual[index] = processed[index] - dry[index];
+        return rms(residual, warmup, numSamples - warmup);
+    };
+
+    const auto residual48k = renderResidualRms(48000.0f);
+    const auto residual96k = renderResidualRms(96000.0f);
+    require(std::isfinite(residual48k) && std::isfinite(residual96k),
+            "sample-rate-adaptive harmonic drive produced a non-finite residual");
+    require(residual96k > residual48k * 1.10f,
+            "high sample-rate harmonic drive did not preserve additional air");
+}
+
 void testTransientAndSustainPreserved() {
     const float sampleRateHz = 48000.0f;
     const std::size_t numSamples = 4096;
@@ -756,6 +788,7 @@ int main() {
     testMacrosDoNotCrossModulateEachOther();
     testMacroHarmonicGrowthIsMonotonic();
     testFrequencyShapingPreservesBass();
+    testHighSampleRateDrivePreservesAir();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
     testAutoGainIsIndependentOfStereoPhase();

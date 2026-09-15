@@ -21,7 +21,11 @@ struct Parameters {
 class Processor {
 public:
     Processor();
-    void prepare(double sampleRate, std::size_t maxBlockSize);
+    // hostSampleRate distinguishes a real high-rate host from the internal
+    // oversampling rate used by a quality path. When omitted, the processing
+    // rate is treated as the host rate (the standalone DSP/test case).
+    void prepare(double sampleRate, std::size_t maxBlockSize,
+                 double hostSampleRate = 0.0);
     void reset();
     void setParameters(const Parameters& parameters);
     const Parameters& getParameters() const noexcept { return parameters; }
