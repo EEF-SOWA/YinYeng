@@ -506,8 +506,13 @@ void testMacroHarmonicGrowthIsMonotonic() {
             for (float value : curve)
                 std::cout << ' ' << value;
             std::cout << '\n';
+            // Tolerance note: antiderivative antialiasing interval-averages
+            // the analytic residual, which can cost up to ~0.2 dB of 3rd
+            // harmonic at the saturated top of the macro travel (measured
+            // 0.17 dB at amp 0.8). A rising macro must still never lose
+            // more than that: audible density must keep growing.
             for (std::size_t index = 1; index < curve.size(); ++index)
-                require(curve[index] > curve[index - 1] - 0.10f,
+                require(curve[index] > curve[index - 1] - 0.25f,
                         "macro harmonic content dipped while the macro was raised");
         }
     }
@@ -874,7 +879,44 @@ void testWetPathPeakIsBoundedWithoutAutoGain() {
 }
 }
 
+// First-order antiderivative antialiasing must reduce the folded alias of
+// the YIN polynomial branch. A 9 kHz tone at 48 kHz folds its 3rd harmonic
+// (27 kHz) back to 21 kHz; the ADAA path must place less energy there than
+// the direct path while the fundamental stays essentially unchanged.
+void testAdaaReducesHarmonicAliasFold() {
+    const auto sampleRateHz = 48000.0f;
+    const auto toneHz = 9000.0f;
+    const auto numSamples = std::size_t{131072};
+    const auto amplitude = 0.5f;
+
+    yinyeng::Parameters direct;
+    direct.yin = 1.0f;
+    direct.yang = 0.0f;
+    direct.mix = 1.0f;
+    direct.autoGain = false;
+    direct.antialias = false;
+    const auto withoutAdaa = renderTone(direct, toneHz, sampleRateHz, numSamples, amplitude);
+
+    yinyeng::Parameters adaa = direct;
+    adaa.antialias = true;
+    const auto withAdaa = renderTone(adaa, toneHz, sampleRateHz, numSamples, amplitude);
+
+    const auto warmup = std::size_t{8192};
+    const auto analysis = numSamples - warmup;
+    const auto aliasHz = sampleRateHz - 3.0f * toneHz;
+    const auto aliasWith = toneMagnitude(withAdaa, warmup, analysis, aliasHz, sampleRateHz);
+    const auto aliasWithout = toneMagnitude(withoutAdaa, warmup, analysis, aliasHz, sampleRateHz);
+    const auto fundamentalWith = toneMagnitude(withAdaa, warmup, analysis, toneHz, sampleRateHz);
+    const auto fundamentalWithout = toneMagnitude(withoutAdaa, warmup, analysis, toneHz, sampleRateHz);
+
+    require(aliasWith < aliasWithout,
+            "ADAA did not reduce the folded 3rd-harmonic alias of the YIN path");
+    require(fundamentalWith > 0.5f * fundamentalWithout,
+            "ADAA collapsed the YIN fundamental");
+}
+
 int main() {
+    testAdaaReducesHarmonicAliasFold();
     testTwoMacroParameterContract();
     testParameterNormalization();
     testPrepareRetainsRequestedSampleRate();

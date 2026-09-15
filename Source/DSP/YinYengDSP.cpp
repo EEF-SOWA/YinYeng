@@ -129,6 +129,7 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
+    sagCoefficient = onePoleLowpassCoefficient(sampleRate, 120.0f);
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -143,6 +144,7 @@ void Processor::reset() {
     for (auto& state : shapingStates)
         state = ShapingState{};
     levelMatcher.reset();
+    sagEnvelope = 0.0f;
     smoothersInitialized = false;
 }
 
@@ -157,6 +159,9 @@ void Processor::setParameters(const Parameters& newParameters) {
     parameters.inputDb = std::clamp(finiteOr(parameters.inputDb, 0.0f), -24.0f, 24.0f);
     parameters.mix = std::clamp(finiteOr(parameters.mix, 1.0f), 0.0f, 1.0f);
     parameters.outputDb = std::clamp(finiteOr(parameters.outputDb, 0.0f), -24.0f, 24.0f);
+
+    for (auto& engine : harmonicEngines)
+        engine.setAntialiasing(parameters.antialias);
 
     if (!smoothersInitialized) {
         initializeSmoothers();
@@ -209,7 +214,8 @@ Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
 
 Processor::ShapedSample Processor::shapeChannel(float input,
                                                  int channel,
-                                                 const SmoothedParameters& smoothed) noexcept {
+                                                 const SmoothedParameters& smoothed,
+                                                 float sagGain) noexcept {
     // Treat invalid host samples as digital silence so they cannot enter any
     // recursive filter, envelope, or auto-gain state.
     const auto safeInput = std::isfinite(input) ? input : 0.0f;
@@ -251,7 +257,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
                                * (1.0f - kAttackAttenuation * normalizedAttack);
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
         const auto residual = shapedWet - shapedInput;
-        wet = std::isfinite(residual) ? dry + residual : dry;
+        // Power-supply sag attenuates the generated harmonic residual only;
+        // the dry path stays bit-transparent at any level.
+        const auto saggedResidual = sagGain * residual;
+        wet = std::isfinite(saggedResidual) ? dry + saggedResidual : dry;
     }
     return ShapedSample{ dry, wet };
 }
@@ -270,8 +279,18 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         for (auto& engine : harmonicEngines)
             engine.setMacros(smoothed.yin, smoothed.yang);
 
-        const auto leftShaped = shapeChannel(left[index], 0, smoothed);
-        const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1, smoothed);
+        // Stereo-linked power-supply sag envelope. A slow one-pole of the
+        // input magnitude gently attenuates the generated harmonic residual
+        // at hot sustained levels, reproducing valve-rectifier compression.
+        const auto safeLeft = std::isfinite(left[index]) ? std::abs(left[index]) : 0.0f;
+        const auto safeRight = mono ? safeLeft
+            : (std::isfinite(right[index]) ? std::abs(right[index]) : 0.0f);
+        sagEnvelope = sagCoefficient * sagEnvelope
+                    + (1.0f - sagCoefficient) * std::max(safeLeft, safeRight);
+        const auto sagGain = 1.0f - 0.15f * std::min(sagEnvelope, 1.0f);
+
+        const auto leftShaped = shapeChannel(left[index], 0, smoothed, sagGain);
+        const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1, smoothed, sagGain);
 
         // Link channels by power, not by their summed waveform. Summing first
         // makes the estimate depend on stereo phase and collapses for an

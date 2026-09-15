@@ -22,6 +22,23 @@ constexpr float kBiasFollowerAttackMs = 20.0f;
 constexpr float kBiasFollowerReleaseMs = 180.0f;
 constexpr float kBiasGlideMs = 25.0f;
 
+// ADAA safety cutoff: below this step the divided difference is numerically
+// meaningless, so the direct residual is used instead.
+constexpr float kAdaaSafetyCutoff = 1.0e-6f;
+
+// Antiderivatives of the polynomial residuals in the tanh drive domain.
+// Odd residual 0.75 t^3 + 0.25 t^5 -> 0.1875 t^4 + t^6 / 24.
+// Even residual 1.5 t^2 + 0.5 t^4 -> 0.5 t^3 + 0.1 t^5.
+float adaaOddAntiderivative(float t) noexcept {
+    const auto t2 = t * t;
+    return 0.1875f * t2 * t2 + (t2 * t2 * t2) / 24.0f;
+}
+
+float adaaEvenAntiderivative(float t) noexcept {
+    const auto t2 = t * t;
+    return 0.5f * t2 * t + 0.1f * t2 * t2 * t;
+}
+
 float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
     const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001f;
     return std::exp(-1.0f / (static_cast<float>(sampleRate) * timeSeconds));
@@ -46,6 +63,8 @@ void HarmonicEngine::reset() noexcept {
         state = ChannelState{};
     for (auto& stage : analogEvenStages)
         stage.reset();
+    for (auto& adaa : adaaStates)
+        adaa = AdaaPair{};
 }
 
 void HarmonicEngine::setMacros(float yin, float yang) noexcept {
@@ -55,6 +74,27 @@ void HarmonicEngine::setMacros(float yin, float yang) noexcept {
 
 void HarmonicEngine::setComponentTolerance(float factor) noexcept {
     analogEvenStages[1].setComponentTolerance(factor);
+}
+
+void HarmonicEngine::setAntialiasing(bool enable) noexcept {
+    antialias = enable;
+}
+
+float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
+                                    float (*antiderivative)(float)) noexcept {
+    const auto x0 = state.lastInput;
+    state.lastInput = x1;
+    if (std::abs(x1 - x0) < kAdaaSafetyCutoff) {
+        state.lastOutput = fallback;
+        return fallback;
+    }
+    const auto value = (antiderivative(x1) - antiderivative(x0)) / (x1 - x0);
+    if (!std::isfinite(value)) {
+        state.lastOutput = fallback;
+        return fallback;
+    }
+    state.lastOutput = value;
+    return value;
 }
 
 float HarmonicEngine::process(float input, int channel) noexcept {
@@ -106,8 +146,29 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // fizzy as the macro approaches 1.0, and scale by the program envelope so
     // quiet passages are not driven as hard as loud ones.
     const auto programWeight = 0.35f + 0.65f * std::min(state.envelope * 3.0f, 1.0f);
-    const auto oddDelta = yinMacro * programWeight * (0.75f * odd3 + 0.25f * odd5);
-    const auto polynomialEven = 0.75f * even2 + 0.25f * even4;
+    // First-order antiderivative antialiasing of the analytic polynomial
+    // residuals, evaluated in the tanh drive domain. The WDF circuit cascade
+    // below keeps its direct evaluation path; only these band-limited terms
+    // use ADAA, so the public even/odd contracts and the silence contract
+    // are untouched. With antialiasing disabled the expressions reduce to
+    // the exact previous direct evaluations.
+    auto& adaa = adaaStates[static_cast<std::size_t>(channel)];
+    const auto oddDirect = 0.75f * odd3 + 0.25f * odd5;
+    const auto evenDirect = 0.75f * even2 + 0.25f * even4;
+    auto oddResidual = oddDirect;
+    auto evenResidual = evenDirect;
+    if (antialias) {
+        if (yinMacro > 0.0f)
+            oddResidual = antialiasAdaa(adaa.odd, xOdd, oddDirect, adaaOddAntiderivative);
+        else
+            adaa.odd.lastInput = xOdd;
+        if (yangMacro > 0.0f)
+            evenResidual = antialiasAdaa(adaa.even, xEven, evenDirect, adaaEvenAntiderivative);
+        else
+            adaa.even.lastInput = xEven;
+    }
+    const auto oddDelta = yinMacro * programWeight * oddResidual;
+    const auto polynomialEven = evenResidual;
 
     // ---- YANG circuit cascade ----
     // 1. A dedicated slow follower biases the "valve" operating point with
