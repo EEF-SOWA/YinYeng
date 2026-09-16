@@ -1040,6 +1040,82 @@ void testFluxLowBandSaturationContract() {
         require(sample == 0.0f, "flux path broke the digital-silence contract");
 }
 
+void testAnalogFinishDefaultOffAndDeterministic() {
+    const float sampleRateHz = 48000.0f;
+    const std::size_t numSamples = 16384;
+    const std::size_t warmup = 2048;
+    const std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters base;
+    base.yin = 0.8f;
+    base.yang = 0.6f;
+    base.mix = 1.0f;
+    base.autoGain = false;
+
+    // Default (finish off) renders must stay bit-identical to legacy.
+    const auto legacy = renderTone(base, 375.0f, sampleRateHz, numSamples);
+    const auto legacyAgain = renderTone(base, 375.0f, sampleRateHz, numSamples);
+    require(legacy == legacyAgain, "legacy render lost determinism");
+
+    // Finish-on renders must be deterministic across identical runs.
+    const auto renderFinished = [&]() {
+        yinyeng::Processor processor;
+        processor.prepare(sampleRateHz, numSamples);
+        processor.setParameters(base);
+        processor.setAnalogFinish(true);
+        std::vector<float> left(numSamples);
+        std::vector<float> right(numSamples);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            left[index] = 0.4f * std::sin(2.0f * static_cast<float>(M_PI) * 375.0f
+                                          * static_cast<float>(index) / sampleRateHz);
+        right = left;
+        processor.processStereo(left.data(), right.data(), numSamples);
+        return left;
+    };
+    const auto finishedA = renderFinished();
+    const auto finishedB = renderFinished();
+    require(finishedA == finishedB, "analog finish lost determinism");
+
+    // Enabled finish must actually change the wet signal.
+    require(finishedA != legacy, "analog finish had no audible-path effect");
+
+    // Enabled finish must keep digital silence exactly silent.
+    yinyeng::Processor silenceProcessor;
+    silenceProcessor.prepare(sampleRateHz, numSamples);
+    silenceProcessor.setParameters(base);
+    silenceProcessor.setAnalogFinish(true);
+    std::vector<float> left(numSamples, 0.0f);
+    std::vector<float> right(numSamples, 0.0f);
+    silenceProcessor.processStereo(left.data(), right.data(), numSamples);
+    for (const auto sample : left)
+        require(sample == 0.0f, "analog finish broke the silence contract");
+    for (const auto sample : right)
+        require(sample == 0.0f, "analog finish broke the silence contract (right)");
+
+    // Hot-signal HF damping: finish must reduce top-octave energy relative
+    // to the default path on a hot high tone (damping actually engages).
+    yinyeng::Parameters hot = base;
+    hot.inputDb = 6.0f;
+    const auto hotLegacy = renderTone(hot, 9000.0f, sampleRateHz, numSamples, 0.5f);
+    yinyeng::Processor hotProcessor;
+    hotProcessor.prepare(sampleRateHz, numSamples);
+    hotProcessor.setParameters(hot);
+    hotProcessor.setAnalogFinish(true);
+    std::vector<float> hotLeft(numSamples);
+    std::vector<float> hotRight(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        hotLeft[index] = 0.5f * std::sin(2.0f * static_cast<float>(M_PI) * 9000.0f
+                                         * static_cast<float>(index) / sampleRateHz);
+    hotRight = hotLeft;
+    hotProcessor.processStereo(hotLeft.data(), hotRight.data(), numSamples);
+    const auto highLegacy = toneMagnitude(hotLegacy, warmup, analysis, 9000.0f, sampleRateHz);
+    const auto highFinished = toneMagnitude(hotLeft, warmup, analysis, 9000.0f, sampleRateHz);
+    std::cout << "  finish 9k high legacy=" << highLegacy
+              << " finished=" << highFinished << '\n';
+    require(highFinished < highLegacy,
+            "dynamic HF damping did not engage on hot high material");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -1062,6 +1138,7 @@ int main() {
     testMacroHarmonicGrowthIsMonotonic();
     testFrequencyShapingPreservesBass();
     testFluxLowBandSaturationContract();
+    testAnalogFinishDefaultOffAndDeterministic();
     testHighSampleRateDrivePreservesAir();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
