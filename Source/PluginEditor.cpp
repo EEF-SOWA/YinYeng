@@ -507,6 +507,12 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     autoGain.setWantsKeyboardFocus(true);
     addAndMakeVisible(autoGain);
 
+    analogFinish.setComponentID("analogFinish");
+    analogFinish.setTitle("Analog finish");
+    analogFinish.setTooltip("Adds a level-tracked high-frequency softening and a quiet analog-style noise floor. Digital silence stays exactly silent.");
+    analogFinish.setWantsKeyboardFocus(true);
+    addAndMakeVisible(analogFinish);
+
     bypass.setComponentID("bypass");
     bypass.setTitle("Bypass");
     bypass.setTooltip("Latency-aligned soft bypass for click-free A/B comparison.");
@@ -548,6 +554,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     outputAttachment = std::make_unique<SliderAttachment>(state, "output", outputTrim);
     qualityAttachment = std::make_unique<ComboBoxAttachment>(state, "quality", quality);
     autoGainAttachment = std::make_unique<ButtonAttachment>(state, "autoGain", autoGain);
+    analogFinishAttachment = std::make_unique<ButtonAttachment>(state, "analogFinish", analogFinish);
     bypassAttachment = std::make_unique<ButtonAttachment>(state, "bypass", bypass);
 
     // Commercial-grade readouts: normalised controls read as percentages, trims as
@@ -777,6 +784,9 @@ void YinYengAudioProcessorEditor::resized() {
 
     const auto toggleWidth = juce::jmax(90, (row.getWidth() - smallGap) / 2);
     bypass.setBounds(row.removeFromRight(toggleWidth));
+    row.removeFromRight(smallGap);
+    const auto finishToggleWidth = juce::jmax(72, juce::jmin(toggleWidth, row.getWidth() / 3));
+    analogFinish.setBounds(row.removeFromRight(finishToggleWidth));
     row.removeFromRight(smallGap);
     autoGain.setBounds(row.removeFromRight(toggleWidth));
 }
