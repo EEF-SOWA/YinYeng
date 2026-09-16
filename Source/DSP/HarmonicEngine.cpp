@@ -39,6 +39,40 @@ float adaaEvenAntiderivative(float t) noexcept {
     return 0.5f * t2 * t + 0.1f * t2 * t2 * t;
 }
 
+// Wave 3 grid-conduction bias memory. When a triode's grid is driven
+// positive relative to the cathode it conducts, charging the coupling
+// capacitor and shifting the stage's operating point negative; the charge
+// then bleeds away slowly. Fast attack on positive grid excursions, slow
+// release: the classic dynamic-bias mechanism of valve overdrive. Literature
+// note: standard tube-amp theory (grid-leak biasing); not re-verified against
+// a specific paper this session (web research blocked).
+constexpr float kGridBiasAttackMs = 1.5f;
+constexpr float kGridBiasReleaseMs = 140.0f;
+constexpr float kGridBiasDepth = 0.30f;
+// Push-pull triode stage: the even-biased saturation residual of the grid
+// curve is projected onto its odd-symmetric part, so the stage contributes
+// only odd harmonics and stays exactly silent at digital silence for any
+// bias state.
+constexpr float kTriodeSatDrive = 1.2f;
+constexpr float kTriodeSatTrim = 0.55f;
+
+// Antiderivative of the triode push-pull saturation residual
+// r(x) = 1/2 [tanh(k(x+b)) - tanh(k(b-x))] with drive k. In terms of the
+// internal tanh-domain argument t = k*x (bias b*k enters through the current
+// bias argument), an antiderivative with respect to t is
+// R(t) = 1/2 [ln cosh(t + c) + ln cosh(c - t)] / k where c = k*b is the
+// current bias. ADAA divides the R difference by the x step, giving the
+// divided difference of R in x directly.
+constexpr float kTriodeAdaaDrive = kTriodeSatDrive;
+
+inline float triodeLogCoshHalf(float t, float c) noexcept {
+    // |t +- c| stays below ~3 for every supported input and bias, so the
+    // plain log-cosh is numerically safe.
+    const auto u = std::abs(t + c);
+    const auto v = std::abs(c - t);
+    return 0.5f * (std::log(std::cosh(u)) + std::log(std::cosh(v)));
+}
+
 // Thermal drift periods (seconds). Incommensurate so the combined wander
 // does not repeat audibly; deterministic so identical renders stay
 // bit-identical. Two-pi over period, scaled to 48 kHz, evaluated with the
@@ -62,6 +96,8 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasAttackCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerAttackMs);
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
+    gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
+    gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
     for (auto& stage : analogEvenStages)
         stage.prepare(sampleRate);
     reset();
@@ -182,7 +218,72 @@ float HarmonicEngine::process(float input, int channel) noexcept {
         else
             adaa.even.lastInput = xEven;
     }
-    const auto oddDelta = yinMacro * programWeight * oddResidual;
+    // ---- Wave 3 push-pull triode grid-conduction stage ----
+    // Strong grid excursions charge the bias memory fast; the charge bleeds
+    // away slowly, shifting the effective operating point like the coupling
+    // capacitor of a real triode stage. The memory follows the rectified
+    // program magnitude, not the raw waveform: its ripple then sits at twice
+    // the tone frequency, so amplitude modulation of the odd residual lands
+    // back on odd harmonics only and the public YIN=odd contract survives by
+    // construction (a one-sided driver would ripple at f0 and create even
+    // sidebands). Digital silence keeps the memory at exactly zero.
+    const auto gridCoefficient = rectified > state.gridBias
+        ? gridAttackCoefficient
+        : gridReleaseCoefficient;
+    state.gridBias = gridCoefficient * state.gridBias
+                   + (1.0f - gridCoefficient) * rectified;
+    if (!std::isfinite(state.gridBias))
+        state.gridBias = 0.0f;
+    const auto triodeBias = kGridBiasDepth * std::min(state.gridBias, 2.0f);
+
+    // Push-pull odd projection of a biased soft-saturation curve:
+    // r(x) = 1/2 [F(x+b) - F(b-x)] is structurally odd-symmetric and exactly
+    // zero at x = 0 for any bias b, so the public silence and odd-family
+    // contracts hold by construction, not by trimming. The bias also lowers
+    // the small-signal gain F'(b), giving program-dependent compression.
+    const auto triodeSat = [](float v) noexcept {
+        return std::tanh(v * kTriodeSatDrive);
+    };
+    // The stage is driven by the YIN branch's own band-limited drive signal
+    // xOdd, so its bias ripple cannot amplitude-modulate the YANG even path
+    // (a real push-pull pair shares the grid bias memory but separate plates
+    // see separate signals - the public macro contracts follow the same
+    // separation).
+    const auto triodeIn = xOdd;
+    const auto triodeDirect = 0.5f * (triodeSat(triodeIn + triodeBias)
+                                    - triodeSat(triodeBias - triodeIn));
+    // ADAA-1 for the biased triode residual, evaluated in the drive domain
+    // t = k*xOdd with the current bias c = k*triodeBias. Falls back to the
+    // direct residual for tiny steps exactly like the polynomial paths.
+    const auto triodeDrive = kTriodeAdaaDrive;
+    const auto biasShift = triodeDrive * triodeBias;
+    float triodeResidual = triodeDirect;
+    if (antialias && yinMacro > 0.0f) {
+        // Inlined ADAA-1 (same safety rules as antialiasAdaa): the
+        // antiderivative depends on the per-sample bias argument. A tiny or
+        // negative division step falls back to the direct residual, and the
+        // stale ADAA state is never accepted back into a silent tail.
+        const auto x1 = triodeIn;
+        const auto x0 = adaa.triode.lastInput;
+        const auto step = x1 - x0;
+        if (step > kAdaaSafetyCutoff) {
+            const auto value = (triodeLogCoshHalf(triodeDrive * x1, biasShift)
+                              - triodeLogCoshHalf(triodeDrive * x0, biasShift))
+                             / (kTriodeAdaaDrive * step);
+            if (std::isfinite(value)) {
+                triodeResidual = value;
+                adaa.triode.lastInput = x1;
+            }
+        } else {
+            adaa.triode.lastInput = x1;
+        }
+    } else {
+        adaa.triode.lastInput = triodeIn;
+    }
+    const auto triodeDelta = yinMacro * programWeight * kTriodeSatTrim
+                           * triodeResidual;
+
+    const auto oddDelta = yinMacro * programWeight * oddResidual + triodeDelta;
     const auto polynomialEven = evenResidual;
 
     // ---- YANG circuit cascade ----

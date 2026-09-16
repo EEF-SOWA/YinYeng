@@ -40,6 +40,9 @@ private:
         // and its glide smoother.
         float yangBias = 0.0f;
         float biasFollower = 0.0f;
+        // Wave 3 grid-conduction bias memory: one-sided grid current charges
+        // this like the cathode/grid capacitor of a real triode stage.
+        float gridBias = 0.0f;
     };
 
     std::array<ChannelState, 2> channels{};
@@ -54,6 +57,9 @@ private:
     float biasAttackCoefficient = 0.0f;
     float biasReleaseCoefficient = 0.0f;
     float biasGlideCoefficient = 0.0f;
+    // Wave 3 triode grid-conduction coefficients, precomputed in prepare().
+    float gridAttackCoefficient = 0.0f;
+    float gridReleaseCoefficient = 0.0f;
 
     // First-order antiderivative antialiasing (ADAA) state per channel for
     // the odd and even polynomial residuals. Zero on reset keeps renders
@@ -65,6 +71,9 @@ private:
     struct AdaaPair {
         AdaaState odd;
         AdaaState even;
+        // Wave 3 triode push-pull saturation residual shares the same
+        // first-order antialiasing treatment.
+        AdaaState triode;
     };
     std::array<AdaaPair, 2> adaaStates{};
     bool antialias = true;
