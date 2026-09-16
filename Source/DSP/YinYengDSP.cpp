@@ -58,6 +58,20 @@ constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
 constexpr double kParameterSmoothingSeconds = 0.010;
+// Wave 2-b transformer-flux low band. A real output transformer integrates
+// the applied voltage (flux phi ~ integral of V dt) and its core saturates on
+// that integral, so 40 Hz sees roughly three times the flux density of
+// 120 Hz. A leaky integrator with the leak pole at 35 Hz reproduces the 1/f
+// flux law plus winding loss, and tanh(x) - x supplies a 3rd-order-only
+// (odd-symmetric) saturation curve, so the low end thickens the same way the
+// odd YIN branch does instead of adding a second harmonic the YANG macro
+// does not own. The injected depth is scaled by 48000/sampleRate so the
+// integration step keeps the response sample-rate and oversampling
+// invariant, and engagement follows the YIN macro (silent when YIN = 0).
+constexpr float kFluxCutoffHz = 35.0f;
+constexpr float kFluxDrive = 0.25f;
+constexpr float kFluxBlockTimeMs = 120.0f;
+constexpr float kFluxReferenceRateHz = 48000.0f;
 
 float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
@@ -130,6 +144,9 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
     sagCoefficient = onePoleLowpassCoefficient(sampleRate, 120.0f);
+    fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
+    fluxBlockCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxBlockTimeMs);
+    fluxSampleScale = kFluxReferenceRateHz / static_cast<float>(sampleRate);
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -256,7 +273,24 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto shapedInput = shaping.harmonicDriveLowpass
                                * (1.0f - kAttackAttenuation * normalizedAttack);
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
-        const auto residual = shapedWet - shapedInput;
+        auto residual = shapedWet - shapedInput;
+
+        // Wave 2-b transformer-flux low band. The low band of the dry signal
+        // drives a leaky flux integrator; its saturated remainder is mixed
+        // back into the wet path only. The saturated waveform is DC-blocked
+        // first so no integration drift can reach the output, and digital
+        // silence keeps both flux states at exactly zero.
+        const auto fluxDry = fluxLeakCoefficient * shaping.flux
+                           + (1.0f - fluxLeakCoefficient) * shaping.lowpass;
+        const auto fluxSaturated = kFluxDrive * fluxSampleScale * smoothed.yin
+                                 * (std::tanh(fluxDry) - fluxDry);
+        shaping.fluxDcBlock = fluxBlockCoefficient * shaping.fluxDcBlock
+                            + (1.0f - fluxBlockCoefficient) * fluxSaturated;
+        const auto fluxResidual = fluxSaturated - shaping.fluxDcBlock;
+        if (!std::isfinite(shaping.fluxDcBlock))
+            shaping.fluxDcBlock = 0.0f;
+        residual += fluxResidual;
+
         // Power-supply sag attenuates the generated harmonic residual only;
         // the dry path stays bit-transparent at any level.
         const auto saggedResidual = sagGain * residual;
