@@ -36,6 +36,12 @@ void AnalogEvenStage::setComponentTolerance(float factor) noexcept {
 float AnalogEvenStage::process(float input) noexcept {
 #if YINYENG_ENABLE_WDF
     const auto safeInput = std::isfinite(input) ? std::clamp(input, -1.0f, 1.0f) : 0.0f;
+    // Digital silence must stay bit-silent. The WDF diode's Newton solver
+    // floors at ~1e-9 residual even with a zero-voltage source, so the exact
+    // zero case short-circuits the circuit instead of leaking a constant
+    // yang-scaled offset into the wet path (measured -2.8e-11 at the output).
+    if (safeInput == 0.0f)
+        return 0.0f;
     const auto evaluateResidual = [this](float value) noexcept {
         source.setVoltage(value);
         diode.incident(inverter.reflected());
