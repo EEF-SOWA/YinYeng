@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 namespace yinyeng {
 
@@ -41,6 +42,12 @@ public:
     // keeps both channels identical; values like 1.045 emulate the component
     // spread of a real stereo unit. Mono renders are unaffected.
     void setStereoComponentTolerance(float factor) noexcept;
+
+    // Wave 4 analog finish stage (dynamic HF damping + deterministic noise
+    // floor), applied to the wet residual only. Off by default; the default
+    // behaviour is bit-identical to the pre-finish processor.
+    void setAnalogFinish(bool enable) noexcept { analogFinish = enable; }
+    bool getAnalogFinish() const noexcept { return analogFinish; }
 
 private:
     struct LinearSmoother {
@@ -85,6 +92,11 @@ private:
         // keeps renders deterministic and digital silence bit-silent.
         float flux = 0.0f;
         float fluxDcBlock = 0.0f;
+        // Wave 4 finish state: dynamic HF damping one-pole over the residual
+        // and a fixed-seed noise generator. Exact zeros keep digital silence
+        // bit-silent even with the finish enabled.
+        float finishLowpass = 0.0f;
+        std::uint32_t noiseState = 0;
     };
 
     Parameters parameters;
@@ -112,6 +124,11 @@ private:
     // public parameter, dry path and level matcher untouched.
     float sagEnvelope = 0.0f;
     float sagCoefficient = 0.0f;
+    // Wave 4 finish: one-pole coefficient at the open cutoff plus the log
+    // ratio toward the damped cutoff, precomputed in prepare().
+    float finishOpenCoefficient = 0.0f;
+    float finishCutoffLogRatio = 0.0f;
+    bool analogFinish = false;
     float cachedInputDb = 0.0f;
     float cachedOutputDb = 0.0f;
     float inputGainTarget = 1.0f;

@@ -72,6 +72,18 @@ constexpr float kFluxCutoffHz = 35.0f;
 constexpr float kFluxDrive = 0.25f;
 constexpr float kFluxBlockTimeMs = 120.0f;
 constexpr float kFluxReferenceRateHz = 48000.0f;
+// Wave 4 analog finish (off by default). The damping cutoff glides
+// geometrically from the open value toward the damped value as the program
+// envelope rises - the way tape and transformer shelves soften highs under
+// hot signal. The noise floor is a fixed-seed LCG per channel, gated by the
+// same envelope: digital silence keeps the envelope at exactly zero, so the
+// finish stays bit-silent even when enabled. Deterministic seed keeps every
+// render reproducible.
+constexpr float kFinishOpenCutoffHz = 18000.0f;
+constexpr float kFinishDampedCutoffHz = 5000.0f;
+constexpr float kFinishNoiseAmplitude = 1.5e-4f;
+constexpr std::uint32_t kFinishNoiseSeedLeft = 0x1D872B41u;
+constexpr std::uint32_t kFinishNoiseSeedRight = 0x2C19E5F3u;
 
 float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
@@ -147,6 +159,9 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
     fluxBlockCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxBlockTimeMs);
     fluxSampleScale = kFluxReferenceRateHz / static_cast<float>(sampleRate);
+    finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
+    const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
+    finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -162,6 +177,10 @@ void Processor::reset() {
         state = ShapingState{};
     levelMatcher.reset();
     sagEnvelope = 0.0f;
+    for (std::size_t finishChannel = 0; finishChannel < shapingStates.size(); ++finishChannel)
+        shapingStates[finishChannel].noiseState = finishChannel == 0
+            ? kFinishNoiseSeedLeft
+            : kFinishNoiseSeedRight;
     smoothersInitialized = false;
 }
 
@@ -290,6 +309,32 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         if (!std::isfinite(shaping.fluxDcBlock))
             shaping.fluxDcBlock = 0.0f;
         residual += fluxResidual;
+
+        // Wave 4 analog finish (enabled only via setAnalogFinish; default
+        // off skips both stages entirely, preserving bit-identical legacy
+        // behaviour). Dynamic HF damping uses the shaping envelope, which is
+        // exactly zero on digital silence, so the gated noise also lands at
+        // exactly zero there and the silence contract survives.
+        if (analogFinish) {
+            // Geometric glide of the one-pole coefficient between the open
+            // and damped cutoffs as the program envelope rises.
+            const auto cutoffMix = std::min(shaping.slowEnvelope * 2.5f, 1.0f);
+            const auto dampingCoefficient = finishOpenCoefficient
+                * std::exp(finishCutoffLogRatio * cutoffMix);
+            shaping.finishLowpass = dampingCoefficient * shaping.finishLowpass
+                                  + (1.0f - dampingCoefficient) * residual;
+            auto damped = shaping.finishLowpass;
+            if (!std::isfinite(damped))
+                damped = 0.0f;
+            // Fixed-seed LCG noise, gated by the same envelope: exactly zero
+            // on digital silence, deterministic across renders and hosts.
+            const auto noiseGate = std::min(shaping.slowEnvelope * 4.0f, 1.0f);
+            auto& rng = shaping.noiseState;
+            rng = rng * 1664525u + 1013904223u;
+            damped += (static_cast<float>(rng >> 8) / 8388608.0f - 1.0f)
+                    * kFinishNoiseAmplitude * noiseGate;
+            residual = damped;
+        }
 
         // Power-supply sag attenuates the generated harmonic residual only;
         // the dry path stays bit-transparent at any level.
