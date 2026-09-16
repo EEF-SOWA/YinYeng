@@ -81,6 +81,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::creat
     result.push_back(std::make_unique<Float>("output", "Output", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f, "dB"));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("autoGain", "Auto Gain", true));
     result.push_back(std::make_unique<juce::AudioParameterChoice>("quality", "Quality", juce::StringArray { "Eco", "Normal", "High" }, 1));
+    result.push_back(std::make_unique<SnappedAudioParameterBool>("analogFinish", "Analog Finish", false));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("bypass", "Bypass", false));
     return { result.begin(), result.end() };
 }
@@ -289,6 +290,7 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     values.mix = getParam(parameters, "mix");
     values.outputDb = getParam(parameters, "output");
     values.autoGain = getParam(parameters, "autoGain") >= 0.5f;
+    values.analogFinish = getParam(parameters, "analogFinish") >= 0.5f;
     values.bypass = getParam(parameters, "bypass") >= 0.5f;
     return values;
 }
@@ -377,6 +379,7 @@ void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& p
     setParameterValue("output", preset.outputDb);
     setParameterValue("autoGain", preset.autoGain ? 1.0f : 0.0f);
     setParameterValue("quality", static_cast<float>(preset.quality));
+    setParameterValue("analogFinish", 0.0f);
     setParameterValue("bypass", 0.0f);
 }
 
@@ -402,7 +405,7 @@ void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
     }
     juce::ValueTree preset("PRESET");
     preset.setProperty("name", name, nullptr);
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" })
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass" })
         preset.setProperty(id, getParam(parameters, id), nullptr);
     presetTree.addChild(preset, -1, nullptr);
 }

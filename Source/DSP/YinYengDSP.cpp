@@ -233,6 +233,7 @@ void Processor::initializeSmoothers() noexcept {
     outputGainTarget = dbToGain(cachedOutputDb);
     outputGainSmoother.setCurrentAndTarget(outputGainTarget);
     smoothersInitialized = true;
+    analogFinish = parameters.analogFinish;
 }
 
 Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {

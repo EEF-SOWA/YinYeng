@@ -117,6 +117,7 @@ private:
     juce::Slider mix;
     juce::Slider outputTrim;
     juce::ComboBox quality;
+    juce::ToggleButton analogFinish;
     juce::ComboBox presetBrowser;
     juce::ComboBox skinSelector;
     juce::ToggleButton autoGain { "AUTO GAIN" };
@@ -132,6 +133,7 @@ private:
     std::unique_ptr<SliderAttachment> outputAttachment;
     std::unique_ptr<ComboBoxAttachment> qualityAttachment;
     std::unique_ptr<ButtonAttachment> autoGainAttachment;
+    std::unique_ptr<ButtonAttachment> analogFinishAttachment;
     std::unique_ptr<ButtonAttachment> bypassAttachment;
 
     std::vector<Caption> captions;

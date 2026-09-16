@@ -17,6 +17,8 @@ struct Parameters {
     float outputDb = 0.0f;
     bool autoGain = true;
     bool bypass = false;
+    // Wave 4 analog finish (dynamic HF damping + gated noise floor).
+    bool analogFinish = false;
     // Antiderivative antialiasing for the analytic YIN/YANG shapers. Leaves
     // the WDF circuit residual and every public parameter untouched.
     bool antialias = true;

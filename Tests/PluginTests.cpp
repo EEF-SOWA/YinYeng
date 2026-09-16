@@ -65,7 +65,7 @@ void require(bool condition, const char* message) {
 void testExactPublicHostParameterIds() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const std::vector<juce::String> expected {
-        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass"
+        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass"
     };
     const auto& actual = processor->getParameters();
 
@@ -145,6 +145,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
     setParameter(*source, "output", 1.91f);
     setParameter(*source, "autoGain", 0.0f);
     setParameter(*source, "quality", 2.0f);
+    setParameter(*source, "analogFinish", 1.0f);
     setParameter(*source, "bypass", 1.0f);
 
     juce::MemoryBlock stateData;
@@ -155,7 +156,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
 
     std::unique_ptr<juce::AudioProcessor> restored(createPluginFilter());
     restored->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass" }) {
         const auto& expected = parameterWithId(*source, id);
         const auto& actual = parameterWithId(*restored, id);
         require(std::abs(expected.getValue() - actual.getValue()) < 1.0e-6f,

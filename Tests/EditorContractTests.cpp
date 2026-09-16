@@ -64,7 +64,7 @@ void collectVisibleLeaves(juce::Component& root, std::vector<juce::Component*>& 
 const std::vector<juce::String>& requiredIds() {
     static const std::vector<juce::String> ids {
         "yinMacro", "yangMacro", "input", "mix", "output", "autoGain", "quality",
-        "bypass", "presetBrowser", "skinSelector", "inputMeter", "outputMeter", "compensationReadout"
+        "analogFinish", "bypass", "presetBrowser", "skinSelector", "inputMeter", "outputMeter", "compensationReadout"
     };
     return ids;
 }
