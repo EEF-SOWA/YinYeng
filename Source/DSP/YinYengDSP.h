@@ -80,6 +80,11 @@ private:
         float harmonicDriveLowpass = 0.0f;
         float fastEnvelope = 0.0f;
         float slowEnvelope = 0.0f;
+        // Wave 2-b transformer flux state: leaky core-flux integrator over the
+        // low band plus a DC blocker for its saturated waveform. Zero on reset
+        // keeps renders deterministic and digital silence bit-silent.
+        float flux = 0.0f;
+        float fluxDcBlock = 0.0f;
     };
 
     Parameters parameters;
@@ -92,6 +97,13 @@ private:
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;
+    // Wave 2-b flux integrator coefficients, precomputed in prepare(): leak
+    // (winding loss), DC block for the saturated flux waveform, and the
+    // per-sample integration step 1/fs which makes the response sample-rate
+    // and oversampling invariant.
+    float fluxLeakCoefficient = 0.0f;
+    float fluxBlockCoefficient = 0.0f;
+    float fluxSampleScale = 0.0f;
     std::size_t smoothingSamples = 480;
     bool smoothersInitialized = false;
     // Power-supply sag: a slow stereo-linked one-pole of the input magnitude

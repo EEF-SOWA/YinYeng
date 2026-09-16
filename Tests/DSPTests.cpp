@@ -968,6 +968,36 @@ void testAdaaReducesHarmonicAliasFold() {
             "ADAA collapsed the YIN fundamental");
 }
 
+void testFluxLowBandSaturationContract() {
+    const float sampleRateHz = 48000.0f;
+    const std::size_t numSamples = 8192;
+    const std::size_t warmup = 2048;
+    const std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters engaged;
+    engaged.yin = 1.0f;
+    engaged.yang = 0.0f;
+    engaged.mix = 1.0f;
+    engaged.autoGain = false;
+
+    const auto wet = renderTone(engaged, 80.0f, sampleRateHz, numSamples);
+    const auto fundamental = toneMagnitude(wet, warmup, analysis, 80.0f, sampleRateHz);
+    const auto third = toneMagnitude(wet, warmup, analysis, 240.0f, sampleRateHz);
+    require(third > fundamental * 1.0e-5f,
+            "transformer flux low band produced no third harmonic");
+    require(third < fundamental * 0.25f,
+            "transformer flux low band over-saturated the bass");
+
+    yinyeng::Processor silenceProcessor;
+    silenceProcessor.prepare(sampleRateHz, numSamples);
+    silenceProcessor.setParameters(engaged);
+    std::vector<float> left(numSamples, 0.0f);
+    std::vector<float> right(numSamples, 0.0f);
+    silenceProcessor.processStereo(left.data(), right.data(), numSamples);
+    for (const auto sample : left)
+        require(sample == 0.0f, "flux path broke the digital-silence contract");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -989,6 +1019,7 @@ int main() {
     testMacrosDoNotCrossModulateEachOther();
     testMacroHarmonicGrowthIsMonotonic();
     testFrequencyShapingPreservesBass();
+    testFluxLowBandSaturationContract();
     testHighSampleRateDrivePreservesAir();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
