@@ -2,11 +2,63 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+
+#if defined(__SSE__) || defined(__x86_64__) || defined(_M_X64) || (defined(_M_IX86) && _M_IX86_FP >= 1)
+    #define YINYENG_DSP_HAS_SSE 1
+    #include <xmmintrin.h>
+#elif defined(__aarch64__) || defined(__arm64__)
+    #define YINYENG_DSP_HAS_ARM_FPCR 1
+#elif defined(_M_ARM64)
+    #define YINYENG_DSP_HAS_MSVC_ARM64 1
+    #include <arm64intr.h>
+#endif
 
 namespace yinyeng {
 
 namespace {
+// Scoped flush-to-zero guard for the standalone library path. Plugin hosts
+// already set FTZ/DAZ via juce::ScopedNoDenormals, but this library is
+// host-agnostic: its recursive filters (envelopes, bias followers, the flux
+// integrator) decay exponentially and can linger in the denormal range for
+// hundreds of milliseconds, where arithmetic runs orders of magnitude
+// slower on affected CPUs. The caller's FP state is restored on exit, and
+// flushing only touches values below ~1.2e-38 — inaudible by definition.
+class ScopedFlushDenormals {
+public:
+    ScopedFlushDenormals() noexcept {
+#if defined(YINYENG_DSP_HAS_SSE)
+        previousMxcsr = _mm_getcsr();
+        _mm_setcsr(previousMxcsr | 0x8040u); // FTZ (bit 15) + DAZ (bit 6)
+#elif defined(YINYENG_DSP_HAS_ARM_FPCR)
+        __asm__ volatile("mrs %0, fpcr" : "=r"(previousFpcr));
+        __asm__ volatile("msr fpcr, %0" :: "r"(previousFpcr | (std::uint64_t{1} << 24)));
+#elif defined(YINYENG_DSP_HAS_MSVC_ARM64)
+        previousFpcr = _ReadStatusReg(ARM64_FPCR);
+        _WriteStatusReg(ARM64_FPCR, previousFpcr | (std::uint64_t{1} << 24));
+#endif
+    }
+    ~ScopedFlushDenormals() noexcept {
+#if defined(YINYENG_DSP_HAS_SSE)
+        _mm_setcsr(previousMxcsr);
+#elif defined(YINYENG_DSP_HAS_ARM_FPCR)
+        __asm__ volatile("msr fpcr, %0" :: "r"(previousFpcr));
+#elif defined(YINYENG_DSP_HAS_MSVC_ARM64)
+        _WriteStatusReg(ARM64_FPCR, previousFpcr);
+#endif
+    }
+    ScopedFlushDenormals(const ScopedFlushDenormals&) = delete;
+    ScopedFlushDenormals& operator=(const ScopedFlushDenormals&) = delete;
+
+private:
+#if defined(YINYENG_DSP_HAS_SSE)
+    unsigned int previousMxcsr = 0;
+#elif defined(YINYENG_DSP_HAS_ARM_FPCR) || defined(YINYENG_DSP_HAS_MSVC_ARM64)
+    std::uint64_t previousFpcr = 0;
+#endif
+};
+
 float multiplyFinite(float value, float gain) noexcept {
     const auto maximum = std::numeric_limits<float>::max();
     if (value == 0.0f || gain == 0.0f)
@@ -90,6 +142,33 @@ float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     return static_cast<float>(std::exp(-omega));
 }
 
+// Second-order Butterworth lowpass (RBJ biquad, Q = 1/sqrt(2)) for the
+// nonlinear drive pre-filter. Maximally flat passband, 12 dB/oct of
+// ultrasonic rejection - twice the slope of the one-pole it replaces - so
+// less near-Nyquist energy folds through the shapers at a given cutoff.
+struct DriveLowpassCoefficients {
+    float b0 = 0.0f;
+    float b1 = 0.0f;
+    float b2 = 0.0f;
+    float a1 = 0.0f;
+    float a2 = 0.0f;
+};
+
+DriveLowpassCoefficients butterworthLowpass(double sampleRate, float cutoffHz) noexcept {
+    const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
+    const auto cosW = std::cos(omega);
+    const auto sinW = std::sin(omega);
+    const auto alpha = sinW / (2.0 * 0.70710678118654752);
+    const auto a0 = 1.0 + alpha;
+    return {
+        static_cast<float>((1.0 - cosW) * 0.5 / a0),
+        static_cast<float>((1.0 - cosW) / a0),
+        static_cast<float>((1.0 - cosW) * 0.5 / a0),
+        static_cast<float>(-2.0 * cosW / a0),
+        static_cast<float>((1.0 - alpha) / a0)
+    };
+}
+
 float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
     const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001f;
     return static_cast<float>(std::exp(-1.0 / (sampleRate * timeSeconds)));
@@ -150,8 +229,16 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
         ? newHostSampleRate
         : sampleRate;
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
-    harmonicDriveLowpassCoefficient = onePoleLowpassCoefficient(
-        sampleRate, harmonicDriveCutoff(sampleRate, hostSampleRate));
+    const auto driveCutoff = harmonicDriveCutoff(sampleRate, hostSampleRate);
+    const auto driveLp = butterworthLowpass(sampleRate, driveCutoff);
+    driveLpB0 = driveLp.b0;
+    driveLpB1 = driveLp.b1;
+    driveLpB2 = driveLp.b2;
+    driveLpA1 = driveLp.a1;
+    driveLpA2 = driveLp.a2;
+    // The output-stage bandwidth limit sits half an octave above the drive
+    // cutoff: residual hash is trimmed without dulling the audible band.
+    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, driveCutoff * 1.5f);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
@@ -202,6 +289,7 @@ void Processor::setParameters(const Parameters& newParameters) {
     if (!smoothersInitialized) {
         initializeSmoothers();
     } else {
+        analogFinish = parameters.analogFinish;
         yinSmoother.setTarget(parameters.yin, smoothingSamples);
         yangSmoother.setTarget(parameters.yang, smoothingSamples);
         if (parameters.inputDb != cachedInputDb) {
@@ -284,15 +372,21 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
 
         const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : dry;
-        shaping.harmonicDriveLowpass = harmonicDriveLowpassCoefficient
-                                         * shaping.harmonicDriveLowpass
-                                     + (1.0f - harmonicDriveLowpassCoefficient)
-                                         * safePresenceInput;
-        if (!std::isfinite(shaping.harmonicDriveLowpass))
-            shaping.harmonicDriveLowpass = 0.0f;
-        const auto shapedInput = shaping.harmonicDriveLowpass
+        // Second-order Butterworth (transposed direct-form II). Twice the
+        // stopband slope of the former one-pole keeps more near-Nyquist
+        // energy out of the shapers; the dry path is never filtered.
+        const auto driveFiltered = driveLpB0 * safePresenceInput + shaping.driveLpZ1;
+        shaping.driveLpZ1 = driveLpB1 * safePresenceInput
+                          - driveLpA1 * driveFiltered + shaping.driveLpZ2;
+        shaping.driveLpZ2 = driveLpB2 * safePresenceInput - driveLpA2 * driveFiltered;
+        if (!std::isfinite(shaping.driveLpZ1) || !std::isfinite(shaping.driveLpZ2)) {
+            shaping.driveLpZ1 = 0.0f;
+            shaping.driveLpZ2 = 0.0f;
+        }
+        const auto safeFiltered = std::isfinite(driveFiltered) ? driveFiltered : safePresenceInput;
+        const auto shapedInput = safeFiltered
                                * (1.0f - kAttackAttenuation * normalizedAttack);
-        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, channel);
+        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput);
         auto residual = shapedWet - shapedInput;
 
         // Wave 2-b transformer-flux low band. The low band of the dry signal
@@ -302,6 +396,9 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         // silence keeps both flux states at exactly zero.
         const auto fluxDry = fluxLeakCoefficient * shaping.flux
                            + (1.0f - fluxLeakCoefficient) * shaping.lowpass;
+        shaping.flux = fluxDry;
+        if (!std::isfinite(shaping.flux))
+            shaping.flux = 0.0f;
         const auto fluxSaturated = kFluxDrive * fluxSampleScale * smoothed.yin
                                  * (std::tanh(fluxDry) - fluxDry);
         shaping.fluxDcBlock = fluxBlockCoefficient * shaping.fluxDcBlock
@@ -309,10 +406,11 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto fluxResidual = fluxSaturated - shaping.fluxDcBlock;
         if (!std::isfinite(shaping.fluxDcBlock))
             shaping.fluxDcBlock = 0.0f;
-        residual += fluxResidual;
+        if (fluxStageEnabled)
+            residual += fluxResidual;
 
-        // Wave 4 analog finish (enabled only via setAnalogFinish; default
-        // off skips both stages entirely, preserving bit-identical legacy
+        // Wave 4 analog finish (Parameters::analogFinish; default off skips
+        // both stages entirely, preserving bit-identical legacy
         // behaviour). Dynamic HF damping uses the shaping envelope, which is
         // exactly zero on digital silence, so the gated noise also lands at
         // exactly zero there and the silence contract survives.
@@ -337,6 +435,17 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             residual = damped;
         }
 
+        // Output-stage bandwidth limit. Real plate/transformer chains stop
+        // producing energy far above the audible band, so the generated
+        // residual is rolled off at half an octave over the drive cutoff;
+        // remaining folded hash lands in the same stopband. The dry signal
+        // is untouched and digital silence keeps the state at exactly zero.
+        shaping.plateLowpass = plateLowpassCoefficient * shaping.plateLowpass
+                             + (1.0f - plateLowpassCoefficient) * residual;
+        if (!std::isfinite(shaping.plateLowpass))
+            shaping.plateLowpass = 0.0f;
+        residual = shaping.plateLowpass;
+
         // Power-supply sag attenuates the generated harmonic residual only;
         // the dry path stays bit-transparent at any level.
         const auto saggedResidual = sagGain * residual;
@@ -352,6 +461,8 @@ void Processor::setStereoComponentTolerance(float factor) noexcept {
 void Processor::processStereo(float* left, float* right, std::size_t numSamples) {
     if (left == nullptr || right == nullptr || parameters.bypass)
         return;
+
+    const ScopedFlushDenormals flushDenormals;
 
     const auto mono = left == right;
     for (std::size_t index = 0; index < numSamples; ++index) {

@@ -335,6 +335,23 @@ void testUserPresetSurvivesStateRoundTrip() {
             "restored user preset changed Yang");
 }
 
+// Regression: save included analogFinish but load skipped it, so the toggle
+// was lost on user-preset recall.
+void testUserPresetRecallPreservesAnalogFinish() {
+    YinYengAudioProcessor source;
+    setParameter(source, "analogFinish", 1.0f);
+    source.saveUserPreset("Finish On");
+    setParameter(source, "analogFinish", 0.0f);
+
+    juce::MemoryBlock stateData;
+    source.getStateInformation(stateData);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    require(restored.loadUserPreset("Finish On"), "user preset with finish did not load");
+    require(parameterWithId(restored, "analogFinish").getValue() > 0.5f,
+            "user preset recall lost the analog finish toggle");
+}
+
 // pluginval issue #160: its state-restoration test randomises float
 // parameters and keeps the randomised leftovers in the live instance before
 // the restore, then compares every parameter with a generic tolerance. A bool
@@ -1079,6 +1096,7 @@ int main() {
     testBypassIsLatencyAlignedAndSoft();
     testCorrelatedBypassRampPreservesUnity();
     testUserPresetSurvivesStateRoundTrip();
+    testUserPresetRecallPreservesAnalogFinish();
     testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue();
     testBoolParametersSnapFractionalHostValues();
     testCorruptStateValuesAreSanitized();

@@ -26,17 +26,47 @@ constexpr float kBiasGlideMs = 25.0f;
 // meaningless, so the direct residual is used instead.
 constexpr float kAdaaSafetyCutoff = 1.0e-6f;
 
-// Antiderivatives of the polynomial residuals in the tanh drive domain.
-// Odd residual 0.75 t^3 + 0.25 t^5 -> 0.1875 t^4 + t^6 / 24.
-// Even residual 1.5 t^2 + 0.5 t^4 -> 0.5 t^3 + 0.1 t^5.
-float adaaOddAntiderivative(float t) noexcept {
+// ADAA-2 conditioning guards. The outer divided difference spans a turning
+// point when the newest input returns close to the one two samples back;
+// below this span the three-point estimate stays ill-conditioned even in
+// double, so the ADAA-1 value is used instead. The residuals themselves
+// are bounded (|r| <= 2 for |t| <= 1), so a larger estimate is numerical
+// error by definition, not signal.
+constexpr double kAdaa2TurningCutoff = 1.0e-4;
+constexpr double kAdaa2OutputBound = 2.5;
+
+// Antiderivatives of the polynomial residuals in the tanh drive domain,
+// in double: the ADAA-2 three-point stencil amplifies rounding error.
+// Odd residual 0.75 t^3 + 0.25 t^5 -> F1 = 0.1875 t^4 + t^6 / 24
+//                                  -> F2 = 0.0375 t^5 + t^7 / 168.
+// Even residual 1.5 t^2 + 0.5 t^4 -> F1 = 0.5 t^3 + 0.1 t^5
+//                                 -> F2 = 0.125 t^4 + t^6 / 60.
+double adaaOddFirstAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return 0.1875f * t2 * t2 + (t2 * t2 * t2) / 24.0f;
+    return 0.1875 * t2 * t2 + (t2 * t2 * t2) / 24.0;
 }
 
-float adaaEvenAntiderivative(float t) noexcept {
+double adaaOddSecondAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return 0.5f * t2 * t + 0.1f * t2 * t2 * t;
+    const auto t5 = t2 * t2 * t;
+    return 0.0375 * t5 + t5 * t2 / 168.0;
+}
+
+double adaaEvenFirstAntiderivative(double t) noexcept {
+    const auto t2 = t * t;
+    return 0.5 * t2 * t + 0.1 * t2 * t2 * t;
+}
+
+double adaaEvenSecondAntiderivative(double t) noexcept {
+    const auto t2 = t * t;
+    return 0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0;
+}
+
+// Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
+// |t| - ln 2 + log1p(e^-2|t|) so hot input gains cannot overflow cosh.
+float adaaLogCosh(float t) noexcept {
+    const auto a = std::abs(t);
+    return a - 0.69314718055994531f + std::log1p(std::exp(-2.0f * a));
 }
 
 // Wave 3 grid-conduction bias memory. When a triode's grid is driven
@@ -98,18 +128,14 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
-    for (auto& stage : analogEvenStages)
-        stage.prepare(sampleRate);
+    analogEvenStage.prepare(sampleRate);
     reset();
 }
 
 void HarmonicEngine::reset() noexcept {
-    for (auto& state : channels)
-        state = ChannelState{};
-    for (auto& stage : analogEvenStages)
-        stage.reset();
-    for (auto& adaa : adaaStates)
-        adaa = AdaaPair{};
+    state = ChannelState{};
+    analogEvenStage.reset();
+    adaa = AdaaPair{};
     driftSampleIndex = 0;
 }
 
@@ -119,11 +145,15 @@ void HarmonicEngine::setMacros(float yin, float yang) noexcept {
 }
 
 void HarmonicEngine::setComponentTolerance(float factor) noexcept {
-    analogEvenStages[1].setComponentTolerance(factor);
+    analogEvenStage.setComponentTolerance(factor);
 }
 
 void HarmonicEngine::setAntialiasing(bool enable) noexcept {
     antialias = enable;
+}
+
+void HarmonicEngine::setAdaa2Enabled(bool enable) noexcept {
+    adaa2Enabled = enable;
 }
 
 void HarmonicEngine::advanceDrift() noexcept {
@@ -134,23 +164,44 @@ float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
                                     float (*antiderivative)(float)) noexcept {
     const auto x0 = state.lastInput;
     state.lastInput = x1;
-    if (std::abs(x1 - x0) < kAdaaSafetyCutoff) {
-        state.lastOutput = fallback;
+    if (std::abs(x1 - x0) < kAdaaSafetyCutoff)
         return fallback;
-    }
     const auto value = (antiderivative(x1) - antiderivative(x0)) / (x1 - x0);
-    if (!std::isfinite(value)) {
-        state.lastOutput = fallback;
-        return fallback;
-    }
-    state.lastOutput = value;
-    return value;
+    return std::isfinite(value) ? value : fallback;
 }
 
-float HarmonicEngine::process(float input, int channel) noexcept {
-    channel = std::clamp(channel, 0, 1);
+float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fallback,
+                                        double (*firstAntiderivative)(double),
+                                        double (*secondAntiderivative)(double)) noexcept {
+    const auto x2 = static_cast<double>(x2f);
+    const auto x1 = state.x1;
+    const auto x0 = state.x0;
+    state.x0 = x1;
+    state.x1 = x2;
+    const auto step = x2 - x1;
+    if (std::abs(step) < kAdaaSafetyCutoff)
+        return fallback;
+    // The ADAA-1 interval average is always computed: it is both the
+    // first-order result and the fallback for every ill-conditioned or
+    // out-of-bound second-order estimate.
+    const auto adaa1 = (firstAntiderivative(x2) - firstAntiderivative(x1)) / step;
+    double value = adaa1;
+    const auto inner = x1 - x0;
+    const auto span = x2 - x0;
+    if (adaa2Enabled
+        && std::abs(inner) >= kAdaaSafetyCutoff
+        && std::abs(span) >= kAdaa2TurningCutoff) {
+        const auto forward = (secondAntiderivative(x2) - secondAntiderivative(x1)) / step;
+        const auto backward = (secondAntiderivative(x1) - secondAntiderivative(x0)) / inner;
+        const auto candidate = 2.0 * (forward - backward) / span;
+        if (std::isfinite(candidate) && std::abs(candidate) <= kAdaa2OutputBound)
+            value = candidate;
+    }
+    return std::isfinite(value) ? static_cast<float>(value) : fallback;
+}
+
+float HarmonicEngine::process(float input) noexcept {
     advanceDrift();
-    auto& state = channels[static_cast<std::size_t>(channel)];
 
     // Program-dependent drive: louder input drives the waveshaper harder,
     // matching how analog saturation stages become more harmonically rich as
@@ -172,8 +223,25 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     constexpr float kDrivePerMacro = 1.0f;
     const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
     const auto evenDrive = 1.0f + kDrivePerMacro * yangMacro;
-    const auto xOdd = std::tanh(input * oddDrive);
-    const auto xEven = std::tanh(input * evenDrive);
+
+    // The drive tanh is itself a nonlinearity: evaluated directly it folds
+    // harmonics exactly like the residuals it feeds. ADAA-1 in the drive
+    // domain t = k*x (antiderivative ln cosh t) interval-averages it, which
+    // measurably lowers the folded floor under every downstream stage.
+    // When antialiasing is off the states still track the drive argument so
+    // re-enabling never starts from stale history.
+    const auto driveTanh = [this](float t, AdaaState& adaaState, bool enabled) noexcept {
+        const auto direct = std::tanh(t);
+        if (!enabled) {
+            adaaState.lastInput = t;
+            return direct;
+        }
+        return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
+    };
+    const auto tOdd = input * oddDrive;
+    const auto tEven = input * evenDrive;
+    const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
+    const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
     const auto xOdd2 = xOdd * xOdd;
     const auto xEven2 = xEven * xEven;
 
@@ -197,26 +265,40 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     // fizzy as the macro approaches 1.0, and scale by the program envelope so
     // quiet passages are not driven as hard as loud ones.
     const auto programWeight = 0.35f + 0.65f * std::min(state.envelope * 3.0f, 1.0f);
-    // First-order antiderivative antialiasing of the analytic polynomial
-    // residuals, evaluated in the tanh drive domain. The WDF circuit cascade
-    // below keeps its direct evaluation path; only these band-limited terms
-    // use ADAA, so the public even/odd contracts and the silence contract
-    // are untouched. With antialiasing disabled the expressions reduce to
-    // the exact previous direct evaluations.
-    auto& adaa = adaaStates[static_cast<std::size_t>(channel)];
+    // Antiderivative antialiasing of the analytic polynomial residuals,
+    // evaluated in the tanh drive domain. The WDF circuit cascade below
+    // keeps its direct evaluation path; only these band-limited terms use
+    // ADAA, so the public even/odd contracts and the silence contract are
+    // untouched. With antialiasing disabled the expressions reduce to the
+    // exact previous direct evaluations.
     const auto oddDirect = 0.75f * odd3 + 0.25f * odd5;
     const auto evenDirect = 0.75f * even2 + 0.25f * even4;
     auto oddResidual = oddDirect;
     auto evenResidual = evenDirect;
     if (antialias) {
-        if (yinMacro > 0.0f)
-            oddResidual = antialiasAdaa(adaa.odd, xOdd, oddDirect, adaaOddAntiderivative);
-        else
-            adaa.odd.lastInput = xOdd;
-        if (yangMacro > 0.0f)
-            evenResidual = antialiasAdaa(adaa.even, xEven, evenDirect, adaaEvenAntiderivative);
-        else
-            adaa.even.lastInput = xEven;
+        if (yinMacro > 0.0f) {
+            oddResidual = antialiasResidual(adaa.odd, xOdd, oddDirect,
+                                            adaaOddFirstAntiderivative,
+                                            adaaOddSecondAntiderivative);
+        } else {
+            adaa.odd.x0 = adaa.odd.x1;
+            adaa.odd.x1 = xOdd;
+        }
+        if (yangMacro > 0.0f) {
+            evenResidual = antialiasResidual(adaa.even, xEven, evenDirect,
+                                             adaaEvenFirstAntiderivative,
+                                             adaaEvenSecondAntiderivative);
+        } else {
+            adaa.even.x0 = adaa.even.x1;
+            adaa.even.x1 = xEven;
+        }
+    } else {
+        // Keep the residual input history current so re-enabling
+        // antialiasing never divides across the disabled span.
+        adaa.odd.x0 = adaa.odd.x1;
+        adaa.odd.x1 = xOdd;
+        adaa.even.x0 = adaa.even.x1;
+        adaa.even.x1 = xEven;
     }
     // ---- Wave 3 push-pull triode grid-conduction stage ----
     // Strong grid excursions charge the bias memory fast; the charge bleeds
@@ -260,13 +342,13 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     float triodeResidual = triodeDirect;
     if (antialias && yinMacro > 0.0f) {
         // Inlined ADAA-1 (same safety rules as antialiasAdaa): the
-        // antiderivative depends on the per-sample bias argument. A tiny or
-        // negative division step falls back to the direct residual, and the
+        // antiderivative depends on the per-sample bias argument. A
+        // near-zero division step falls back to the direct residual, and the
         // stale ADAA state is never accepted back into a silent tail.
         const auto x1 = triodeIn;
         const auto x0 = adaa.triode.lastInput;
         const auto step = x1 - x0;
-        if (step > kAdaaSafetyCutoff) {
+        if (std::abs(step) > kAdaaSafetyCutoff) {
             const auto value = (triodeLogCoshHalf(triodeDrive * x1, biasShift)
                               - triodeLogCoshHalf(triodeDrive * x0, biasShift))
                              / (kTriodeAdaaDrive * step);
@@ -299,12 +381,11 @@ float HarmonicEngine::process(float input, int channel) noexcept {
                        + (1.0f - biasFollow) * rectified;
     const auto targetBias = 0.6f * std::min(state.biasFollower, 1.0f);
     // Thermal operating-point wander, common to both channels: one hardware
-    // unit shares its thermal state across its sides, so the drift is
-    // common-mode and the per-channel difference stays owned by the
-    // component-tolerance detune. Monotonic counter keeps renders
-    // deterministic; both channels must advance exactly once per sample, so
-    // the counter lives on the engine, not per-channel state.
-    (void) channel;
+    // unit shares its thermal state across its sides. Each channel's engine
+    // owns its counter, but the processor advances every engine exactly once
+    // per sample from the same reset point, so the drift stays common-mode
+    // and the per-channel difference stays owned by the component-tolerance
+    // detune.
     const auto index = static_cast<double>(driftSampleIndex);
     const auto drift = 1.0f
         + kDriftOneDepth * static_cast<float>(
@@ -321,9 +402,14 @@ float HarmonicEngine::process(float input, int channel) noexcept {
     //    YANG=even contract cannot be violated. Circuit evaluation happens
     //    once per sample: stage.process already runs both half-waves
     //    internally and returns their even projection.
-    auto& stage = analogEvenStages[static_cast<std::size_t>(channel)];
+    auto& stage = analogEvenStage;
+    // The WDF circuit's tanh drive gets the same interval-averaged treatment:
+    // the diode solver has no analytic antiderivative of its own, so the
+    // cleanest alias reduction available is an antialiased drive signal.
+    const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f));
+    const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
     const auto circuitEven = yangMacro > 0.0f
-        ? stage.process(std::tanh(input * (evenDrive + state.yangBias * (2.0f / 3.0f))))
+        ? stage.process(circuitDrive)
         : 0.0f;
 
     // 3. Squaring the circuit residual yields a purely even rectification

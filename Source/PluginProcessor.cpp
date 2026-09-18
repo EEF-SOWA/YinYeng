@@ -201,7 +201,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     processedValues.bypass = false;
     const auto requestedQuality = qualityIndex(getParam(parameters, "quality"));
     if (!crossfadingQuality && requestedQuality != activeQuality)
-        startQualityTransition(requestedQuality, values);
+        startQualityTransition(requestedQuality, processedValues);
     else if (crossfadingQuality) {
         if (requestedQuality == transitionTo) {
             pendingQuality = -1;
@@ -274,7 +274,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     if (!crossfadingQuality && pendingQuality >= 0) {
         const auto nextQuality = pendingQuality;
         pendingQuality = -1;
-        startQualityTransition(nextQuality, values);
+        startQualityTransition(nextQuality, processedValues);
     }
 }
 
@@ -387,7 +387,7 @@ void YinYengAudioProcessor::setCurrentProgram(int index) {
     const auto presets = yinyeng::presets::all();
     if (index < 0 || index >= static_cast<int>(presets.size()))
         return;
-    currentProgram = index;
+    currentProgram.store(index, std::memory_order_relaxed);
     applyPreset(presets[static_cast<std::size_t>(index)]);
 }
 
@@ -416,11 +416,22 @@ bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
         const auto preset = presetTree.getChild(index);
         if (preset.getType() != juce::Identifier("PRESET") || preset.getProperty("name").toString() != name)
             continue;
-        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" })
+        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass" })
             setParameterValue(id, static_cast<float>(preset.getProperty(id, getParam(parameters, id))));
         return true;
     }
     return false;
+}
+
+juce::StringArray YinYengAudioProcessor::listUserPresets() const {
+    juce::StringArray names;
+    const auto presetTree = parameters.state.getChildWithName("PRESETS");
+    for (int index = 0; index < presetTree.getNumChildren(); ++index) {
+        const auto preset = presetTree.getChild(index);
+        if (preset.getType() == juce::Identifier("PRESET"))
+            names.add(preset.getProperty("name").toString());
+    }
+    return names;
 }
 
 juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& state) const {
@@ -451,7 +462,7 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
                           nullptr);
     }
 
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass" }) {
         if (sanitized.hasProperty(id)) {
             if (const auto* parameter = parameters.getParameter(id)) {
                 sanitized.setProperty(id, sanitize(*parameter, static_cast<float>(sanitized.getProperty(id))),
@@ -465,7 +476,7 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
         for (auto preset : presetTree) {
             if (preset.getType() != juce::Identifier("PRESET"))
                 continue;
-            for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "bypass" }) {
+            for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass" }) {
                 if (const auto* parameter = parameters.getParameter(id)) {
                     const auto fallback = parameter->convertFrom0to1(parameter->getDefaultValue());
                     const auto actual = static_cast<float>(preset.getProperty(id, fallback));
@@ -479,7 +490,7 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
 
 void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationData) {
     if (auto state = parameters.copyState(); state.isValid()) {
-        state.setProperty("selectedFactoryPreset", currentProgram, nullptr);
+        state.setProperty("selectedFactoryPreset", currentProgram.load(std::memory_order_relaxed), nullptr);
         if (!state.getChildWithName("PRESETS").isValid())
             state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
         copyXmlToBinary(*state.createXml(), destinationData);
@@ -492,8 +503,9 @@ void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInByte
         if (state.isValid() && state.getType() == parameters.state.getType()) {
             const auto sanitized = validatedState(state);
             parameters.replaceState(sanitized);
-            currentProgram = juce::jlimit(0, getNumPrograms() - 1,
-                                          static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0)));
+            currentProgram.store(juce::jlimit(0, getNumPrograms() - 1,
+                                              static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0))),
+                                 std::memory_order_relaxed);
         }
     }
 }
