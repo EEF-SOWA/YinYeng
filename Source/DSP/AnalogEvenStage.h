@@ -1,5 +1,12 @@
 #pragma once
 
+// ABI-sensitive: this definition changes the size of AnalogEvenStage and of
+// every type that contains one (HarmonicEngine, Processor). All translation
+// units that include this header MUST see the same value, and the value must
+// match the one the linked YinYengDSP library was compiled with — CMake
+// propagates it PUBLICly, but consumers linking the library manually must
+// define it consistently themselves. The fallback below exists only so the
+// header stays self-contained; it is not a safe default to mix.
 #ifndef YINYENG_ENABLE_WDF
 #define YINYENG_ENABLE_WDF 0
 #endif

@@ -103,6 +103,7 @@ private:
     void buildPresetBrowser();
     void buildSkinSelector();
     void refreshPresetSelection();
+    void promptSaveUserPreset();
     void applySkinFromSelector();
     juce::Rectangle<int> emblemRepaintArea() const;
     void repaintEmblem();
@@ -119,6 +120,7 @@ private:
     juce::ComboBox quality;
     juce::ToggleButton analogFinish;
     juce::ComboBox presetBrowser;
+    juce::TextButton savePreset { "SAVE" };
     juce::ComboBox skinSelector;
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
@@ -140,8 +142,10 @@ private:
     juce::Rectangle<int> headerArea;
     juce::Rectangle<int> stageArea;
     juce::Rectangle<int> stripArea;
+    juce::StringArray userPresetNames;
     int presetItemCount = 0;
     int lastProgram = -1;
+    static constexpr int userPresetIdBase = 1000;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)
 };

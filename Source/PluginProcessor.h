@@ -82,9 +82,12 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    // The wet path carries recursive state that keeps emitting after the
+    // input goes silent: the flux DC blocker is the slowest (120 ms), so a
+    // five-time-constant tail of ~0.6 s covers the residual decay.
+    double getTailLengthSeconds() const override { return 0.6; }
     int getNumPrograms() override;
-    int getCurrentProgram() override { return currentProgram; }
+    int getCurrentProgram() override { return currentProgram.load(std::memory_order_relaxed); }
     void setCurrentProgram(int) override;
     const juce::String getProgramName(int) override;
     void changeProgramName(int, const juce::String&) override {}
@@ -98,6 +101,7 @@ public:
     float getAutoGainCompensationDb() const noexcept { return autoGainCompensationDb.load(std::memory_order_relaxed); }
     void saveUserPreset(const juce::String& name);
     bool loadUserPreset(const juce::String& name);
+    juce::StringArray listUserPresets() const;
 
 private:
     friend struct PluginTestAccess;
@@ -155,7 +159,7 @@ private:
     int transitionPosition = 0;
     int pendingQuality = -1;
     bool crossfadingQuality = false;
-    int currentProgram = 0;
+    std::atomic<int> currentProgram { 0 };
     float bypassDryMix = 0.0f;
     float bypassMixStep = 1.0f;
     float meterDecay = 0.0f;

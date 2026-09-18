@@ -416,7 +416,10 @@ YinYengMeter::YinYengMeter(bool isOutput) : output(isOutput) {
 void YinYengMeter::setLevel(float linearPeak) noexcept {
     const auto safe = std::isfinite(linearPeak) ? juce::jlimit(0.0f, 4.0f, linearPeak) : 0.0f;
     const auto db = juce::Decibels::gainToDecibels(safe, -60.0f);
-    const auto normalised = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 66.0f);
+    // The clamp admits +12 dB of headroom, so the scale shows it: peaks
+    // above the former +6 dB ceiling previously pinned identically at the
+    // top and were indistinguishable from real overshoot.
+    const auto normalised = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 72.0f);
     level = normalised > level ? normalised : level * 0.82f + normalised * 0.18f;
     hold = normalised > hold ? normalised : juce::jmax(normalised, hold - 0.012f);
     repaint();
@@ -489,10 +492,16 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
     presetBrowser.setComponentID("presetBrowser");
     presetBrowser.setTitle("Preset browser");
-    presetBrowser.setTooltip("Factory presets grouped by source: vocal, drum, bus, instrument and creative.");
+    presetBrowser.setTooltip("Factory presets grouped by source, plus your saved user presets under USER.");
     presetBrowser.setWantsKeyboardFocus(true);
     addAndMakeVisible(presetBrowser);
     buildPresetBrowser();
+
+    savePreset.setComponentID("savePreset");
+    savePreset.setTitle("Save user preset");
+    savePreset.setTooltip("Store the current settings as a user preset. Saved presets appear under USER and travel with the session.");
+    savePreset.setWantsKeyboardFocus(true);
+    addAndMakeVisible(savePreset);
 
     skinSelector.setComponentID("skinSelector");
     skinSelector.setTitle("UI skin");
@@ -582,12 +591,24 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
         anySlider->updateText();
 
     presetBrowser.onChange = [this] {
-        const auto index = presetBrowser.getSelectedId() - 1;
+        const auto selectedId = presetBrowser.getSelectedId();
+        if (selectedId >= userPresetIdBase) {
+            const auto userIndex = selectedId - userPresetIdBase;
+            if (userIndex < userPresetNames.size()
+                && processor.loadUserPreset(userPresetNames[userIndex])) {
+                // A user preset leaves the factory index stale; clearing it
+                // keeps any later factory selection re-applying.
+                lastProgram = -1;
+            }
+            return;
+        }
+        const auto index = selectedId - 1;
         if (index >= 0 && index < processor.getNumPrograms() && index != lastProgram) {
             lastProgram = index;
             processor.setCurrentProgram(index);
         }
     };
+    savePreset.onClick = [this] { promptSaveUserPreset(); };
     skinSelector.onChange = [this] { applySkinFromSelector(); };
     refreshPresetSelection();
 
@@ -654,6 +675,13 @@ void YinYengAudioProcessorEditor::buildPresetBrowser() {
         presetBrowser.addItem(processor.getProgramName(static_cast<int>(i)), static_cast<int>(i) + 1);
         ++presetItemCount;
     }
+
+    userPresetNames = processor.listUserPresets();
+    if (!userPresetNames.isEmpty()) {
+        presetBrowser.addSectionHeading("USER");
+        for (int i = 0; i < userPresetNames.size(); ++i)
+            presetBrowser.addItem(userPresetNames[i], userPresetIdBase + i);
+    }
 }
 
 void YinYengAudioProcessorEditor::buildSkinSelector() {
@@ -689,6 +717,33 @@ void YinYengAudioProcessorEditor::refreshPresetSelection() {
         presetBrowser.setSelectedId(program + 1, juce::dontSendNotification);
 }
 
+void YinYengAudioProcessorEditor::promptSaveUserPreset() {
+    auto* dialog = new juce::AlertWindow("Save user preset",
+                                         "Store the current settings as a user preset.",
+                                         juce::MessageBoxIconType::NoIcon, this);
+    dialog->addTextEditor("presetName", "", "Preset name:");
+    dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safeEditor = juce::Component::SafePointer<YinYengAudioProcessorEditor>(this),
+         safeDialog = juce::Component::SafePointer<juce::AlertWindow>(dialog)](int result) {
+            if (result == 0 || safeEditor == nullptr || safeDialog == nullptr)
+                return;
+            const auto name = safeDialog->getTextEditorContents("presetName").trim();
+            if (name.isEmpty())
+                return;
+            safeEditor->processor.saveUserPreset(name);
+            safeEditor->buildPresetBrowser();
+            // Recall of a user preset invalidates the factory index, exactly
+            // like the onChange path does.
+            safeEditor->lastProgram = -1;
+            const auto userIndex = safeEditor->userPresetNames.indexOf(name);
+            if (userIndex >= 0)
+                safeEditor->presetBrowser.setSelectedId(userPresetIdBase + userIndex,
+                                                        juce::dontSendNotification);
+        }), true);
+}
+
 void YinYengAudioProcessorEditor::timerCallback() {
     inputMeter.setLevel(processor.getInputPeak());
     outputMeter.setLevel(processor.getOutputPeak());
@@ -719,7 +774,10 @@ void YinYengAudioProcessorEditor::resized() {
     auto skinArea = controlsArea.removeFromRight(juce::jmin(124, controlsArea.getWidth() / 3));
     controlsArea.removeFromRight(12);
     const auto selectorY = controlsArea.getBottom() - 32;
-    presetBrowser.setBounds(controlsArea.withY(selectorY).withHeight(32));
+    auto presetArea = controlsArea.withY(selectorY).withHeight(32);
+    savePreset.setBounds(presetArea.removeFromRight(52));
+    presetArea.removeFromRight(6);
+    presetBrowser.setBounds(presetArea);
     skinSelector.setBounds(skinArea.withY(selectorY).withHeight(32));
     captions.push_back({ "PRESET", { controlsArea.getX(), headerArea.getY() + 2,
                                      controlsArea.getWidth(), 14 }, 10.0f, false });

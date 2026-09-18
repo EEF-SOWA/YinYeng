@@ -28,3 +28,6 @@ docs/sound-quality-review/**/manifest.json
 # REAPER DSP lab private state
 reaper/out/
 reaper/sources.local.json
+
+# Ableton listening gate private state
+ableton/out/

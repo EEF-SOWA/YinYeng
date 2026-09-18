@@ -45,11 +45,19 @@ public:
     // spread of a real stereo unit. Mono renders are unaffected.
     void setStereoComponentTolerance(float factor) noexcept;
 
-    // Wave 4 analog finish stage (dynamic HF damping + deterministic noise
-    // floor), applied to the wet residual only. Off by default; the default
-    // behaviour is bit-identical to the pre-finish processor.
-    void setAnalogFinish(bool enable) noexcept { analogFinish = enable; }
+    // Convenience alias for Parameters::analogFinish: writes through so
+    // getParameters() reflects the flag. The next setParameters() call
+    // commits the full parameter state as usual - last write wins.
+    void setAnalogFinish(bool enable) noexcept {
+        analogFinish = enable;
+        parameters.analogFinish = enable;
+    }
     bool getAnalogFinish() const noexcept { return analogFinish; }
+
+    // Test hook: gates the wave-2b flux injection so its contribution can
+    // be measured in isolation. The integrator and DC-blocker states keep
+    // tracking while gated. Not a public parameter.
+    void setFluxStageEnabled(bool enable) noexcept { fluxStageEnabled = enable; }
 
 private:
     struct LinearSmoother {
@@ -86,7 +94,14 @@ private:
 
     struct ShapingState {
         float lowpass = 0.0f;
-        float harmonicDriveLowpass = 0.0f;
+        // Second-order Butterworth drive pre-filter state (transposed
+        // direct-form II): 12 dB/oct of ultrasonic rejection into the
+        // nonlinear branch, twice the former one-pole slope.
+        float driveLpZ1 = 0.0f;
+        float driveLpZ2 = 0.0f;
+        // Output-stage bandwidth limit (plate/transformer rolloff) applied
+        // to the generated residual only; the dry path stays full-band.
+        float plateLowpass = 0.0f;
         float fastEnvelope = 0.0f;
         float slowEnvelope = 0.0f;
         // Wave 2-b transformer flux state: leaky core-flux integrator over the
@@ -107,7 +122,14 @@ private:
     LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
     float lowpassCoefficient = 0.0f;
-    float harmonicDriveLowpassCoefficient = 0.0f;
+    // Second-order Butterworth drive pre-filter coefficients, computed in
+    // prepare() from the same adaptive cutoff law the one-pole used.
+    float driveLpB0 = 0.0f;
+    float driveLpB1 = 0.0f;
+    float driveLpB2 = 0.0f;
+    float driveLpA1 = 0.0f;
+    float driveLpA2 = 0.0f;
+    float plateLowpassCoefficient = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;
@@ -131,6 +153,7 @@ private:
     float finishOpenCoefficient = 0.0f;
     float finishCutoffLogRatio = 0.0f;
     bool analogFinish = false;
+    bool fluxStageEnabled = true;
     float cachedInputDb = 0.0f;
     float cachedOutputDb = 0.0f;
     float inputGainTarget = 1.0f;
