@@ -61,10 +61,11 @@ if(YINYENG_BUILD_TESTS)
     enable_testing()
     if(TARGET YinYengQualityRender)
         add_test(NAME YinYengQualityFixtureTests
-                 COMMAND ${CMAKE_COMMAND}
-                         "-DRENDERER=$<TARGET_FILE:YinYengQualityRender>"
-                         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/quality-fixtures-ctest"
-                         -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/QualityFixtureTests.cmake")
+                COMMAND ${CMAKE_COMMAND}
+                        "-DRENDERER=$<TARGET_FILE:YinYengQualityRender>"
+                        "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/quality-fixtures-ctest"
+                        "-DPLUGIN_RENDERER=${YINYENG_BUILD_PLUGIN}"
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/QualityFixtureTests.cmake")
     endif()
     add_executable(YinYengDSPTests Tests/DSPTests.cpp)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
