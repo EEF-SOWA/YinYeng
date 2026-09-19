@@ -32,7 +32,7 @@ bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
         delete editor;
     };
     std::unique_ptr<juce::AudioProcessorEditor, decltype(deleteEditor)> editor(
-        processor.createEditorIfNeeded(), deleteEditor);
+        processor.createEditorAndMakeActive(), deleteEditor);
     if (editor == nullptr) {
         std::cerr << "Editor creation failed\n";
         return false;
