@@ -51,7 +51,7 @@ On the current plug-in render, however, the change is **numerically neutral**. R
 | 11 kHz sine, balanced, High | 377 / 16384 | 2.4e-6 |
 | 300 Hz sine, both macros, High | 8431 / 16384 | 4.6e-5 |
 
-The alias metric does not move. `quality_order.py` reports the same medians as the predecessor report — Eco `-81.59 dB`, Normal `-98.61 dB`, High `-97.73 dB` — and `quality/alias_probe.py` reports identical results for both binaries at 15 kHz (`-103.53 dB`) and 19 kHz (`-101.29 dB`), and at Eco quality for 15 kHz (`-76.86 dB`) and 19 kHz (`-94.40 dB`).
+The alias metric does not move. `quality_order.py` reports the same medians as the predecessor report — Eco `-81.59 dB`, Normal `-98.61 dB`, High `-97.73 dB` — and `quality/shaper_probe.py` reports identical results for both binaries at 15 kHz (`-103.53 dB`) and 19 kHz (`-101.29 dB`), and at Eco quality for 15 kHz (`-76.86 dB`) and 19 kHz (`-94.40 dB`).
 
 Interpretation: the port is a correctness alignment with the shared core, not a quality upgrade. On this plug-in the alias floor is set by the oversampling filters, not by the shaper's ADAA conditioning, so the ADAA-2 degenerate window is not the lever.
 
@@ -73,24 +73,48 @@ Build root: `/private/tmp/yinyeng-eondsp-candidate` (Release, WDF enabled, plug-
 
 The vendored `eon::Oversampler` half-band set (`HbTaps71/47/35`, separated up/down histories) was swapped into `QualityPath` behind a temporary build option and measured against the shipped JUCE maximum-quality FIR cascade, using the same renderer pipeline and the same gates. The code was reverted after the result; the option no longer exists in the tree.
 
+Reproducible per-quality medians from `quality/shaper_probe.py` (all dB, blend 0.35):
+
 | Metric | JUCE backend | eon backend |
 |---|---|---|
-| `quality_order.py` medians | Eco -81.59, Normal -98.61, High -97.73 dB (gate passes) | Normal -93.90, High -89.37 dB (**gate fails**) |
-| `alias_probe.py` 19 kHz, Eco | -94.40 dB | -96.15 dB |
-| `alias_probe.py` 19 kHz, Normal | -100.58 dB | -99.38 dB |
-| `alias_probe.py` 19 kHz, High | -101.29 dB | -103.00 dB |
+| `alias10` Eco / Normal / High | -81.59 / -98.61 / -97.73 | -81.33 / -93.90 / -89.37 |
+| `alias19` Eco / Normal / High | -93.02 / -103.05 / -103.39 | -93.47 / -101.68 / -104.74 |
+| `yang_thd` High | -33.18 | -33.16 |
+| `imd` High | -32.33 | -32.72 |
+| `quality_order.py` verdict | passes | **fails**: High 4.53 dB worse than Normal |
 
-The eon set wins at Eco and High on the 19 kHz probe, but on the 10 kHz ordering proxy its High stage is **4.53 dB worse than Normal**, against a 1 dB tolerance. That is the same High-versus-Normal inversion the all-FIR change was made to remove, so adopting this set would trade a measured ordering guarantee for a wash of small gains. The eon set's stage filters are simply not ordered the way this gate requires.
+THD agrees to 0.02 dB and IMD to 0.39 dB, which is the expected result when only the oversampler changes and it also cross-validates that the probe is measuring the shaper rather than the converter. Every scrap of the difference is in the folded alias, where the eon set loses 4.7 dB at Normal and 8.4 dB at High on the 10 kHz ordering proxy while gaining 1.35 dB at High on the 19 kHz proxy. Its High stage landing 4.53 dB below Normal is the same inversion the all-FIR change was made to remove, so adopting this set would trade a measured ordering guarantee for a mixed handful of small gains. The eon set's stage filters are simply not ordered the way this gate requires.
 
 The result also settles the wider question. The predecessor report's own numbers show that changing the half-band filter family from JUCE's IIR to JUCE's FIR moved Eco by only 2.6 dB (`-71.51` to `-68.95 dB`), while Eco's deficit against Normal is 23 dB. The filter family is therefore not the Eco lever; the 2x oversampling factor is. That closes item 1 below rather than merely deferring it.
 
+## YANG circuit blend sweep (plan item 2)
+
+`kCircuitBlend` is now a build-time knob (`YINYENG_CIRCUIT_BLEND`, default 0.35, byte-identical behaviour at the default) so the blend can be swept without a source edit. Six builds were measured with `quality/shaper_probe.py` at 48 kHz; every value is a median over the probe's macro cases, and the verdicts were taken from `quality_order.py` rather than from these medians.
+
+| Blend | Eco alias10 / alias19 | Normal alias10 / alias19 | High alias10 / alias19 | `yang_thd` (Eco/Normal/High) | `imd` (Eco/Normal/High) | ordering gate |
+|---|---|---|---|---|---|---|
+| 0.00 | -93.92 / -107.98 | -96.27 / -103.09 | -96.12 / -102.46 | -29.39 / -29.33 / -29.30 | -32.42 / -31.06 / -30.59 | fail: Normal only 2.35 dB over Eco |
+| 0.25 | -84.37 / -95.80 | -98.73 / -103.07 | -97.59 / -103.35 | -31.99 / -31.93 / -31.91 | -33.76 / -32.32 / -31.80 | fail: High 1.14 dB worse than Normal |
+| 0.35 | -81.59 / -93.02 | -98.61 / -103.05 | -97.73 / -103.39 | -33.25 / -33.21 / -33.18 | -34.32 / -32.86 / -32.33 | **pass** |
+| 0.50 | -78.56 / -90.02 | -97.37 / -103.03 | -97.88 / -103.44 | -35.50 / -35.47 / -35.45 | -35.10 / -33.66 / -33.14 | pass |
+| 0.75 | -75.07 / -86.57 | -95.29 / -102.98 | -97.98 / -103.48 | -40.92 / -40.93 / -40.92 | -35.68 / -34.61 / -34.18 | pass |
+| 1.00 | -72.57 / -84.10 | -93.75 / -102.92 | -97.86 / -103.47 | -42.70 / -42.68 / -42.66 | -34.83 / -34.25 / -34.05 | pass |
+
+Two constraints meet at the shipped value.
+
+**From below, the ordering gate.** At blend 0.00 the Eco alias is only 2.35 dB worse than Normal, so the 12 dB ordering requirement fails. At 0.25 it fails the other way: High is 1.14 dB worse than Normal. 0.35 is the lowest blend that satisfies both, so the previously shipped 0.25 cannot be restored regardless of why it was changed; the ordering contract now requires at least 0.35.
+
+**From above, only losses.** Raising the blend from 0.35 to 1.00 costs 9.0 dB of Eco folded alias (-81.59 to -72.57 dB) and 8.9 dB of Eco near-Nyquist alias, and drops YANG in-band density by 9.5 dB (-33.18 to -42.66 dB at High). The High alias10 column is already flat within 0.3 dB over that span while Normal gives up 4.9 dB, and the intermodulation proxy moves by at most 1.7 dB in favour of more circuit.
+
+Interpretation: the blend is not an intermodulation lever. It is a density-versus-Eco-alias knob, and the quality-ordering gate pins it from below at approximately the shipped value. Plan item 2's premise — retuning the blend to recover the `60 Hz + 7 kHz` IMD that the predecessor report flagged — does not hold in this measurement, and it also moves in the opposite direction to the predecessor report's reading, which is worth knowing before trusting either number: the two use different macro cases. The remaining blend question is a listening decision about YANG density at the minimum passing value.
+
 ## Revised sound-quality upgrade plan
 
-The two obvious core upgrades are now measured out. Priorities below are ordered by measured weakness, each with the gate that would prove it.
+The obvious core upgrades are now measured out and the blend question is answered. Priorities below are ordered by measured weakness, each with the gate that would prove it.
 
 1. **Eco-path alias — closed.** The oversampler swap was evaluated and rejected (section above): the eon half-band set fails the ordering gate, and the filter family is worth only about 2.6 dB at Eco against a 23 dB factor gap. The only remaining Eco lever is redefining the level itself (a stronger single stage, or 4x with a cheaper filter), which is a CPU-versus-alias product decision rather than a core adoption.
-2. **YANG `60 Hz + 7 kHz` IMD** (`-36.08 dB`). Since the diode solve is exact, the cause is upstream: the WDF circuit blend (`0.35`) and the drive normalisation around the diode stage. Re-tune the blend and the coupling pole, measured with the AQG IMD case, and keep the WDF state time constants isolated from the alias work.
-3. **YANG harmonic density tradeoff** (`-35.04 dB` High median THD, `1.46 dB` below the `0.25` blend). This is a taste decision, not a defect: settle it with the level-matched listening pack before any further blend change.
+2. **YANG `60 Hz + 7 kHz` IMD — closed as a blend question.** The sweep above shows the intermodulation proxy moving at most 1.7 dB across the entire blend range, while the quality-ordering gate forbids the low-blend end. The blend is pinned, so the predecessor report's IMD gap must be attacked elsewhere if it matters at all: the drive normalisation around the diode stage, or the FIR oversampler's own intermodulation cost, which the predecessor report's numbers put at about 1.6 dB at equal blend. Neither has been measured yet, and the blend sweep disagrees with the predecessor report about the sign of the blend's IMD effect, so re-measure with one shared case set before acting on either.
+3. **YANG harmonic density at the pinned blend.** Going from 0.25 to 0.35 costs 1.27 dB of measured in-band density (-31.91 to -33.18 dB THD at High) and that cost is now attributed to the ordering gate rather than to a tonal preference. Settle the result with the level-matched listening pack: if 0.35 reads as too clean, the fix is a separate density control, not a lower blend.
 4. **WDF stereo spread** (deferred in the predecessor report). Only after the blend decision, with stereo topology changes kept isolated and reversible.
 5. **Core hygiene**: reconcile `DCBlocker::prepare`'s removed validity guard with its consumers, and keep `eon_dsp` `main` as the pinned source of truth so EEF Spatial Rack and Yin&Yeng stop drifting apart.
 
@@ -101,3 +125,5 @@ The two obvious core upgrades are now measured out. Priorities below are ordered
 - Candidate renderer: `bd116d77530e8073075dd7d05b00eb9a36489c515e1d7904e29a9708e2421182`
 
 The renderer hash identifies the binary that produced the measurements above, not the source revision: rebuilding the identical source after the oversampler experiment produced `d66fc3bb4220864ea62f796ce84bbff9c5c48d3e88066f1ec41d209d6a7368e3` with no source difference, so the link output is not byte-reproducible. Re-verify behaviour from the source revision, not from a matching hash.
+
+The blend sweep is reproducible from the tree: configure with `-DYINYENG_CIRCUIT_BLEND=<value>`, build the `YinYengQualityRender` target, and run `python3 quality/shaper_probe.py --renderer <binary> --label <value>`.

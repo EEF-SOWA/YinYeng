@@ -61,6 +61,13 @@ else()
     target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=0)
     message(WARNING "third_party/eon_dsp is missing; run tools/sync_eon_dsp.sh")
 endif()
+
+# YANG WDF circuit blend, exposed so a tuning sweep can be built without a
+# source edit. 0.35 is the shipped value; changing it changes YANG's harmonic
+# character and must be re-measured with quality/shaper_probe.py.
+set(YINYENG_CIRCUIT_BLEND "0.35" CACHE STRING "YANG WDF circuit blend (0..1)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_CIRCUIT_BLEND=${YINYENG_CIRCUIT_BLEND}f)
+message(STATUS "YANG circuit blend: ${YINYENG_CIRCUIT_BLEND}")
 if(YINYENG_ENABLE_WDF)
     target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)
     target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=1)
