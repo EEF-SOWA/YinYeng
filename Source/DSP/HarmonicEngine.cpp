@@ -79,6 +79,19 @@ float adaaLogCosh(float t) noexcept {
 constexpr float kGridBiasAttackMs = 1.5f;
 constexpr float kGridBiasReleaseMs = 140.0f;
 constexpr float kGridBiasDepth = 0.30f;
+
+// First physical network around the YANG WDF core. The coupling pole keeps
+// the circuit from responding to an ideal DC source, the grid-charge memory
+// compresses strong excursions like a driven valve input, and the plate/load
+// pole limits the residual before it is blended with the polynomial path.
+// These are deliberately conservative first-pass values; calibration against
+// an authorised hardware/reference capture comes after the topology gate.
+constexpr float kCircuitCouplingCutoffHz = 12.0f;
+constexpr float kCircuitPlateLoadCutoffHz = 16000.0f;
+constexpr float kCircuitGridAttackMs = 1.5f;
+constexpr float kCircuitGridReleaseMs = 140.0f;
+constexpr float kCircuitGridThreshold = 0.12f;
+constexpr float kCircuitGridDepth = 0.24f;
 // Push-pull triode stage: the even-biased saturation residual of the grid
 // curve is projected onto its odd-symmetric part, so the stage contributes
 // only odd harmonics and stays exactly silent at digital silence for any
@@ -116,6 +129,12 @@ float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
     const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001f;
     return std::exp(-1.0f / (static_cast<float>(sampleRate) * timeSeconds));
 }
+
+float onePoleCutoffCoefficient(double sampleRate, float cutoffHz) noexcept {
+    const auto safeCutoff = std::max(cutoffHz, 0.001f);
+    return std::exp(-2.0f * static_cast<float>(M_PI) * safeCutoff
+                    / static_cast<float>(sampleRate));
+}
 }
 
 void HarmonicEngine::prepare(double newSampleRate) noexcept {
@@ -128,6 +147,12 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
+    circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate,
+                                                           kCircuitCouplingCutoffHz);
+    circuitPlateLoadCoefficient = onePoleCutoffCoefficient(sampleRate,
+                                                           kCircuitPlateLoadCutoffHz);
+    circuitGridAttackCoefficient = onePoleCoefficient(sampleRate, kCircuitGridAttackMs);
+    circuitGridReleaseCoefficient = onePoleCoefficient(sampleRate, kCircuitGridReleaseMs);
     analogEvenStage.prepare(sampleRate);
     reset();
 }
@@ -408,14 +433,53 @@ float HarmonicEngine::process(float input) noexcept {
     // cleanest alias reduction available is an antialiased drive signal.
     const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f));
     const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
+
+    // Coupling capacitor: remove the slowly varying operating-point component
+    // before the nonlinear circuit. This is a one-pole companion to a series
+    // coupling capacitor and high-value grid leak; it is advanced once per
+    // sample so the subsequent positive/negative even probe sees one shared
+    // circuit state rather than two competing histories.
+    state.circuitCoupling = circuitCouplingCoefficient * state.circuitCoupling
+                          + (1.0f - circuitCouplingCoefficient) * circuitDrive;
+    if (!std::isfinite(state.circuitCoupling))
+        state.circuitCoupling = 0.0f;
+    const auto coupledCircuitDrive = circuitDrive - state.circuitCoupling;
+
+    // Grid-charge capacitor: rectified excess drive charges quickly and
+    // discharges slowly. The symmetric magnitude envelope keeps the public
+    // YANG-even contract intact while adding a real state-dependent knee.
+    const auto gridExcursion = std::max(std::abs(coupledCircuitDrive)
+                                            - kCircuitGridThreshold,
+                                        0.0f);
+    const auto circuitGridFollow = gridExcursion > state.circuitGridCharge
+        ? circuitGridAttackCoefficient
+        : circuitGridReleaseCoefficient;
+    state.circuitGridCharge = circuitGridFollow * state.circuitGridCharge
+                            + (1.0f - circuitGridFollow) * gridExcursion;
+    if (!std::isfinite(state.circuitGridCharge))
+        state.circuitGridCharge = 0.0f;
+    const auto circuitGridGain = 1.0f
+                               - kCircuitGridDepth
+                                   * std::min(state.circuitGridCharge, 1.0f);
+    const auto biasedCircuitDrive = coupledCircuitDrive * circuitGridGain;
     const auto circuitEven = yangMacro > 0.0f
-        ? stage.process(circuitDrive)
+        ? stage.process(biasedCircuitDrive)
         : 0.0f;
+
+    // Plate/load pole: the nonlinear residual is not allowed to retain
+    // unlimited ultrasonic energy before the transformer-density contribution.
+    // This is intentionally separate from the processor's final bandwidth
+    // safety pole, so it models the circuit probe rather than the output cap.
+    state.circuitPlateLoad = circuitPlateLoadCoefficient * state.circuitPlateLoad
+                           + (1.0f - circuitPlateLoadCoefficient) * circuitEven;
+    if (!std::isfinite(state.circuitPlateLoad))
+        state.circuitPlateLoad = 0.0f;
+    const auto loadedCircuitEven = state.circuitPlateLoad;
 
     // 3. Squaring the circuit residual yields a purely even rectification
     //    term - the transformer-density contribution: a parabolic knee that
     //    rises with conduction angle and thickens the low-level body.
-    const auto circuitEnergy = circuitEven * circuitEven;
+    const auto circuitEnergy = loadedCircuitEven * loadedCircuitEven;
     const auto transformerDensity = circuitEnergy * (1.0f - 0.5f * circuitEnergy);
 
     constexpr float kCircuitBlend = 0.25f;
