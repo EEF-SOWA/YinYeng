@@ -5,12 +5,23 @@
 
 namespace yinyeng {
 
-void AnalogEvenStage::prepare(double) noexcept {
+void AnalogEvenStage::prepare(double sampleRate) noexcept {
+#if YINYENG_ENABLE_WDF
+    const auto safeSampleRate = std::isfinite(sampleRate) && sampleRate > 1.0
+        ? static_cast<float>(sampleRate)
+        : 48000.0f;
+    coupling.prepare(safeSampleRate);
+    plateLoad.prepare(safeSampleRate);
+#else
+    static_cast<void>(sampleRate);
+#endif
     reset();
 }
 
 void AnalogEvenStage::reset() noexcept {
 #if YINYENG_ENABLE_WDF
+    coupling.reset();
+    plateLoad.reset();
     source.setVoltage(0.0f);
     diode.incident(inverter.reflected());
     inverter.incident(diode.reflected());
@@ -42,19 +53,17 @@ float AnalogEvenStage::process(float input) noexcept {
     // yang-scaled offset into the wet path (measured -2.8e-11 at the output).
     if (safeInput == 0.0f)
         return 0.0f;
-    const auto evaluateResidual = [this](float value) noexcept {
-        source.setVoltage(value);
-        diode.incident(inverter.reflected());
-        inverter.incident(diode.reflected());
-        return chowdsp::wdft::voltage<float>(diode) - value;
-    };
-
-    // A physical single diode is asymmetric but its transfer also contains an
-    // odd component. Project the circuit residual onto its even-symmetric part
-    // so the analogue colour cannot violate the public YANG=even contract.
-    const auto positive = evaluateResidual(safeInput);
-    const auto negative = evaluateResidual(-safeInput);
-    const auto evenResidual = 0.5f * (positive + negative);
+    // A physical single diode is asymmetric, but YANG's public contract is
+    // even-symmetric. A memory-free diode can be projected by evaluating both
+    // signs and averaging them; a stateful WDF network cannot do that without
+    // replaying or snapshotting its capacitor history. Feed the magnitude once
+    // instead: the circuit state advances exactly once per sample and the
+    // resulting transfer is still mathematically even for every history.
+    const auto magnitude = std::abs(safeInput);
+    source.setVoltage(magnitude);
+    diode.incident(inverter.reflected());
+    inverter.incident(diode.reflected());
+    const auto evenResidual = chowdsp::wdft::voltage<float>(diode) - magnitude;
     return std::isfinite(evenResidual)
         ? std::clamp(evenResidual, -1.0f, 1.0f)
         : 0.0f;
