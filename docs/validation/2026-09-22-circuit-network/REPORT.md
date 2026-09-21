@@ -25,6 +25,7 @@
 - Release CTest: **PASS**, 9/9.
 - AQG core: **PASS**. canonical report: `/private/tmp/yinyeng-aqg-wdf-network-20260922/report.md`.
 - AQG 측정: digital silence 0, non-finite containment true, output peak 0.97923368, YIN odd dominance 11.653544, YANG even dominance 284.86391, transient attack peak ratio 0.99214976.
+- stereo tolerance spread 누적값은 `0.0559601`이었고 finite/bounded/even-symmetry 검사를 통과했다. 이전 pole-only 단계보다 커진 값이므로 reference capture와 청취 게이트에서 확인할 회귀 후보로 남긴다.
 - pluginval 1.0.4 strictness 10, fresh Release VST3: **PASS**.
 - pluginval 1.0.4 strictness 10, installed VST3: **PASS**.
 - `auval -v aufx Yy01 Eons`: **PASS**.
