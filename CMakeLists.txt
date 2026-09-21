@@ -39,6 +39,28 @@ add_library(YinYengDSP STATIC
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
 target_compile_options(YinYengDSP PRIVATE -Wall -Wextra -Wpedantic)
+
+# Shared framework-free DSP core, vendored as headers so the source repository
+# stays the single source of truth. Refresh with tools/sync_eon_dsp.sh; the
+# source commit is recorded in third_party/eon_dsp/REVISION and verified here.
+set(YINYENG_EON_DSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/eon_dsp")
+if(EXISTS "${YINYENG_EON_DSP_DIR}/Dsp/Adaa.h")
+    target_include_directories(YinYengDSP PUBLIC "${YINYENG_EON_DSP_DIR}")
+    target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=1)
+    file(READ "${YINYENG_EON_DSP_DIR}/REVISION" YINYENG_EON_DSP_REVISION)
+    string(STRIP "${YINYENG_EON_DSP_REVISION}" YINYENG_EON_DSP_REVISION)
+    # CMake regex has no {n} quantifier, so check length and alphabet apart.
+    string(LENGTH "${YINYENG_EON_DSP_REVISION}" YINYENG_EON_DSP_REVISION_LENGTH)
+    if(NOT YINYENG_EON_DSP_REVISION_LENGTH EQUAL 40
+       OR NOT YINYENG_EON_DSP_REVISION MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR
+            "third_party/eon_dsp/REVISION is not a 40-character commit id: '${YINYENG_EON_DSP_REVISION}'")
+    endif()
+    message(STATUS "Vendored eon_dsp revision ${YINYENG_EON_DSP_REVISION}")
+else()
+    target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=0)
+    message(WARNING "third_party/eon_dsp is missing; run tools/sync_eon_dsp.sh")
+endif()
 if(YINYENG_ENABLE_WDF)
     target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)
     target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=1)
@@ -93,6 +115,12 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengPresetRenderTests PRIVATE YinYengDSP)
     target_compile_options(YinYengPresetRenderTests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME YinYengPresetRenderTests COMMAND YinYengPresetRenderTests)
+
+    # Compile gate plus numerical contract for the vendored shared DSP core.
+    add_executable(YinYengEonCoreTests Tests/EonCoreTests.cpp)
+    target_link_libraries(YinYengEonCoreTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengEonCoreTests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME YinYengEonCoreTests COMMAND YinYengEonCoreTests)
 endif()
 
 if(YINYENG_BUILD_PLUGIN)
