@@ -48,6 +48,14 @@ private:
         // Wave 3 grid-conduction bias memory: one-sided grid current charges
         // this like the cathode/grid capacitor of a real triode stage.
         float gridBias = 0.0f;
+        // YANG circuit-network state. The WDF diode is fed through a
+        // coupling-capacitor high-pass, then a rectified grid-charge memory
+        // compresses the drive. The circuit residual finally sees a plate/load
+        // pole. These states are advanced once per input sample, outside the
+        // even-symmetry probe inside AnalogEvenStage.
+        float circuitCoupling = 0.0f;
+        float circuitGridCharge = 0.0f;
+        float circuitPlateLoad = 0.0f;
     };
 
     ChannelState state{};
@@ -65,6 +73,11 @@ private:
     // Wave 3 triode grid-conduction coefficients, precomputed in prepare().
     float gridAttackCoefficient = 0.0f;
     float gridReleaseCoefficient = 0.0f;
+    // YANG circuit-network coefficients, precomputed in prepare().
+    float circuitCouplingCoefficient = 0.0f;
+    float circuitPlateLoadCoefficient = 0.0f;
+    float circuitGridAttackCoefficient = 0.0f;
+    float circuitGridReleaseCoefficient = 0.0f;
 
     // First-order antiderivative antialiasing (ADAA) state for the odd and
     // even polynomial residuals. Zero on reset keeps renders deterministic
