@@ -482,7 +482,11 @@ float HarmonicEngine::process(float input) noexcept {
     const auto circuitEnergy = loadedCircuitEven * loadedCircuitEven;
     const auto transformerDensity = circuitEnergy * (1.0f - 0.5f * circuitEnergy);
 
-    constexpr float kCircuitBlend = 0.25f;
+    // The WDF branch supplies the stateful valve character. Its gradual
+    // diode knee produces fewer high-drive intermodulation sidebands than
+    // the polynomial residual, while the analytic path keeps the macro's
+    // core even-harmonic response stable.
+    constexpr float kCircuitBlend = 0.35f;
     // The previous even polynomial cancelled a large part of its own second
     // harmonic, so removing that cancellation left YANG much hotter than YIN
     // for the same macro value. Trim the whole even path so the two macros have
