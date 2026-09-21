@@ -69,11 +69,26 @@ Build root: `/private/tmp/yinyeng-eondsp-candidate` (Release, WDF enabled, plug-
 - Renderer inner executable SHA256: candidate `bd116d77530e8073075dd7d05b00eb9a36489c515e1d7904e29a9708e2421182`; pre-change comparison binary `7373c6278c482a75311163238b724aec4bf7e8d04be2b4b189c36a7ad9634c85`.
 - Open gates unchanged by this work: Ableton/REAPER exact-binary load and listening, preset recall, sustained CPU/latency capture, and the human A/B on the YANG density tradeoff.
 
+## Oversampler backend evaluation (plan item 1): rejected
+
+The vendored `eon::Oversampler` half-band set (`HbTaps71/47/35`, separated up/down histories) was swapped into `QualityPath` behind a temporary build option and measured against the shipped JUCE maximum-quality FIR cascade, using the same renderer pipeline and the same gates. The code was reverted after the result; the option no longer exists in the tree.
+
+| Metric | JUCE backend | eon backend |
+|---|---|---|
+| `quality_order.py` medians | Eco -81.59, Normal -98.61, High -97.73 dB (gate passes) | Normal -93.90, High -89.37 dB (**gate fails**) |
+| `alias_probe.py` 19 kHz, Eco | -94.40 dB | -96.15 dB |
+| `alias_probe.py` 19 kHz, Normal | -100.58 dB | -99.38 dB |
+| `alias_probe.py` 19 kHz, High | -101.29 dB | -103.00 dB |
+
+The eon set wins at Eco and High on the 19 kHz probe, but on the 10 kHz ordering proxy its High stage is **4.53 dB worse than Normal**, against a 1 dB tolerance. That is the same High-versus-Normal inversion the all-FIR change was made to remove, so adopting this set would trade a measured ordering guarantee for a wash of small gains. The eon set's stage filters are simply not ordered the way this gate requires.
+
+The result also settles the wider question. The predecessor report's own numbers show that changing the half-band filter family from JUCE's IIR to JUCE's FIR moved Eco by only 2.6 dB (`-71.51` to `-68.95 dB`), while Eco's deficit against Normal is 23 dB. The filter family is therefore not the Eco lever; the 2x oversampling factor is. That closes item 1 below rather than merely deferring it.
+
 ## Revised sound-quality upgrade plan
 
 The two obvious core upgrades are now measured out. Priorities below are ordered by measured weakness, each with the gate that would prove it.
 
-1. **Eco-path alias is the weakest measured number** (`-68.95 dB` worst folded harmonic, against `-91.77 dB` at Normal). The successor report already showed all-stage FIR fixes the quality *ordering*; the remaining question is whether the Eco stage's own filter is the limit. Evaluate the vendored `eon::Oversampler` half-band set (`HbTaps71/47/35`, separated histories) against JUCE's `filterHalfBandFIREquiripple` at 2x/4x/8x, measured with `quality_order.py` and the AQG Eco cases. Accept only if Eco improves without disturbing the ordering or adding latency.
+1. **Eco-path alias — closed.** The oversampler swap was evaluated and rejected (section above): the eon half-band set fails the ordering gate, and the filter family is worth only about 2.6 dB at Eco against a 23 dB factor gap. The only remaining Eco lever is redefining the level itself (a stronger single stage, or 4x with a cheaper filter), which is a CPU-versus-alias product decision rather than a core adoption.
 2. **YANG `60 Hz + 7 kHz` IMD** (`-36.08 dB`). Since the diode solve is exact, the cause is upstream: the WDF circuit blend (`0.35`) and the drive normalisation around the diode stage. Re-tune the blend and the coupling pole, measured with the AQG IMD case, and keep the WDF state time constants isolated from the alias work.
 3. **YANG harmonic density tradeoff** (`-35.04 dB` High median THD, `1.46 dB` below the `0.25` blend). This is a taste decision, not a defect: settle it with the level-matched listening pack before any further blend change.
 4. **WDF stereo spread** (deferred in the predecessor report). Only after the blend decision, with stereo topology changes kept isolated and reversible.
@@ -84,3 +99,5 @@ The two obvious core upgrades are now measured out. Priorities below are ordered
 - eon_dsp merged `main`: `47b87595b36854c813c378fe589f0cb05b4476d4` (recovery point `c8e71f3c826e43f574804ecf63edaea1f34120ad`)
 - Vendored `third_party/eon_dsp/REVISION`: `47b87595b36854c813c378fe589f0cb05b4476d4`
 - Candidate renderer: `bd116d77530e8073075dd7d05b00eb9a36489c515e1d7904e29a9708e2421182`
+
+The renderer hash identifies the binary that produced the measurements above, not the source revision: rebuilding the identical source after the oversampler experiment produced `d66fc3bb4220864ea62f796ce84bbff9c5c48d3e88066f1ec41d209d6a7368e3` with no source difference, so the link output is not byte-reproducible. Re-verify behaviour from the source revision, not from a matching hash.
