@@ -557,7 +557,14 @@ float HarmonicEngine::process(float input) noexcept {
     // diode knee produces fewer high-drive intermodulation sidebands than
     // the polynomial residual, while the analytic path keeps the macro's
     // core even-harmonic response stable.
-    constexpr float kCircuitBlend = 0.35f;
+    // YANG circuit blend: how much of the even residual comes from the WDF
+    // circuit cascade rather than the analytic polynomial. Overridable at build
+    // time (YINYENG_CIRCUIT_BLEND) so a tuning sweep does not need a source
+    // edit; the shipped value stays the default.
+#ifndef YINYENG_CIRCUIT_BLEND
+#define YINYENG_CIRCUIT_BLEND 0.35f
+#endif
+    constexpr float kCircuitBlend = YINYENG_CIRCUIT_BLEND;
     // The previous even polynomial cancelled a large part of its own second
     // harmonic, so removing that cancellation left YANG much hotter than YIN
     // for the same macro value. Trim the whole even path so the two macros have
