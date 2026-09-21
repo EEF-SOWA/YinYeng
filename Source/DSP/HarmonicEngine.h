@@ -129,11 +129,16 @@ private:
 
     // ADAA-2 evaluation for the polynomial residuals: the second
     // antiderivative's three-point divided difference, computed in double.
-    // Degenerate intervals (tiny last step, tiny span across a turning
-    // point) fall back to the ADAA-1 value, and an estimate outside the
-    // residual's output bound is rejected as numerical error by
-    // definition — the residuals are bounded by construction.
+    // The three-sample window can cross a turning point, where that divided
+    // difference is ill-conditioned; such a window is answered with a
+    // centroid evaluation of the residual (the updated eon_dsp formulation,
+    // vendored under third_party/eon_dsp) instead of the raw direct residual,
+    // so alias suppression does not switch off exactly where the shaper curve
+    // is flattest. An estimate outside the residual's output bound is still
+    // rejected as numerical error by definition — the residuals are bounded
+    // by construction.
     float antialiasResidual(Adaa2State& state, float x2, float fallback,
+                            double (*residual)(double),
                             double (*firstAntiderivative)(double),
                             double (*secondAntiderivative)(double)) noexcept;
 };

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace yinyeng {
 
@@ -26,13 +27,22 @@ constexpr float kBiasGlideMs = 25.0f;
 // meaningless, so the direct residual is used instead.
 constexpr float kAdaaSafetyCutoff = 1.0e-6f;
 
-// ADAA-2 conditioning guards. The outer divided difference spans a turning
-// point when the newest input returns close to the one two samples back;
-// below this span the three-point estimate stays ill-conditioned even in
-// double, so the ADAA-1 value is used instead. The residuals themselves
-// are bounded (|r| <= 2 for |t| <= 1), so a larger estimate is numerical
-// error by definition, not signal.
-constexpr double kAdaa2TurningCutoff = 1.0e-4;
+// ADAA-2 conditioning guards.
+//
+// The outer divided difference spans a turning point when the newest input
+// returns close to the one two samples back. Answering that window with the
+// direct residual is exactly where a saturation curve is flattest, so the
+// alias leak is worst there. The updated eon_dsp core (Dsp/Adaa.h, pinned in
+// third_party/eon_dsp) substitutes a centroid evaluation of the residual that
+// keeps the linear term of the expansion, and guards the surviving quotient
+// with a float-precision threshold scaled by the local magnitude. The same
+// handling is used here, in the shaper drive domain.
+//
+// kAdaa2ZeroSpan is the numerical-zero test for the window. kAdaa2OutputBound
+// still rejects a second-order estimate outside the residual range: the
+// residuals are bounded (|r| <= 2 for |t| <= 1), so a larger value is
+// numerical error by definition, not signal.
+constexpr double kAdaa2ZeroSpan = 1.0e-9;
 constexpr double kAdaa2OutputBound = 2.5;
 
 // Antiderivatives of the polynomial residuals in the tanh drive domain,
@@ -60,6 +70,19 @@ double adaaEvenFirstAntiderivative(double t) noexcept {
 double adaaEvenSecondAntiderivative(double t) noexcept {
     const auto t2 = t * t;
     return 0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0;
+}
+
+// The residuals themselves, in double, used only for the centroid evaluation
+// of the ADAA-2 degenerate window. These are d/dt of the first
+// antiderivatives above, kept adjacent so the two views cannot drift apart.
+double adaaOddResidual(double t) noexcept {
+    const auto t2 = t * t;
+    return 0.75 * t2 * t + 0.25 * t2 * t2 * t;
+}
+
+double adaaEvenResidual(double t) noexcept {
+    const auto t2 = t * t;
+    return 1.5 * t2 + 0.5 * t2 * t2;
 }
 
 // Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
@@ -196,6 +219,7 @@ float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
 }
 
 float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fallback,
+                                        double (*residual)(double),
                                         double (*firstAntiderivative)(double),
                                         double (*secondAntiderivative)(double)) noexcept {
     const auto x2 = static_cast<double>(x2f);
@@ -203,26 +227,71 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     const auto x0 = state.x0;
     state.x0 = x1;
     state.x1 = x2;
-    const auto step = x2 - x1;
-    if (std::abs(step) < kAdaaSafetyCutoff)
-        return fallback;
-    // The ADAA-1 interval average is always computed: it is both the
-    // first-order result and the fallback for every ill-conditioned or
-    // out-of-bound second-order estimate.
-    const auto adaa1 = (firstAntiderivative(x2) - firstAntiderivative(x1)) / step;
-    double value = adaa1;
-    const auto inner = x1 - x0;
-    const auto span = x2 - x0;
-    if (adaa2Enabled
-        && std::abs(inner) >= kAdaaSafetyCutoff
-        && std::abs(span) >= kAdaa2TurningCutoff) {
-        const auto forward = (secondAntiderivative(x2) - secondAntiderivative(x1)) / step;
-        const auto backward = (secondAntiderivative(x1) - secondAntiderivative(x0)) / inner;
-        const auto candidate = 2.0 * (forward - backward) / span;
-        if (std::isfinite(candidate) && std::abs(candidate) <= kAdaa2OutputBound)
-            value = candidate;
+
+    const auto step = x2 - x1;   // newest interval
+    const auto inner = x1 - x0;  // previous interval
+    const auto span = x2 - x0;   // outer span of the three-sample window
+
+    // The ADAA-1 interval average is the first-order result and the fallback
+    // for every ill-conditioned second-order estimate. It is meaningless
+    // once the newest step collapses.
+    const auto hasAdaa1 = std::abs(step) >= kAdaaSafetyCutoff;
+    const auto adaa1 = hasAdaa1
+        ? (firstAntiderivative(x2) - firstAntiderivative(x1)) / step
+        : 0.0;
+
+    if (std::abs(span) < kAdaa2ZeroSpan) {
+        // The window collapsed: a turning point crossed inside one interval,
+        // or a held sample. The direct residual is the alias source here, so
+        // use the centroid forms from the updated eon_dsp core instead. The
+        // centroid keeps the linear term of the expansion; the surviving
+        // quotient is only trusted above the float-precision threshold.
+        auto centroid = [residual](double point) noexcept {
+            return static_cast<float>(residual(point));
+        };
+        auto value = fallback;
+        if (std::abs(inner) < kAdaa2ZeroSpan) {
+            value = centroid((x0 + x1 + x2) / 3.0);
+        } else {
+            const auto a = x2;
+            const auto b = x1;
+            const auto da = a - b;
+            const auto scale = std::max(1.0, std::max(std::abs(a), std::abs(b)));
+            const auto middleEps = std::sqrt(std::numeric_limits<float>::epsilon()) * scale;
+            value = centroid(a + (b - a) / 3.0);
+            if (adaa2Enabled && std::abs(da) > middleEps) {
+                const auto quotient = 2.0 * (firstAntiderivative(a) * da
+                                           - secondAntiderivative(a)
+                                           + secondAntiderivative(b)) / (da * da);
+                if (std::isfinite(quotient) && std::abs(quotient) <= kAdaa2OutputBound)
+                    value = static_cast<float>(quotient);
+            }
+        }
+        return std::isfinite(value) ? value : fallback;
     }
-    return std::isfinite(value) ? static_cast<float>(value) : fallback;
+
+    if (!adaa2Enabled) {
+        if (hasAdaa1 && std::isfinite(adaa1))
+            return static_cast<float>(adaa1);
+        return fallback;
+    }
+
+    // Well-conditioned window: the second-order three-point divided
+    // difference, with a midpoint substitution for either inner interval
+    // that has itself collapsed.
+    const auto forward = std::abs(step) < kAdaa2ZeroSpan
+        ? firstAntiderivative(0.5 * (x1 + x2))
+        : (secondAntiderivative(x2) - secondAntiderivative(x1)) / step;
+    const auto backward = std::abs(inner) < kAdaa2ZeroSpan
+        ? firstAntiderivative(0.5 * (x0 + x1))
+        : (secondAntiderivative(x1) - secondAntiderivative(x0)) / inner;
+    const auto candidate = 2.0 * (forward - backward) / span;
+    if (std::isfinite(candidate) && std::abs(candidate) <= kAdaa2OutputBound)
+        return static_cast<float>(candidate);
+
+    if (hasAdaa1 && std::isfinite(adaa1))
+        return static_cast<float>(adaa1);
+    return fallback;
 }
 
 float HarmonicEngine::process(float input) noexcept {
@@ -303,6 +372,7 @@ float HarmonicEngine::process(float input) noexcept {
     if (antialias) {
         if (yinMacro > 0.0f) {
             oddResidual = antialiasResidual(adaa.odd, xOdd, oddDirect,
+                                            adaaOddResidual,
                                             adaaOddFirstAntiderivative,
                                             adaaOddSecondAntiderivative);
         } else {
@@ -311,6 +381,7 @@ float HarmonicEngine::process(float input) noexcept {
         }
         if (yangMacro > 0.0f) {
             evenResidual = antialiasResidual(adaa.even, xEven, evenDirect,
+                                             adaaEvenResidual,
                                              adaaEvenFirstAntiderivative,
                                              adaaEvenSecondAntiderivative);
         } else {

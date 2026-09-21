@@ -1,0 +1,86 @@
+# eon_dsp core adoption review and revised sound-quality plan
+
+- Date: 2026-09-22
+- Predecessor: `docs/validation/2026-09-22-fir-oversampling/REPORT.md` (FIR oversampling + YANG WDF blend candidate)
+- Scope: review the updated shared DSP core, adopt the parts that apply to Yin&Yeng, and re-prioritise the sound-quality plan against measurement.
+
+## What "updated eon dsp" actually is
+
+The shared core lives at `/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/eon_dsp`. `main` was at `c8e71f3` ("test: harden eon dsp core contracts"); the newer work sat on `fix/eon-dsp-core-correctness` at `bcd4e62`, 15 commits ahead and branched from the same base `49471fd`. Its own CTest passed 2/2 before adoption.
+
+The two lineages are **not ordered**. `main` had independently changed eight files, and in one of them it was ahead of the fix branch:
+
+| File | Better side | Why |
+|---|---|---|
+| `Dsp/Zdf.h` | **main** | Implicit ZDF Newton solve for the `Ladder4` saturation. The fix branch still carried `u0 = tanh(u0)` applied to the linear solution. |
+| `Dsp/Adaa.h` | fix | Refines the ADAA-2 degenerate window (see below). Strict refinement of main's own partial fix. |
+| `Dsp/Wdf.h` | fix | Replaces the ±40-clamped `sinh` Newton for the antiparallel diode pair with a log-domain, bracketed, warm-started solve. |
+| `Dsp/Triode.h` | fix | Bracketed bisection for the cathode operating point with a lowest-residual fallback. |
+| `Dsp/Solvers.h` | fix | `lambertW0log` backtracking line search; avoids `1/w` overflow on subnormal starts. |
+| `Dsp/Oversampling.h` | fix | Same separated up/down histories as main, reordered for layout. |
+| `CMakeLists.txt`, `Tests/*` | fix | Restructured suite (HeaderCompile gate, Nonlinear/Oversampling/Utility tests). |
+| `NOTES.md` | **main** | Additive runtime-contract and test documentation. |
+
+Merge performed per file, taking the better side for each rather than the whole branch. Result: `47b87595b36854c813c378fe589f0cb05b4476d4` on `main`, parents `c8e71f3` + `bcd4e62`. **Recovery point: `c8e71f3`.** Post-merge Release CTest passed 2/2. Taking the fix branch wholesale would have silently regressed the `Ladder4` implicit solve; that is a finding for the core maintainer.
+
+One behaviour change is worth a decision: the fix branch drops main's validity guard in `DCBlocker::prepare` (invalid sample rate or negative cutoff used to set `R = 0` and return) in favour of a documented caller contract. The merged core therefore trusts its caller; `(void)` that guard was deliberate upstream, not accidental.
+
+## What Yin&Yeng adopted
+
+- Vendored the merged core headers to `third_party/eon_dsp/` with `REVISION` = `47b87595b36854c813c378fe589f0cb05b4476d4`, refreshed by `tools/sync_eon_dsp.sh`. Header checksums match the source tree.
+- `CMakeLists.txt` exposes the vendored include directory on the `YinYengDSP` interface, defines `YINYENG_HAVE_EON_DSP`, and fails configuration if `REVISION` is not a 40-character commit id.
+- New `Tests/EonCoreTests.cpp` is the compile gate for all eleven vendored headers plus a numerical contract for the ADAA-2 degenerate window; registered as `YinYengEonCoreTests`.
+- `HarmonicEngine::antialiasResidual` now uses the updated ADAA-2 degenerate formulation: a turning point crossed inside the three-sample window is answered with a centroid evaluation of the residual (`f((x0+x1+x2)/3)` or `f(a + (b-a)/3)`), guarded by a float-epsilon threshold, instead of falling back to the raw direct residual or a bare first-order average. `kAdaa2TurningCutoff` (1e-4) was replaced by `kAdaa2ZeroSpan` (1e-9) so the second-order estimate is used across the range where it is conditioned. The project's `kAdaa2OutputBound` guard is retained as the final error filter.
+
+## Measured result of the ADAA-2 adoption
+
+On the core itself the mechanism works. `YinYengEonCoreTests` drives `eon::SoftClip` and measures the folded component with `eon::measure::foldedMagAt`:
+
+| Drive | Folded bin | Direct evaluation | ADAA-2 | Reduction |
+|---|---|---|---|---|
+| 11 kHz | 15 kHz | 0.0810 | 0.00123 | -36.4 dB |
+| 13 kHz | 9 kHz | 0.0810 | 0.00263 | -29.8 dB |
+
+The direct value matches the analytic prediction `A³/12 = 0.0809`, so the measurement is sound. The degenerate-window contract is also pinned: with the window `(0.8, 0.9, 0.8)` the returned value is `0.639967` against a raw newest-sample value of `0.629333` and an endpoint mean of `0.643167` — averaged, not raw.
+
+On the current plug-in render, however, the change is **numerically neutral**. Rendering the same cases through the pre-change and post-change renderers gives sample deltas of at most `4.6e-5` relative to peak (about -87 dBFS) and typically far less:
+
+| Case | Samples changed | Max relative delta |
+|---|---|---|
+| 15 kHz sine, YIN=1, High | 355 / 16384 | 2.7e-6 |
+| 11 kHz sine, balanced, High | 377 / 16384 | 2.4e-6 |
+| 300 Hz sine, both macros, High | 8431 / 16384 | 4.6e-5 |
+
+The alias metric does not move. `quality_order.py` reports the same medians as the predecessor report — Eco `-81.59 dB`, Normal `-98.61 dB`, High `-97.73 dB` — and `quality/alias_probe.py` reports identical results for both binaries at 15 kHz (`-103.53 dB`) and 19 kHz (`-101.29 dB`), and at Eco quality for 15 kHz (`-76.86 dB`) and 19 kHz (`-94.40 dB`).
+
+Interpretation: the port is a correctness alignment with the shared core, not a quality upgrade. On this plug-in the alias floor is set by the oversampling filters, not by the shaper's ADAA conditioning, so the ADAA-2 degenerate window is not the lever.
+
+## Negative finding: the WDF diode is not a lever either
+
+The updated core's most substantial change is `WdfDiodePair`'s safeguarded solve, which would be the natural target for the predecessor report's open `60 Hz + 7 kHz` YANG IMD item (`-36.08 dB`, `1.15 dB` worse than the IIR baseline). That path does not apply here: Yin&Yeng's YANG residual uses `chowdsp::wdft::DiodeT`, and `chowdsp::wdft::DiodeT::reflected` is a **closed-form Lambert-W solution** (`OmegaProvider::omega`), not an iterative solve. There is no clamp and no convergence failure to fix, so adopting `eon::WdfDiodePair` would trade an exact solution for a numerical one. This removes a tempting dead end from the plan.
+
+## Verification gates
+
+Build root: `/private/tmp/yinyeng-eondsp-candidate` (Release, WDF enabled, plug-in targets on).
+
+- Native CTest: 11/11 passed, including the new `YinYengEonCoreTests` and the existing `YinYengQualityOrdering`.
+- Python quality tests: 59/59 passed with `PYTHONPATH=quality:quality/tests python3 -m unittest discover -s quality/tests -p 'test_*.py'`.
+- eon_dsp post-merge CTest: 2/2 passed in `/private/tmp/...` Release build of the merged `main`.
+- Renderer inner executable SHA256: candidate `bd116d77530e8073075dd7d05b00eb9a36489c515e1d7904e29a9708e2421182`; pre-change comparison binary `7373c6278c482a75311163238b724aec4bf7e8d04be2b4b189c36a7ad9634c85`.
+- Open gates unchanged by this work: Ableton/REAPER exact-binary load and listening, preset recall, sustained CPU/latency capture, and the human A/B on the YANG density tradeoff.
+
+## Revised sound-quality upgrade plan
+
+The two obvious core upgrades are now measured out. Priorities below are ordered by measured weakness, each with the gate that would prove it.
+
+1. **Eco-path alias is the weakest measured number** (`-68.95 dB` worst folded harmonic, against `-91.77 dB` at Normal). The successor report already showed all-stage FIR fixes the quality *ordering*; the remaining question is whether the Eco stage's own filter is the limit. Evaluate the vendored `eon::Oversampler` half-band set (`HbTaps71/47/35`, separated histories) against JUCE's `filterHalfBandFIREquiripple` at 2x/4x/8x, measured with `quality_order.py` and the AQG Eco cases. Accept only if Eco improves without disturbing the ordering or adding latency.
+2. **YANG `60 Hz + 7 kHz` IMD** (`-36.08 dB`). Since the diode solve is exact, the cause is upstream: the WDF circuit blend (`0.35`) and the drive normalisation around the diode stage. Re-tune the blend and the coupling pole, measured with the AQG IMD case, and keep the WDF state time constants isolated from the alias work.
+3. **YANG harmonic density tradeoff** (`-35.04 dB` High median THD, `1.46 dB` below the `0.25` blend). This is a taste decision, not a defect: settle it with the level-matched listening pack before any further blend change.
+4. **WDF stereo spread** (deferred in the predecessor report). Only after the blend decision, with stereo topology changes kept isolated and reversible.
+5. **Core hygiene**: reconcile `DCBlocker::prepare`'s removed validity guard with its consumers, and keep `eon_dsp` `main` as the pinned source of truth so EEF Spatial Rack and Yin&Yeng stop drifting apart.
+
+## Artifact hashes
+
+- eon_dsp merged `main`: `47b87595b36854c813c378fe589f0cb05b4476d4` (recovery point `c8e71f3c826e43f574804ecf63edaea1f34120ad`)
+- Vendored `third_party/eon_dsp/REVISION`: `47b87595b36854c813c378fe589f0cb05b4476d4`
+- Candidate renderer: `bd116d77530e8073075dd7d05b00eb9a36489c515e1d7904e29a9708e2421182`

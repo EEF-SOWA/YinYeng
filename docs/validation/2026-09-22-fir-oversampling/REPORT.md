@@ -53,6 +53,8 @@ Interpretation: all-stage FIR plus a 35% WDF blend is a credible quality candida
 
 ## Algorithm improvement plan
 
+Superseded in part by `docs/validation/2026-09-22-eon-dsp-core-adoption/REPORT.md`, which adopts the updated shared eon_dsp core, measures the ADAA-2 alignment as neutral on this renderer, rules out the WDF diode solve as an upgrade path, and re-orders the priorities below around the weakest measured numbers. Keep this list as the FIR/blend record.
+
 1. Keep the all-stage FIR plus 35% WDF-blend candidate as the current uncommitted algorithm candidate. The quality-order regression test now guards its alias hierarchy.
 2. Reload the exact installed VST3 in Ableton at 48 kHz/256 samples, exercise Quality switching and preset recall, and record CPU/latency with the new hashes.
 3. Perform level-matched human A/B across drums, kick/snare, and vocal material. Focus on the reduced YANG density and the Eco alias tradeoff before calling the blend change release-ready.
