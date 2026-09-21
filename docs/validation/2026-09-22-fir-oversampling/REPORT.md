@@ -2,9 +2,10 @@
 
 - Date: 2026-09-22
 - Source baseline: `adac97dc8e55bce6642a9be8ac7b5a89ea950b80`
+- Candidate commit: `0944ef94e7e69fb648d85639fc445915c8a98986`
 - Candidate changes: `QualityPath` changes JUCE oversampling from `filterHalfBandPolyphaseIIR` to `filterHalfBandFIREquiripple`; the YANG WDF circuit blend changes from `0.25` to `0.35`.
 - Scope: internal DSP algorithm and a renderer-backed quality-order regression test; no public parameters or state IDs changed.
-- Working tree: source change is uncommitted. Pre-existing untracked `.continuity/` and `ableton/` were preserved.
+- Working tree: candidate source and validation report are committed. Pre-existing/unrelated untracked `.continuity/`, `ableton/`, and Ableton lab files were preserved.
 
 ## Verification gates
 
@@ -36,16 +37,19 @@ Interpretation: all-stage FIR plus a 35% WDF blend is a credible quality candida
 
 ## Ableton Live host gate
 
-- The current VST3 and AU were installed after validation. The running Live session was deliberately not force-restarted, so its earlier `3-Audio` device snapshot may still hold the previous VST3 (`7e089...`) in memory and is not evidence for this candidate.
+- The current VST3 and AU were installed after validation. The existing Live session was not force-restarted; instead, the Browser was filtered to VST3 and a second YinYeng device was loaded on the `03 audio` track. The Live process then showed the exact current VST3 path in `lsof`. The pre-existing first device still points to the recoverable old AU backup and is not used as the candidate evidence.
 - Installed VST3 inner executable SHA256: `6b9a6ee3c4610b4288badc7422e07a43a432d8129753d5b7f1bed5843aee4bdf`.
 - Installed AU inner executable SHA256: `e931d48cb2e799c9cc933d88f7dff3fc964f4f01fd6146b5189921cebecc06e9`.
+- Exact VST3 load evidence: `/Users/sungha/Library/Audio/Plug-Ins/VST3/YinYeng.vst3/Contents/MacOS/YinYeng` appeared in the running Live process after the VST3-only browser load.
 - Audio device: Audient iD14 via CoreAudio.
 - Host sample rate: 48,000 Hz.
 - Host buffer: 256 samples.
 - Reported latency: input 8.58 ms, output 8.35 ms, overall 16.9 ms.
-- Observed CPU meter during the prior setup: approximately 4%; the new candidate has not yet been reloaded into Live for a CPU comparison.
+- Observed Live CPU meter with the current candidate loaded: 5% before/while playback and 6% immediately after stopping; this is a point observation, not a sustained benchmark.
 - Live version: 12.4.5 (2026-08-19 build `225ce5e356`).
-- Open gate: reload the current exact VST3 in Ableton, then run signal playback, quality switching, preset recall, CPU, and level-matched human listening. The prior WAV was not successfully loaded into a Session slot and track peak remained `-inf dB`.
+- Signal playback: `A-dry.wav` was inserted into the `03 audio` Session slot and launched. Track and Main peak both reached `-6.15 dB` while the candidate VST3 was active.
+- Quality switching: the candidate device switched `Normal → High → Normal → Eco → High` during playback; signal remained present at `-6.15 dB`.
+- Open gate: preset recall, a sustained CPU/latency capture, and level-matched human listening across drums, kick/snare, and vocal material remain open. This host test proves exact VST3 load, signal flow, and live quality switching; it does not prove subjective listening quality.
 
 ## Algorithm improvement plan
 
