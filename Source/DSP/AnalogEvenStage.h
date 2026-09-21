@@ -17,9 +17,9 @@
 
 namespace yinyeng {
 
-// A bounded, memory-free single-diode circuit used as one colour component of
-// the YANG residual. The class has no runtime allocation and exposes the same
-// lifecycle as stateful models so it can be replaced by a richer WDF later.
+// A bounded WDF circuit used as one colour component of the YANG residual.
+// The diode remains the nonlinear root, while the source coupling capacitor
+// and plate/load shunt retain the state that a static clipper cannot represent.
 class AnalogEvenStage {
 public:
     void prepare(double sampleRate) noexcept;
@@ -35,11 +35,23 @@ public:
 private:
 #if YINYENG_ENABLE_WDF
     using VoltageSource = chowdsp::wdft::ResistiveVoltageSourceT<float>;
-    using Inverter = chowdsp::wdft::PolarityInverterT<float, VoltageSource>;
+    using CouplingNetwork = chowdsp::wdft::ResistorCapacitorSeriesT<float>;
+    using SourceBranch = chowdsp::wdft::WDFSeriesT<float, VoltageSource, CouplingNetwork>;
+    using PlateLoad = chowdsp::wdft::ResistorCapacitorParallelT<float>;
+    using GridNode = chowdsp::wdft::WDFParallelT<float, SourceBranch, PlateLoad>;
+    using Inverter = chowdsp::wdft::PolarityInverterT<float, GridNode>;
     using Diode = chowdsp::wdft::DiodeT<float, Inverter>;
 
     VoltageSource source { 4700.0f };
-    Inverter inverter { source };
+    // 10 uF coupling capacitor with the source resistance gives a physical
+    // low-frequency operating-point boundary without a second processor pole.
+    CouplingNetwork coupling { 0.0f, 10.0e-6f };
+    SourceBranch sourceBranch { source, coupling };
+    // A high-value grid/plate load with a small parasitic capacitance provides
+    // a frequency-dependent load at the nonlinear node.
+    PlateLoad plateLoad { 220000.0f, 220.0e-12f };
+    GridNode gridNode { sourceBranch, plateLoad };
+    Inverter inverter { gridNode };
     Diode diode { inverter, 2.52e-9f, 25.85e-3f, 1.0f };
 #endif
 };
