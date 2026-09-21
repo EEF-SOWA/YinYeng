@@ -66,6 +66,13 @@ if(YINYENG_BUILD_TESTS)
                         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/quality-fixtures-ctest"
                         "-DPLUGIN_RENDERER=${YINYENG_BUILD_PLUGIN}"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/QualityFixtureTests.cmake")
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        if(YINYENG_BUILD_PLUGIN)
+            add_test(NAME YinYengQualityOrdering
+                    COMMAND "${Python3_EXECUTABLE}"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/quality/quality_order.py"
+                            "--renderer=$<TARGET_FILE:YinYengQualityRender>")
+        endif()
     endif()
     add_executable(YinYengDSPTests Tests/DSPTests.cpp)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)

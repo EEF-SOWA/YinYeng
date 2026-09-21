@@ -13,7 +13,8 @@ float getParam(const juce::AudioProcessorValueTreeState& state, const char* id) 
 YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages)
     : stages(oversamplingStages),
       oversampler(2, oversamplingStages,
-                  juce::dsp::Oversampling<float>::FilterType::filterHalfBandPolyphaseIIR, true) {}
+                  juce::dsp::Oversampling<float>::FilterType::filterHalfBandFIREquiripple,
+                  true) {}
 
 void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlockSize, int channels) {
     oversampler.initProcessing(static_cast<std::size_t>(maxBlockSize));
