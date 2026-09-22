@@ -25,6 +25,19 @@ Merge performed per file, taking the better side for each rather than the whole 
 
 One behaviour change is worth a decision: the fix branch drops main's validity guard in `DCBlocker::prepare` (invalid sample rate or negative cutoff used to set `R = 0` and return) in favour of a documented caller contract. The merged core therefore trusts its caller; `(void)` that guard was deliberate upstream, not accidental.
 
+## Follow-up core advance (Ladder4 + runtime contracts)
+
+After this review, `main` advanced to `41f2b23`, a merge of the fix branch's three newer commits `cb2cc2c` ("Fix saturated ZDF ladder feedback solve"), `9575da7` ("docs: clarify core DSP runtime contracts"), and `626e09c` ("docs: clarify diode zero-iteration behavior").
+
+`cb2cc2c` closes the `Ladder4` finding recorded above. It replaces the unbounded eight-iteration Newton loop with a solve whose value stays inside the `[-1, 1]` bracket: it clamps the initial estimate and falls back to bisection whenever a Newton step would leave the bracket. Two checks bounded the change:
+
+- **Behavioural equivalence.** A standalone probe ran both the previous unbounded Newton (`c8e71f3`) and the new bracketed solve over 9 cutoffs x 6 drive levels x 4 input scales at full resonance (`k = 4`), 3.84M samples total, each with an independent deterministic noise source. Worst absolute output difference was `1.1e-14` and no cell diverged by more than `1e-6`; worst absolute output was `2.02` for both. The change is a conditioning improvement, not a tonal change.
+- **The test rejects the old degenerate form.** The fix branch's earlier `bcd4e62` solved `u0 = tanh(u0)` on the linear estimate, which is not the implicit saturation equation. Reconstructed directly, that form leaves a residual of `2.19e-2` at the `12 kHz`, `k = 4`, `x = 2` case against the `1e-9` bound in the new `Tests/UtilityTests.cpp` contract, so the suite fails it. This is why the 2026-09-22 per-file merge kept main's implicit solve, and it is the guarantee the advance preserves.
+
+`9575da7` documents the runtime contracts in `NOTES.md`, including the `DCBlocker` caller contract that the paragraph above left implicit: `prepare(sampleRate, cutoffHz)` requires both values finite and strictly positive. That closes the guard question from the consumer side rather than by restoring the removed guard. The two known callers comply — Yin&Yeng has no production `DCBlocker` at all (only `Tests/EonCoreTests.cpp`, which prepares `48000.0, 18.0`), and EEF Spatial Rack's `tests/EonDspContractTests.cpp` prepares the same values.
+
+Yin&Yeng re-synced through `tools/sync_eon_dsp.sh`; only `third_party/eon_dsp/Dsp/Zdf.h` and `REVISION` changed. After the re-sync: Release CTest 11/11, Python quality suite 59/59, and `quality/shaper_probe.py` reproduced every recorded blend-0.35 median exactly (`alias10` `-81.59`, `alias19` `-93.02`, `yang_thd` `-33.25`, `imd` `-34.32` at Eco; `-98.61`/`-103.05`/`-33.21`/`-32.86` at Normal; `-97.73`/`-103.39`/`-33.18`/`-32.33` at High). The quality ordering gate also reproduced (`Eco=-81.59`, `Normal=-98.61`, `High=-97.73`), which is expected because Yin&Yeng reaches `Zdf.h` only from the core compile gate, not from any production path.
+
 ## What Yin&Yeng adopted
 
 - Vendored the merged core headers to `third_party/eon_dsp/` with `REVISION` = `47b87595b36854c813c378fe589f0cb05b4476d4`, refreshed by `tools/sync_eon_dsp.sh`. Header checksums match the source tree.
@@ -116,12 +129,12 @@ The obvious core upgrades are now measured out and the blend question is answere
 2. **YANG `60 Hz + 7 kHz` IMD — closed as a blend question.** The sweep above shows the intermodulation proxy moving at most 1.7 dB across the entire blend range, while the quality-ordering gate forbids the low-blend end. The blend is pinned, so the predecessor report's IMD gap must be attacked elsewhere if it matters at all: the drive normalisation around the diode stage, or the FIR oversampler's own intermodulation cost, which the predecessor report's numbers put at about 1.6 dB at equal blend. Both have now been re-measured with the predecessor's case set: 60 Hz IMD median across yin/yang/balanced at blend 0.35 is -36.83 dB vs predecessor's -36.08 dB (0.75 dB gap, same direction). The blend sign agrees across both case sets, so no further re-measurement is needed for the sign question.
 3. **YANG harmonic density at the pinned blend.** Going from 0.25 to 0.35 costs 1.27 dB of measured in-band density (-31.91 to -33.18 dB THD at High) and that cost is now attributed to the ordering gate rather than to a tonal preference. Settle the result with the level-matched listening pack: if 0.35 reads as too clean, the fix is a separate density control, not a lower blend.
 4. **WDF stereo spread** (deferred in the predecessor report). Only after the blend decision, with stereo topology changes kept isolated and reversible.
-5. **Core hygiene**: reconcile `DCBlocker::prepare`'s removed validity guard with its consumers, and keep `eon_dsp` `main` as the pinned source of truth so EEF Spatial Rack and Yin&Yeng stop drifting apart.
+5. **Core hygiene — partly closed.** `DCBlocker`'s removed validity guard is now answered by the documented caller contract in `NOTES.md` (`9575da7`), and both known callers were checked to comply. `eon_dsp` `main` advanced to `41f2b23` (bracketed `Ladder4` solve plus the runtime-contract docs) and Yin&Yeng is pinned to it. Still open: EEF Spatial Rack vendors the old snapshot `c8e71f3` and has not been re-synced.
 
 ## Artifact hashes
 
-- eon_dsp merged `main`: `47b87595b36854c813c378fe589f0cb05b4476d4` (recovery point `c8e71f3c826e43f574804ecf63edaea1f34120ad`)
-- Vendored `third_party/eon_dsp/REVISION`: `47b87595b36854c813c378fe589f0cb05b4476d4`
+- eon_dsp `main` after the follow-up advance: `41f2b23c51ca7525d4dea734471fe266c17a855b` (first merge `47b87595b36854c813c378fe589f0cb05b4476d4`; recovery point `c8e71f3c826e43f574804ecf63edaea1f34120ad`)
+- Vendored `third_party/eon_dsp/REVISION`: `41f2b23c51ca7525d4dea734471fe266c17a855b`
 - Candidate renderer: `bd116d77530e8073075dd7d05b00eb9a36489c515e1d7904e29a9708e2421182`
 
 The renderer hash identifies the binary that produced the measurements above, not the source revision: rebuilding the identical source after the oversampler experiment produced `d66fc3bb4220864ea62f796ce84bbff9c5c48d3e88066f1ec41d209d6a7368e3` with no source difference, so the link output is not byte-reproducible. Re-verify behaviour from the source revision, not from a matching hash.
