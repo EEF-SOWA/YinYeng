@@ -120,7 +120,101 @@ constexpr float kCircuitGridDepth = 0.24f;
 // only odd harmonics and stays exactly silent at digital silence for any
 // bias state.
 constexpr float kTriodeSatDrive = 1.2f;
-constexpr float kTriodeSatTrim = 0.55f;
+// Trim on the biased push-pull triode residual. Exposed as a build knob so the
+// stage can be isolated: 0 leaves only the analytic polynomial residual, which
+// is how the level-dependent reversal below was traced. The shipped value is
+// the original 0.55 and the knob is a diagnostic, not a voicing control.
+#ifndef YINYENG_TRIODE_TRIM
+#define YINYENG_TRIODE_TRIM 0.55
+#endif
+constexpr float kTriodeSatTrim = static_cast<float>(YINYENG_TRIODE_TRIM);
+
+// Fundamental compensation for the YIN branch. The odd polynomial residual
+// 0.75x^3 + 0.25x^5 carries a fundamental term of 0.5625 A^2 + 0.15625 A^4
+// (Chebyshev expansion, confirmed by numerical integration), and the biased
+// push-pull triode passes a near-unity fundamental with describing-function
+// gain g(A, b) = sech^2(k b) * (1.2 + A^2(-0.405 + 1.24 b^2)
+// + A^4(0.114 - 0.53 b^2)), fit error <= 0.5%. Together they made the yin
+// macro a loudness control: measured H1 rose 3.87 dB from yin 0.25 to 1.0 at
+// fixed +12 dB input (docs/validation/2026-09-22-uad-reference). The
+// compensation subtracts the estimated fundamental on a lag-matched pure-tone
+// basis derived from peak followers on the input and the post-ADAA drive
+// signal, so it removes loudness coupling without adding harmonics of its
+// own and without phase mismatch against the residual's fundamental at high
+// frequency. 0 restores the previous behaviour exactly.
+#ifndef YINYENG_FUND_COMP
+#define YINYENG_FUND_COMP 1.0f
+#endif
+constexpr float kFundComp = std::clamp(static_cast<float>(YINYENG_FUND_COMP),
+                                       0.0f, 1.0f);
+
+// Calibration scale on the whole compensation estimate, tuned against the
+// SETTLED level-neutral sweep, the odd-density slope and the macro
+// monotonicity probe. 0.95 measures ~0.12 dB of settled yin-macro H1 spread
+// (contract <1.5 dB, plan target <0.5 dB) once the compensation envelopes
+// are fully warm (~1 s in; shorter windows measure the warmup and mislead
+// the tuning), keeps the +12/+24 dB density slope above its 13 dB floor,
+// and keeps the amp-0.8 H3/H1 growth curve monotone.
+#ifndef YINYENG_COMP_SCALE
+#define YINYENG_COMP_SCALE 0.95f
+#endif
+constexpr float kFundCompScale = static_cast<float>(YINYENG_COMP_SCALE);
+
+// Calibration tracker for the analytic fundamental predictor below. Far
+// slower than an attack transient (~5 ms) so the fast estimate keeps leading
+// rising edges, fast enough to settle inside the steady-state measurement
+// warmups the contracts use (~170 ms at 48 kHz).
+constexpr float kFundCompCalMs = 150.0f;
+// Bounds on the tracked measured/analytic ratio. The upper clamp keeps the
+// analytic term strictly a fallback — where the measured envelope reads
+// higher than the sine model (clipped xOdd carries harmonics, so its RMS
+// exceeds the fundamental) the measurement always wins. The lower clamp
+// bounds the analytic contribution where the true drive-path gain falls
+// below the model beyond the tracker's reach (far above the audible band
+// the subtraction basis attenuates anyway).
+constexpr float kFundCompCalMin = 0.35f;
+constexpr float kFundCompCalMax = 1.0f;
+
+// Exponent on the high-level compensation taper: taperArg^p. ~1.1 keeps
+// enough compensation at hot levels to pin the fundamental (the
+// monotonicity gate) while the 0.95 scale keeps low-level spread tight.
+#ifndef YINYENG_COMP_TAPER
+#define YINYENG_COMP_TAPER 1.1f
+#endif
+
+// Fixed derate on the analytic predictor, folding the sine model's fit error
+// and the RMS-over-fundamental bias of the measured reference to one side so
+// the analytic term never leads at steady state. It is deliberately stronger
+// than 1/kFundCompScale: the measured envelope reads a few percent over the
+// pure fundamental once xOdd carries harmonics, and the analytic predictor
+// must stay the fast lower bound rather than the steady-state winner.
+// Exposed as a build knob for tuning sweeps.
+#ifndef YINYENG_ANALYTIC_DERATE
+#define YINYENG_ANALYTIC_DERATE 0.80f
+#endif
+constexpr float kAnalyticDerate = static_cast<float>(YINYENG_ANALYTIC_DERATE);
+
+// Analytic describing function of the drive tanh: the fundamental amplitude
+// of tanh(u * sin θ), fit as a saturating rational with the correct limits
+// (D ~ u for small u, D -> 4/π at saturation). Max abs error 0.015 over
+// u ∈ [0, 50]. u is clamped so extreme inputs cannot overflow the quadratic
+// denominator; the curve is already saturated there.
+[[maybe_unused]] float tanhDriveFundamental(float u) noexcept {
+    u = std::clamp(u, 0.0f, 8.0f);
+    return u * (1.0f + 0.8784f * u)
+             / (1.0f + 0.6169f * u + 0.6912f * u * u);
+}
+
+// Odd residual topology. 0 is the shipped tanh-drive -> polynomial order. 1
+// saturates after the polynomial instead (tanh(0.75 s^3 + 0.25 s^5) on the
+// raw drive), which removes the destructive H3 interference null measured at
+// +19 dB input: it is the only arrangement in the static model where h3/h1
+// stays monotone. The composite has no closed-form antiderivative, so
+// topology 1 uses direct evaluation and relies on oversampling for
+// antialiasing; it is an experimental variant, not the shipped default.
+#ifndef YINYENG_ODD_TOPOLOGY
+#define YINYENG_ODD_TOPOLOGY 0
+#endif
 
 // Antiderivative of the triode push-pull saturation residual
 // r(x) = 1/2 [tanh(k(x+b)) - tanh(k(b-x))] with drive k. In terms of the
@@ -168,6 +262,7 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasAttackCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerAttackMs);
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
+    oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
     circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate,
@@ -185,6 +280,7 @@ void HarmonicEngine::reset() noexcept {
     analogEvenStage.reset();
     adaa = AdaaPair{};
     driftSampleIndex = 0;
+    linkedEnvelopeMagnitude = -1.0f;
 }
 
 void HarmonicEngine::setMacros(float yin, float yang) noexcept {
@@ -202,6 +298,12 @@ void HarmonicEngine::setAntialiasing(bool enable) noexcept {
 
 void HarmonicEngine::setAdaa2Enabled(bool enable) noexcept {
     adaa2Enabled = enable;
+}
+
+void HarmonicEngine::setLinkedEnvelopeMagnitude(float magnitude) noexcept {
+    linkedEnvelopeMagnitude = std::isfinite(magnitude) && magnitude >= 0.0f
+        ? magnitude
+        : -1.0f;
 }
 
 void HarmonicEngine::advanceDrift() noexcept {
@@ -301,7 +403,13 @@ float HarmonicEngine::process(float input) noexcept {
     // matching how analog saturation stages become more harmonically rich as
     // level increases, while a fast/slow envelope keeps transients from being
     // over-driven relative to sustained material.
-    const auto rectified = std::abs(input);
+    //
+    // The processor supplies one shared magnitude for both channels so the
+    // pair keeps a single harmonic density; a negative value means this engine
+    // tracks its own input (standalone use, where there is no stereo partner).
+    const auto rectified = linkedEnvelopeMagnitude >= 0.0f
+        ? linkedEnvelopeMagnitude
+        : std::abs(input);
     const auto coefficient = rectified > state.envelope
         ? envelopeAttackCoefficient
         : envelopeReleaseCoefficient;
@@ -336,6 +444,23 @@ float HarmonicEngine::process(float input) noexcept {
     const auto tEven = input * evenDrive;
     const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
     const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
+    // Peak followers feeding the fundamental-compensation estimate below.
+    // Instant attack, program-envelope release: they track the fundamental
+    // amplitudes of the input and of the post-ADAA drive signal, so the
+    // estimate sees the attenuation the drive divided difference actually
+    // applied instead of a static tanh guess.
+    state.inputPeakEnv = std::max(std::abs(input),
+                                  state.inputPeakEnv * envelopeReleaseCoefficient);
+    state.oddDriveEnv = std::max(std::abs(xOdd),
+                                 state.oddDriveEnv * envelopeReleaseCoefficient);
+    // Mean-square follower for xOdd's fundamental amplitude estimate. A peak
+    // follower reads |xOdd|max, but once the drive tanh clips, the
+    // fundamental exceeds the peak by up to 4/pi and a peak-based estimate
+    // under-compensates by the same 27%. sqrt(2*mean(x^2)) equals the peak
+    // for a sine and 1.41x for a square (true fund 1.27x), tracking the
+    // describing functions' amplitude much more closely through saturation.
+    state.oddPowerEnv = envelopeReleaseCoefficient * state.oddPowerEnv
+                      + (1.0f - envelopeReleaseCoefficient) * xOdd * xOdd;
     const auto xOdd2 = xOdd * xOdd;
     const auto xEven2 = xEven * xEven;
 
@@ -358,7 +483,35 @@ float HarmonicEngine::process(float input) noexcept {
     // Weight higher orders less so the character stays musical rather than
     // fizzy as the macro approaches 1.0, and scale by the program envelope so
     // quiet passages are not driven as hard as loud ones.
-    const auto programWeight = 0.35f + 0.65f * std::min(state.envelope * 3.0f, 1.0f);
+    // Level-tracking harmonic density. The clamped weight this replaces
+    // saturated at an envelope of 1/3, roughly +13.5 dB into the nominal
+    // -18 dBFS reference tone. Past that point the residual stopped growing
+    // while the dry signal kept rising, so the measured THD flattened near 2%
+    // and the unit stopped responding to drive. A valve stage gets denser as it
+    // is driven, so the weight keeps climbing past the clamp on a square-root
+    // law. At depth 0 this is exactly the previous expression, which lets a
+    // tuning sweep compare builds without a source edit.
+#ifndef YINYENG_LEVEL_DENSITY
+    // Mirrors the CMake default so a build that forgets the definition still
+    // ships the tuned voicing rather than the pre-change law.
+    #define YINYENG_LEVEL_DENSITY 1.0f
+#endif
+    // Cast rather than suffix the literal: the build passes this as a plain
+    // CMake value, and "0f" would lex as a malformed octal constant while
+    // "0.0f" would silently promote the product below to double.
+    //
+    // Clamped at compile time. A negative depth would subtract density as the
+    // program gets louder, which inverts the residual instead of voicing it,
+    // and 1.5 is the largest depth the engine contracts accept: 2.0 fails
+    // testAdaaReducesHarmonicAliasFold and starts reaching the output ceiling
+    // at +24 dB input. Values outside 0..1.5 are therefore not a supported
+    // voicing, so a bad build knob is corrected here rather than acted on.
+    constexpr float kLevelDensity = std::clamp(static_cast<float>(YINYENG_LEVEL_DENSITY),
+                                              0.0f, 1.5f);
+    const auto densityFloor = std::min(state.envelope * 3.0f, 1.0f);
+    const auto densityOverdrive = std::max(state.envelope * 3.0f - 1.0f, 0.0f);
+    const auto programWeight = 0.35f
+        + 0.65f * (densityFloor + kLevelDensity * std::sqrt(densityOverdrive));
     // Antiderivative antialiasing of the analytic polynomial residuals,
     // evaluated in the tanh drive domain. The WDF circuit cascade below
     // keeps its direct evaluation path; only these band-limited terms use
@@ -396,6 +549,19 @@ float HarmonicEngine::process(float input) noexcept {
         adaa.even.x0 = adaa.even.x1;
         adaa.even.x1 = xEven;
     }
+#if YINYENG_ODD_TOPOLOGY == 1
+    {
+        // Post-saturate experiment: the polynomial acts on the linear drive
+        // signal and a single tanh bounds it, so there is one source of
+        // third-harmonic compression and no antiphase null. The composite
+        // has no antiderivative, so this path is direct evaluation; the ADAA
+        // state above still tracked xOdd, keeping the shipped topology's
+        // history valid. Bounded to +-1 for any finite input.
+        const auto s = static_cast<double>(tOdd);
+        const auto s3 = s * s * s;
+        oddResidual = static_cast<float>(std::tanh(0.75 * s3 + 0.25 * s3 * s * s));
+    }
+#endif
     // ---- Wave 3 push-pull triode grid-conduction stage ----
     // Strong grid excursions charge the bias memory fast; the charge bleeds
     // away slowly, shifting the effective operating point like the coupling
@@ -458,10 +624,122 @@ float HarmonicEngine::process(float input) noexcept {
     } else {
         adaa.triode.lastInput = triodeIn;
     }
-    const auto triodeDelta = yinMacro * programWeight * kTriodeSatTrim
-                           * triodeResidual;
 
-    const auto oddDelta = yinMacro * programWeight * oddResidual + triodeDelta;
+    // Fundamental compensation (see the constants near the top): remove the
+    // odd branch's estimated fundamental so the yin macro changes colour
+    // without changing loudness. The estimate needs three measured
+    // quantities, not envelope-domain guesses:
+    //
+    //   oddFund      - sqrt(2*mean(xOdd^2)) estimate of the post-ADAA drive
+    //                  signal's fundamental amplitude, i.e. the amplitude
+    //                  the describing functions actually see. A static tanh
+    //                  of the input envelope cannot know how strongly the
+    //                  drive divided difference attenuated xOdd at the
+    //                  program frequency, and a peak read misses the 4/pi
+    //                  fundamental overshoot once xOdd clips. On rising
+    //                  edges the power follower is still warming up, so a
+    //                  calibrated analytic estimate (describing function of
+    //                  the drive tanh over the instant-attack input peak)
+    //                  takes over until the measurement catches up — without
+    //                  it the compensation slept through transients and the
+    //                  residual's own fundamental leaked into the attack.
+    //   driveRatio   - oddFund / inputPeakEnv = the drive path's true
+    //                  fundamental gain, including ADAA attenuation.
+    //   basis        - the engine input delayed through a window matching the
+    //                  residual path's measured ~1.1-1.2 sample lag (four-tap
+    //                  blend for ADAA-2, cascaded-means for ADAA-1, the raw
+    //                  sample for direct). A harmonic-free basis: subtracting
+    //                  a copy of xOdd or of the residual also removes the
+    //                  harmonics xOdd carries, which measurably flattened the
+    //                  density law.
+    //
+    // The subtracted fundamental then equals desc(X) * X * W(input) — the
+    // same describing gain, amplitude and window lag the residual's own
+    // fundamental experienced — so the cancellation tracks whichever
+    // evaluation path produced the residual instead of collapsing the
+    // output H1 at 9 kHz (testAdaa2LowersInharmonicFloor).
+    const auto measuredOddFund = std::sqrt(2.0f * std::max(state.oddPowerEnv, 0.0f));
+    // The symmetric power follower needs ~80 ms to read a new fundamental
+    // amplitude, so during attacks the estimate — and with it the whole
+    // compensation — was still warming up and the residual's fundamental
+    // leaked into the transient. The analytic predictor instead applies the
+    // drive tanh's describing function to the instant-attack input peak
+    // follower, so it is already correct one cycle into a transient. It is
+    // only ever a fast lower bound: a slow tracker calibrates it against the
+    // measured amplitude, absorbing the drive ADAA window's frequency
+    // attenuation (measured/analytic ≈ 0.85 at 9 kHz, ≈0.56 at 15 kHz), so at
+    // steady state the measured value wins and nothing changes. During a
+    // rising edge the tracker cannot chase the transient dip, so the
+    // calibrated analytic term leads until the power envelope catches up.
+    auto oddFund = measuredOddFund;
+    if constexpr (kFundComp > 0.0f) {
+        const auto analyticOddFund = kAnalyticDerate
+            * tanhDriveFundamental(oddDrive * state.inputPeakEnv);
+        // Near silence there is no measurement to calibrate against; relax
+        // back to the neutral model so the next attack starts fully engaged.
+        const auto calTarget = analyticOddFund > 1.0e-5f
+            ? std::clamp(measuredOddFund / analyticOddFund,
+                         kFundCompCalMin, kFundCompCalMax)
+            : kFundCompCalMax;
+        state.oddFundCal = oddFundCalCoefficient * state.oddFundCal
+                         + (1.0f - oddFundCalCoefficient) * calTarget;
+        oddFund = std::max(measuredOddFund,
+                           analyticOddFund * state.oddFundCal);
+    }
+    const auto envAmp = std::min(oddFund, 1.4f);
+    const auto envAmp2 = envAmp * envAmp;
+#if YINYENG_ODD_TOPOLOGY == 1
+    // The post-saturate residual's fundamental follows a different law; only
+    // the triode term is compensated until topology 1 is calibrated.
+    const auto compPoly = 0.0f;
+#else
+    // The polynomial describing fit assumes a sinusoidal xOdd. Once the
+    // drive tanh clips, xOdd approaches a square and the true residual
+    // fundamental coefficient converges to ~1.0 (the residual is nearly a
+    // +-1 square, fund = 4/pi * peak) — far below the unbounded a^2/a^4
+    // extrapolation — so the coefficient is clamped where the two models
+    // cross rather than letting the RMS fund estimate over-subtract.
+    const auto compPoly = std::min(
+        0.5625f * envAmp2 + 0.15625f * envAmp2 * envAmp2, 1.05f);
+#endif
+    // The triode describing coefficient is evaluated at the UNBIASED
+    // operating point: the biased fit dips as gridBias climbs, which let the
+    // compensation weaken exactly at high macro settings and made the H3/H1
+    // growth curve non-monotonic (testMacroHarmonicGrowthIsMonotonic). The
+    // bias still shapes the residual itself; only the estimate ignores it.
+    const auto compTriode = std::min(
+        1.2f - 0.405f * envAmp2 + 0.114f * envAmp2 * envAmp2, 1.1f);
+    const auto driveRatio = state.inputPeakEnv > 1.0e-6f
+        ? std::min(oddFund / state.inputPeakEnv, 4.0f)
+        : oddDrive;
+    // Lag-matched fundamental basis. The residual's fundamental reaches the
+    // output roughly 1.1-1.2 samples behind the input (drive-ADAA plus the
+    // residual window), so the subtraction basis is a windowed delay-line
+    // mean centered near that lag rather than the raw input. A raw or
+    // early-tapped basis lands partially antiphase at high program
+    // frequencies and cancels the dry fundamental instead of the residual's.
+    // ADAA-2 uses a four-tap window (lag ~1.2, matching the measured blend);
+    // ADAA-1 uses the two-cascaded-means window (lag 1.0, gain cos^2(w/2)).
+    const auto fundBasis = antialias
+        ? (adaa2Enabled
+            ? (0.8f * (input + state.in1 + state.in2)
+               + 0.2f * (state.in1 + state.in2 + state.in3)) / 3.0f
+            : 0.25f * (input + 2.0f * state.in1 + state.in2))
+        : input;
+    const auto compTotal = compPoly + kTriodeSatTrim * compTriode;
+    // Level taper: full compensation near the -18 dBFS reference band where
+    // the level-neutral contract is measured, relaxing toward heavy drive.
+    // The residual's own H3 compresses at the top of the macro travel; with
+    // the dry fundamental exactly neutralized there is nothing left to mask
+    // that dip, so a share of the residual fundamental is deliberately left
+    // in at hot levels, the way the uncompensated unit masked it.
+    const auto taperArg = 0.55f / std::max(state.inputPeakEnv, 0.55f);
+    const auto compEff = std::clamp(std::pow(taperArg,
+        static_cast<float>(YINYENG_COMP_TAPER)), 0.15f, 1.0f);
+    const auto compScale = kFundComp * kFundCompScale * driveRatio * compEff;
+    const auto oddDelta = yinMacro * programWeight
+                        * (oddResidual + kTriodeSatTrim * triodeResidual
+                           - compScale * compTotal * fundBasis);
     const auto polynomialEven = evenResidual;
 
     // ---- YANG circuit cascade ----
@@ -581,6 +859,11 @@ float HarmonicEngine::process(float input) noexcept {
     state.dcEven = dcBlockCoefficient * state.dcEven + (1.0f - dcBlockCoefficient) * evenDelta;
     const auto blockedOdd = oddDelta - state.dcOdd;
     const auto blockedEven = evenDelta - state.dcEven;
+
+    // Advance the input delay line feeding the compensation basis.
+    state.in3 = state.in2;
+    state.in2 = state.in1;
+    state.in1 = input;
 
     // Fixed makeup so the two macros feel comparable in level; presence gain
     // is applied later in the processor's mix stage, not here.

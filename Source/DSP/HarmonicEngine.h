@@ -36,6 +36,14 @@ public:
     // drive-domain tanh antialiasing is unaffected either way.
     void setAdaa2Enabled(bool enable) noexcept;
 
+    // Stereo program linkage. The processor computes ONE program magnitude
+    // from both channels and feeds the same value to both engines, so a level
+    // difference between left and right cannot split the harmonic density
+    // across the pair. The value replaces the magnitude derived from this
+    // engine's own input; a negative value restores that per-channel
+    // behaviour, which is the standalone/one-channel default.
+    void setLinkedEnvelopeMagnitude(float magnitude) noexcept;
+
 private:
     struct ChannelState {
         float dcOdd = 0.0f;
@@ -56,6 +64,24 @@ private:
         float circuitCoupling = 0.0f;
         float circuitGridCharge = 0.0f;
         float circuitPlateLoad = 0.0f;
+        // Peak envelopes for the YIN fundamental-compensation estimate:
+        // inputPeakEnv tracks the input's fundamental amplitude and
+        // oddDriveEnv tracks the post-ADAA xOdd amplitude, so their ratio is
+        // the drive path's true gain at the program frequency. in1/in2 are
+        // the input delay line feeding the lag-matched subtraction basis.
+        float inputPeakEnv = 0.0f;
+        float oddDriveEnv = 0.0f;
+        float oddPowerEnv = 0.0f;
+        // Calibration for the analytic fundamental predictor: slowly tracks
+        // measured/analytic so the fast analytic estimate only leads while
+        // the measured power envelope is still catching up (attacks). At
+        // steady state it converges to the ratio and the estimate falls back
+        // to the measured value, absorbing the drive ADAA window's
+        // frequency-dependent attenuation exactly.
+        float oddFundCal = 1.0f;
+        float in1 = 0.0f;
+        float in2 = 0.0f;
+        float in3 = 0.0f;
     };
 
     ChannelState state{};
@@ -70,6 +96,9 @@ private:
     float biasAttackCoefficient = 0.0f;
     float biasReleaseCoefficient = 0.0f;
     float biasGlideCoefficient = 0.0f;
+    // Calibration tracker pole for the analytic fundamental estimate,
+    // precomputed in prepare().
+    float oddFundCalCoefficient = 0.0f;
     // Wave 3 triode grid-conduction coefficients, precomputed in prepare().
     float gridAttackCoefficient = 0.0f;
     float gridReleaseCoefficient = 0.0f;
@@ -108,6 +137,10 @@ private:
     AdaaPair adaa{};
     bool antialias = true;
     bool adaa2Enabled = true;
+
+    // Program magnitude supplied by the processor for stereo linkage, or
+    // negative when this engine derives the magnitude from its own input.
+    float linkedEnvelopeMagnitude = -1.0f;
 
     // Deterministic thermal drift of the YANG operating point. Real valve
     // stages wander slowly with temperature; UAD-class emulations reproduce

@@ -70,12 +70,21 @@ float multiplyFinite(float value, float gain) noexcept {
     return value * gain;
 }
 
-// Final wet-path soft ceiling. Auto Gain-off saturation previously peaked
-// around 1.22 on hot tones, so the compensated wet signal is bounded by a
+// Final output soft ceiling. Auto Gain-off saturation previously peaked around
+// 1.22 on hot tones, so the very end of the wet path is bounded by a
 // slope-matched tanh knee: perfectly transparent at or below 0.8, C1-continuous
 // at the knee, and asymptotically limited to 0.98 with no lookahead, delay, or
-// gain smoothing. The dry path is never touched, so full-scale dry material
-// stays bit-transparent.
+// gain smoothing.
+//
+// It sits in the output stage, after the mix and the output trim. Bounding the
+// pre-mix wet branch instead made the input control unusable as a drive
+// control: measured at 48 kHz on a 1 kHz sine, harmonic growth stayed flat to
+// +15 dB input and then jumped from 0.03 dB/dB to 6.69 dB/dB at +16.5 dB with
+// the peak pinned at 0.98. That is this ceiling, not the valve model, becoming
+// the dominant nonlinearity, and the output trim could not recover from it
+// because the clamping was already baked in. Applying the ceiling last keeps
+// the engine's own character at driven settings while still bounding a
+// genuinely overloaded output.
 constexpr float kCeilingKneeTop = 0.8f;
 constexpr float kCeilingRange = 0.18f; // (asymptote 0.98 - knee) sets slope 1 at the knee
 
@@ -264,6 +273,7 @@ void Processor::reset() {
         state = ShapingState{};
     levelMatcher.reset();
     sagEnvelope = 0.0f;
+    linkedDriveMagnitude = 0.0f;
     for (std::size_t finishChannel = 0; finishChannel < shapingStates.size(); ++finishChannel)
         shapingStates[finishChannel].noiseState = finishChannel == 0
             ? kFinishNoiseSeedLeft
@@ -346,6 +356,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
     const auto safeInput = std::isfinite(input) ? input : 0.0f;
     const auto dry = multiplyFinite(safeInput, smoothed.inputGain);
     float wet = dry;
+    // When the harmonic path is disengaged the engine has no drive signal, so
+    // the program tracker keeps running on the dry magnitude instead of
+    // dropping to zero; the linked value stays continuous through a macro ramp.
+    float driveMagnitude = std::isfinite(dry) ? std::abs(dry) : 0.0f;
     if (std::isfinite(dry) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
         auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
 
@@ -386,6 +400,12 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto safeFiltered = std::isfinite(driveFiltered) ? driveFiltered : safePresenceInput;
         const auto shapedInput = safeFiltered
                                * (1.0f - kAttackAttenuation * normalizedAttack);
+        // Report the magnitude this engine actually sees, so the stereo-linked
+        // value the processor shares back is the same quantity the engine
+        // would have derived from its own input.
+        // Guarded because the value is shared with the other channel: one
+        // non-finite sample here must not poison both engines.
+        driveMagnitude = std::isfinite(shapedInput) ? std::abs(shapedInput) : 0.0f;
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput);
         auto residual = shapedWet - shapedInput;
 
@@ -451,7 +471,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto saggedResidual = sagGain * residual;
         wet = std::isfinite(saggedResidual) ? dry + saggedResidual : dry;
     }
-    return ShapedSample{ dry, wet };
+    return ShapedSample{ dry, wet, driveMagnitude };
 }
 
 void Processor::setStereoComponentTolerance(float factor) noexcept {
@@ -480,8 +500,20 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
                     + (1.0f - sagCoefficient) * std::max(safeLeft, safeRight);
         const auto sagGain = 1.0f - 0.15f * std::min(sagEnvelope, 1.0f);
 
+        // Stereo program linkage: both engines receive the same program
+        // magnitude so a level difference between the channels cannot split the
+        // harmonic density between them. The value is the previous sample's
+        // maximum because the drive signal only exists after the shaping
+        // filters have run; one sample of delay is negligible against the
+        // 2-80 ms program envelopes it feeds.
+        for (auto& engine : harmonicEngines)
+            engine.setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
+
         const auto leftShaped = shapeChannel(left[index], 0, smoothed, sagGain);
         const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1, smoothed, sagGain);
+        linkedDriveMagnitude = mono
+            ? leftShaped.driveMagnitude
+            : std::max(leftShaped.driveMagnitude, rightShaped.driveMagnitude);
 
         // Link channels by power, not by their summed waveform. Summing first
         // makes the estimate depend on stereo phase and collapses for an
@@ -500,9 +532,9 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
         const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
-            const auto compensatedWet = softCeiling(multiplyFinite(shaped.wet, compensation));
+            const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
             const auto mixed = shaped.dry * (1.0f - smoothed.mix) + compensatedWet * smoothed.mix;
-            return multiplyFinite(mixed, smoothed.outputGain);
+            return softCeiling(multiplyFinite(mixed, smoothed.outputGain));
         };
 
         left[index] = finishChannel(leftShaped);

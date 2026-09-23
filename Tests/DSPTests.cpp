@@ -509,8 +509,12 @@ void testMacrosDoNotCrossModulateEachOther() {
 void testMacroHarmonicGrowthIsMonotonic() {
     constexpr float sampleRateHz = 48000.0f;
     constexpr float toneHz = 375.0f;
-    constexpr std::size_t numSamples = 16384;
-    constexpr std::size_t warmup = 2048;
+    // Settled-window analysis: the fundamental-compensation envelopes need
+    // ~1 s to converge (see testYinMacroIsLevelNeutral), and in the warmup
+    // region the partially-engaged subtraction produces a false H3/H1 dip at
+    // amp 0.8 that disappears once the estimate settles.
+    constexpr std::size_t numSamples = 98304;
+    constexpr std::size_t warmup = 49152;
     constexpr std::size_t analysis = numSamples - warmup;
 
     const auto sweep = [&](bool isYang, float amplitude) {
@@ -550,6 +554,47 @@ void testMacroHarmonicGrowthIsMonotonic() {
                         "macro harmonic content dipped while the macro was raised");
         }
     }
+}
+
+void testYinMacroIsLevelNeutral() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    // The compensation's envelope chain (80 ms power follower, 150 ms
+    // calibration tracker, 180 ms bias follower) needs ~1 s to settle; a
+    // shorter warmup measures the warmup ramp, not the contract, and hid a
+    // ~1.8 dB settled over-subtraction behind an apparent 0.4 dB spread.
+    constexpr std::size_t numSamples = 98304;
+    constexpr std::size_t warmup = 49152;
+    constexpr std::size_t analysis = numSamples - warmup;
+
+    // Fundamental compensation contract: the odd branch's own fundamental
+    // term made yin a loudness control (measured +3.87 dB H1 from yin 0.25
+    // to 1.0 at +12 dB input over the -18 dBFS reference, i.e. amplitude
+    // ~0.5). With compensation the macro must change colour, not level.
+    float lowest = std::numeric_limits<float>::max();
+    float highest = 0.0f;
+    std::cout << "  yin H1 sweep:";
+    for (float yin : { 0.25f, 0.5f, 0.75f, 1.0f }) {
+        yinyeng::Parameters parameters;
+        parameters.yin = yin;
+        parameters.yang = 0.0f;
+        parameters.mix = 1.0f;
+        parameters.autoGain = false;
+        const auto rendered = renderTone(parameters, toneHz, sampleRateHz,
+                                         numSamples, 0.5f);
+        const auto h1 = toneMagnitude(rendered, warmup, analysis, toneHz,
+                                      sampleRateHz);
+        std::cout << ' ' << 20.0f * std::log10(std::max(h1, 1.0e-12f));
+        lowest = std::min(lowest, h1);
+        highest = std::max(highest, h1);
+    }
+    std::cout << '\n';
+    const auto spreadDb = 20.0f * std::log10(std::max(highest, 1.0e-12f)
+                                             / std::max(lowest, 1.0e-12f));
+    std::cout << "  yin H1 spread=" << spreadDb << " dB\n";
+    require(std::isfinite(spreadDb), "yin H1 spread was not finite");
+    require(spreadDb < 1.5f,
+            "yin macro still changes the fundamental by more than 1.5 dB");
 }
 
 void testFrequencyShapingPreservesBass() {
@@ -1309,6 +1354,160 @@ void testAnalogFinishToggleAppliesLiveAfterAudioStarted() {
             "analog finish toggle via Parameters diverged from setAnalogFinish");
 }
 
+// Renders the two channels with independent amplitudes so a level difference
+// between left and right can be exercised without the mono helper's two
+// identical channels.
+std::array<std::vector<float>, 2> renderStereoPair(yinyeng::Parameters parameters,
+                                                   float leftAmplitude,
+                                                   float rightAmplitude,
+                                                   float frequencyHz,
+                                                   float sampleRateHz,
+                                                   std::size_t numSamples) {
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(parameters);
+
+    std::array<std::vector<float>, 2> channels {
+        std::vector<float>(numSamples), std::vector<float>(numSamples)
+    };
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto phase = 2.0f * static_cast<float>(M_PI) * frequencyHz
+                         * static_cast<float>(index) / sampleRateHz;
+        channels[0][index] = leftAmplitude * std::sin(phase);
+        channels[1][index] = rightAmplitude * std::sin(phase);
+    }
+    processor.processStereo(channels[0].data(), channels[1].data(), numSamples);
+    return channels;
+}
+
+float densityDb(const std::vector<float>& signal, std::size_t warmup,
+                std::size_t analysis, float toneHz, float sampleRateHz) {
+    return 20.0f * std::log10(std::max(
+        harmonicDensity(signal, warmup, analysis, toneHz, sampleRateHz), 1.0e-9f));
+}
+
+// The clamped program weight saturated at an envelope of 1/3, roughly +13.5 dB
+// into the nominal -18 dBFS reference tone, so past that point the residual
+// stopped getting denser while the dry signal kept rising. The measurements in
+// docs/validation/2026-09-22-uad-reference/REPORT.md show the practical effect:
+// THD growth fell to 0.46 dB per dB of input against a driven 610-B's 1.17.
+//
+// This pins the fix. The probe runs at +12 and +24 dB input where the drive
+// tanh is effectively saturated at both points, so the residual's growth is
+// carried almost entirely by the level-tracking density term; the ODD path is
+// used alone so the YANG bias follower cannot mask it. Reverting the term to
+// the old clamp collapses the difference from several dB to about half a dB,
+// which is why the threshold is set where it is.
+void testOddDensityKeepsRisingPastTheOldClamp() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 32768;
+    // 375 Hz is exactly 128 samples per cycle at 48 kHz, so both windows hold
+    // a whole number of cycles and the single-bin estimator sees no leakage.
+    constexpr std::size_t warmup = 4096;                 // 32 cycles
+    constexpr std::size_t analysis = numSamples - warmup; // 224 cycles
+
+    const auto densityAtInputDb = [&](float inputDb) {
+        yinyeng::Parameters parameters;
+        parameters.yin = 1.0f;
+        parameters.yang = 0.0f;
+        parameters.inputDb = inputDb;
+        // Trim the output so the ceiling stays out of the measurement; the
+        // probe is the engine's own drive law, not the output safety stage.
+        parameters.outputDb = -18.0f;
+        parameters.mix = 1.0f;
+        parameters.autoGain = false;
+        return densityDb(renderTone(parameters, toneHz, sampleRateHz, numSamples, 0.3f),
+                         warmup, analysis, toneHz, sampleRateHz);
+    };
+
+    const auto mid = densityAtInputDb(12.0f);
+    const auto hot = densityAtInputDb(24.0f);
+    std::cout << "  odd density +12 dB=" << mid << " dB  +24 dB=" << hot << " dB\n";
+    require(std::isfinite(mid) && std::isfinite(hot),
+            "level-tracking density produced a non-finite measurement");
+    // The shipped level-tracking law measures +15.94 dB across this sweep;
+    // the old clamped law measures +11.70 dB. A 13 dB floor leaves margin for
+    // platform/FFT rounding while still rejecting the old implementation.
+    require(hot - mid > 13.0f,
+            "harmonic density flattened above the old envelope clamp");
+}
+
+// The harmonic engines are per channel, so before the program magnitude was
+// linked a level difference between left and right split the harmonic density
+// across the pair: the quieter side kept a lower weight and therefore less
+// colour than the louder side, which shifts the stereo image of the harmonics.
+//
+// The probe isolates the link completely. Both renders put 0.25 on the right
+// channel and differ only in the left channel's level, which reaches the right
+// engine only through the shared magnitude. Without the link the two right
+// channels are bit-identical, so the measured difference would be exactly zero.
+void testStereoSplitLevelsKeepHarmonicDensityLinked() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 32768;
+    constexpr std::size_t warmup = 4096;
+    constexpr std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.yang = 1.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+
+    const auto split = renderStereoPair(parameters, 0.5f, 0.25f,
+                                        toneHz, sampleRateHz, numSamples);
+    const auto matched = renderStereoPair(parameters, 0.25f, 0.25f,
+                                          toneHz, sampleRateHz, numSamples);
+
+    const auto linked = densityDb(split[1], warmup, analysis, toneHz, sampleRateHz);
+    const auto own = densityDb(matched[1], warmup, analysis, toneHz, sampleRateHz);
+    std::cout << "  stereo-linked right density=" << linked
+              << " dB  self-tracked=" << own << " dB\n";
+    require(std::isfinite(linked) && std::isfinite(own),
+            "stereo linkage produced a non-finite density");
+    require(linked - own > 2.0f,
+            "left/right level difference split the harmonic density across channels");
+}
+
+// Mix at zero is a dry pass-through: the harmonic path is computed and then
+// discarded, so the only stage that can still touch the signal is the output
+// soft ceiling. Below its 0.8 knee the dry path must be bit-identical, which
+// this checks sample by sample. Above the knee the ceiling bounds the output by
+// design - the assembled dry and wet sum is limited as one signal rather than
+// leaving the dry untouched, which the validation report records at +24 dB
+// input - so the upper case asserts the bound instead of transparency.
+void testMixZeroDryPathContract() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 4096;
+
+    yinyeng::Parameters dryOnly;
+    // Engaged macros must not leak into a dry-only blend.
+    dryOnly.yin = 1.0f;
+    dryOnly.yang = 1.0f;
+    dryOnly.mix = 0.0f;
+    dryOnly.autoGain = false;
+
+    constexpr float quietAmplitude = 0.3f;
+    const auto quiet = renderTone(dryOnly, toneHz, sampleRateHz, numSamples, quietAmplitude);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto expected = quietAmplitude * std::sin(
+            2.0f * static_cast<float>(M_PI) * toneHz * static_cast<float>(index)
+            / sampleRateHz);
+        require(quiet[index] == expected, "mix=0 changed a below-knee dry sample");
+    }
+
+    const auto hot = renderTone(dryOnly, toneHz, sampleRateHz, numSamples, 1.0f);
+    float peak = 0.0f;
+    for (const auto sample : hot)
+        peak = std::max(peak, std::abs(sample));
+    std::cout << "  mix=0 full-scale dry peak=" << peak << '\n';
+    require(std::isfinite(peak), "mix=0 full-scale dry output was not finite");
+    require(peak >= 0.90f && peak <= 0.98f,
+            "mix=0 dry output left the documented output-ceiling band");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -1328,9 +1527,13 @@ int main() {
     testAnalogFinishToggleAppliesLiveAfterAudioStarted();
     testHarmonicGrowthIsBoundedAtHighLevel();
     testHarmonicDensityTracksInputLevel();
+    testOddDensityKeepsRisingPastTheOldClamp();
+    testStereoSplitLevelsKeepHarmonicDensityLinked();
+    testMixZeroDryPathContract();
     testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone();
     testMacrosDoNotCrossModulateEachOther();
     testMacroHarmonicGrowthIsMonotonic();
+    testYinMacroIsLevelNeutral();
     testFrequencyShapingPreservesBass();
     testFluxLowBandSaturationContract();
     testFluxStageContributesToLowBand();

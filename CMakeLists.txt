@@ -66,7 +66,48 @@ endif()
 # source edit. 0.35 is the shipped value; changing it changes YANG's harmonic
 # character and must be re-measured with quality/shaper_probe.py.
 set(YINYENG_CIRCUIT_BLEND "0.35" CACHE STRING "YANG WDF circuit blend (0..1)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_CIRCUIT_BLEND=${YINYENG_CIRCUIT_BLEND}f)
+# No f suffix: the sources static_cast the value, and a literal "0f" or "1f"
+# lexes as a malformed octal constant.
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_CIRCUIT_BLEND=${YINYENG_CIRCUIT_BLEND})
+
+# Triode residual trim, exposed so the biased push-pull stage can be isolated
+# from the analytic polynomial residual during diagnosis. 0.55 is the shipped
+# value; changing it changes YIN's harmonic balance.
+set(YINYENG_TRIODE_TRIM "0.55" CACHE STRING "Triode residual trim (0 = polynomial residual only)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_TRIODE_TRIM=${YINYENG_TRIODE_TRIM})
+
+# Level-tracking harmonic density, exposed so a tuning sweep can be built
+# without a source edit. 0 keeps the original clamped weight; higher values let
+# harmonic density keep rising once the old clamp saturated. Changing it changes
+# how the unit responds to drive and must be re-measured with
+# quality/reference/manifests/yinyeng_engine_curve.json.
+set(YINYENG_LEVEL_DENSITY "1.5" CACHE STRING "Level-tracking harmonic density depth (0 = original clamp)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_LEVEL_DENSITY=${YINYENG_LEVEL_DENSITY})
+
+# YIN fundamental compensation, exposed so the level-neutrality change can be
+# measured against the previous behaviour without a source edit. 1.0 subtracts
+# the estimated fundamental of the whole odd branch (polynomial + triode);
+# 0 restores the loudness-coupled macro. Changes H1 vs yin and must be
+# re-measured with quality/reference/manifests/yinyeng_macros.json.
+set(YINYENG_FUND_COMP "1.0" CACHE STRING "YIN fundamental compensation depth (0 = off)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_FUND_COMP=${YINYENG_FUND_COMP})
+
+# Calibration scale on the compensation estimate; centres the residual
+# error of the RMS-based fundamental estimate across the level range.
+set(YINYENG_COMP_SCALE "0.95" CACHE STRING "YIN fundamental compensation calibration scale")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_COMP_SCALE=${YINYENG_COMP_SCALE})
+
+# Exponent on the high-level compensation taper: taperArg^p keeps enough
+# compensation at hot input to pin the fundamental without touching the
+# -18 dBFS reference band.
+set(YINYENG_COMP_TAPER "1.1" CACHE STRING "YIN fundamental compensation taper exponent")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_COMP_TAPER=${YINYENG_COMP_TAPER})
+
+# Odd residual topology experiment. 0 ships the measured tanh->polynomial
+# order; 1 saturates after the polynomial, removing the +19 dB H3
+# interference null at the cost of direct (non-ADAA) evaluation.
+set(YINYENG_ODD_TOPOLOGY "0" CACHE STRING "Odd residual topology (0 = tanh then poly, 1 = poly then tanh)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_ODD_TOPOLOGY=${YINYENG_ODD_TOPOLOGY})
 message(STATUS "YANG circuit blend: ${YINYENG_CIRCUIT_BLEND}")
 if(YINYENG_ENABLE_WDF)
     target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)

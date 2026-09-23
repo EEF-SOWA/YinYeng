@@ -82,6 +82,11 @@ private:
     struct ShapedSample {
         float dry = 0.0f;
         float wet = 0.0f;
+        // Magnitude of the signal handed to the harmonic engine this sample.
+        // The processor takes the maximum across channels and returns it, one
+        // sample later, as the shared program magnitude both engines use, so
+        // the pair cannot drift apart in harmonic density.
+        float driveMagnitude = 0.0f;
     };
 
     void initializeSmoothers() noexcept;
@@ -148,6 +153,9 @@ private:
     // public parameter, dry path and level matcher untouched.
     float sagEnvelope = 0.0f;
     float sagCoefficient = 0.0f;
+    // Shared program magnitude for both harmonic engines: the previous
+    // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.
+    float linkedDriveMagnitude = 0.0f;
     // Wave 4 finish: one-pole coefficient at the open cutoff plus the log
     // ratio toward the damped cutoff, precomputed in prepare().
     float finishOpenCoefficient = 0.0f;
