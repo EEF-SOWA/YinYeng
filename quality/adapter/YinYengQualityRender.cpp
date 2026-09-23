@@ -149,6 +149,20 @@ Options makeOptions(int argc, char** argv) {
     options.parameters.outputDb = parseNumber<float>(values, "output-db", 0.0f);
     options.parameters.autoGain = parseBool(values, "auto-gain", false);
     options.parameters.bypass = parseBool(values, "bypass", false);
+    // Stage isolation switch: antiderivative antialiasing is on by default and
+    // is a public parameter field, so the harness can render the direct
+    // evaluation path to separate shaper/bias behaviour from ADAA behaviour.
+    options.parameters.antialias = parseBool(values, "antialias", true);
+#if YINYENG_RENDER_PLUGIN
+    // The plug-in path drives the processor through the APVTS, so any field
+    // without a public parameter is dropped. Refuse instead of rendering a
+    // different signal than the caller asked for: a silently ignored switch
+    // produced two identical renders that looked like a null result.
+    if (values.find("antialias") != values.end())
+        throw std::runtime_error("--antialias has no public parameter and is ignored by the "
+                                 "plug-in renderer build; configure with "
+                                 "-DYINYENG_BUILD_PLUGIN=OFF for a DSP-only renderer");
+#endif
 
     if (options.sampleRate < 8000.0 || options.sampleRate > 768000.0)
         throw std::runtime_error("sample rate is outside the supported quality-test range");
