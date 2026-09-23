@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "plugin": "uaudio_ua_1176",
+  "format": "VST3",
+  "bundle": "/Library/Audio/Plug-Ins/VST3/uaudio_ua_1176.vst3",
+  "binary": "/Library/Audio/Plug-Ins/VST3/uaudio_ua_1176.vst3/Contents/MacOS/uaudio_ua_1176",
+  "sample_rates": [
+    48000
+  ],
+  "block_sizes": [
+    512
+  ],
+  "channels": 2,
+  "parameter_units": "reaper_normalized_0_to_1",
+  "scenarios": [
+    {
+      "id": "k1176_input_000",
+      "description": "1176 Input=0 at 4:1",
+      "params_normalized": {
+        "0": 0,
+        "4": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "k1176_input_025",
+      "description": "1176 Input=0.25 at 4:1",
+      "params_normalized": {
+        "0": 0.25,
+        "4": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "k1176_input_050",
+      "description": "1176 Input=0.5 at 4:1",
+      "params_normalized": {
+        "0": 0.5,
+        "4": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "k1176_input_075",
+      "description": "1176 Input=0.75 at 4:1",
+      "params_normalized": {
+        "0": 0.75,
+        "4": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "k1176_input_100",
+      "description": "1176 Input=1 at 4:1",
+      "params_normalized": {
+        "0": 1,
+        "4": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "k1176_all_buttons",
+      "description": "1176 Input 0.5, All-Button ratio",
+      "params_normalized": {
+        "0": 0.5,
+        "4": 1
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    }
+  ]
+}

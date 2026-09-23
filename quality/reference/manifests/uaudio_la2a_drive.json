@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "plugin": "uaudio_teletronix_la-2a_tc",
+  "format": "VST3",
+  "bundle": "/Library/Audio/Plug-Ins/VST3/uaudio_teletronix_la-2a_tc.vst3",
+  "binary": "/Library/Audio/Plug-Ins/VST3/uaudio_teletronix_la-2a_tc.vst3/Contents/MacOS/uaudio_teletronix_la-2a_tc",
+  "sample_rates": [
+    48000
+  ],
+  "block_sizes": [
+    512
+  ],
+  "channels": 2,
+  "parameter_units": "reaper_normalized_0_to_1",
+  "scenarios": [
+    {
+      "id": "la2a_nocomp_gain_000",
+      "description": "LA-2A PeakReduction off, Gain=0",
+      "params_normalized": {
+        "0": 0,
+        "1": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "la2a_nocomp_gain_025",
+      "description": "LA-2A PeakReduction off, Gain=0.25",
+      "params_normalized": {
+        "0": 0,
+        "1": 0.25
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "la2a_nocomp_gain_050",
+      "description": "LA-2A PeakReduction off, Gain=0.5",
+      "params_normalized": {
+        "0": 0,
+        "1": 0.5
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "la2a_nocomp_gain_075",
+      "description": "LA-2A PeakReduction off, Gain=0.75",
+      "params_normalized": {
+        "0": 0,
+        "1": 0.75
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "la2a_nocomp_gain_100",
+      "description": "LA-2A PeakReduction off, Gain=1",
+      "params_normalized": {
+        "0": 0,
+        "1": 1
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "la2a_comp_mid",
+      "description": "LA-2A PeakReduction 0.5, Gain 0.5",
+      "params_normalized": {
+        "0": 0.5,
+        "1": 0.5
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "la2a_comp_max",
+      "description": "LA-2A PeakReduction 1.0, Gain 0.5",
+      "params_normalized": {
+        "0": 1,
+        "1": 0.5
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    }
+  ]
+}

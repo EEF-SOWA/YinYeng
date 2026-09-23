@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "plugin": "uaudio_610_a",
+  "format": "VST3",
+  "bundle": "/Library/Audio/Plug-Ins/VST3/uaudio_610_a.vst3",
+  "binary": "/Library/Audio/Plug-Ins/VST3/uaudio_610_a.vst3/Contents/MacOS/uaudio_610_a",
+  "sample_rates": [
+    48000
+  ],
+  "block_sizes": [
+    512
+  ],
+  "channels": 2,
+  "parameter_units": "reaper_normalized_0_to_1",
+  "scenarios": [
+    {
+      "id": "a610_in_hi_level_000",
+      "description": "610-A Input=Hi, Level=0",
+      "params_normalized": {
+        "2": 1,
+        "6": 0
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "a610_in_hi_level_025",
+      "description": "610-A Input=Hi, Level=0.25",
+      "params_normalized": {
+        "2": 1,
+        "6": 0.25
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "a610_in_hi_level_050",
+      "description": "610-A Input=Hi, Level=0.5",
+      "params_normalized": {
+        "2": 1,
+        "6": 0.5
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "a610_in_hi_level_075",
+      "description": "610-A Input=Hi, Level=0.75",
+      "params_normalized": {
+        "2": 1,
+        "6": 0.75
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "a610_in_hi_level_100",
+      "description": "610-A Input=Hi, Level=1",
+      "params_normalized": {
+        "2": 1,
+        "6": 1
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "a610_mic_line_level_050",
+      "description": "610-A Line input, Level 0.5",
+      "params_normalized": {
+        "0": 0,
+        "6": 0.5
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "a610_mic_mic_level_050",
+      "description": "610-A Mic input, Level 0.5",
+      "params_normalized": {
+        "0": 1,
+        "6": 0.5
+      },
+      "signal": {
+        "type": "sine",
+        "freq": 1000,
+        "level_db": -18,
+        "seconds": 1,
+        "sample_rate": 48000
+      },
+      "expect": {
+        "non_finite": {
+          "max": 0
+        }
+      }
+    }
+  ]
+}
