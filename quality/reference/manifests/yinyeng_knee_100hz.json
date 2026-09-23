@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "plugin": "YinYeng",
+  "format": "VST3",
+  "bundle": "/Users/sungha/Library/Audio/Plug-Ins/VST3/YinYeng.vst3",
+  "binary": "/Users/sungha/Library/Audio/Plug-Ins/VST3/YinYeng.vst3/Contents/MacOS/YinYeng",
+  "sample_rates": [48000],
+  "block_sizes": [512],
+  "channels": 2,
+  "parameter_units": "reaper_normalized_0_to_1",
+  "scenarios": [
+    {
+      "id": "yinyeng_knee_9db",
+      "description": "Yin&Yeng balanced macros, input +9 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.6875, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_10p5db",
+      "description": "Yin&Yeng balanced macros, input +10.5 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.71875, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_12db",
+      "description": "Yin&Yeng balanced macros, input +12 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.75, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_13p5db",
+      "description": "Yin&Yeng balanced macros, input +13.5 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.78125, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_15db",
+      "description": "Yin&Yeng balanced macros, input +15 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.8125, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_16p5db",
+      "description": "Yin&Yeng balanced macros, input +16.5 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.84375, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_18db",
+      "description": "Yin&Yeng balanced macros, input +18 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.875, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_19p5db",
+      "description": "Yin&Yeng balanced macros, input +19.5 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.90625, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_21db",
+      "description": "Yin&Yeng balanced macros, input +21 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.9375, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_22p5db",
+      "description": "Yin&Yeng balanced macros, input +22.5 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 0.96875, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    },
+    {
+      "id": "yinyeng_knee_24db",
+      "description": "Yin&Yeng balanced macros, input +24 dB",
+      "params_normalized": {"0": 0.5, "1": 0.5, "2": 1.0, "3": 1, "4": 0.5, "5": 0, "6": 0.5, "7": 0, "8": 0},
+      "signal": {"type": "sine", "freq": 100.0, "level_db": -18.0, "seconds": 1.0, "sample_rate": 48000},
+      "expect": {"non_finite": {"max": 0}}
+    }
+  ]
+}
