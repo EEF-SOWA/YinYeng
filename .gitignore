@@ -16,6 +16,7 @@ Build/
 build/
 build*/
 Distribution/
+dist/
 uishots/
 
 # Large generated review assets stay local; keep their Markdown/CSV evidence.
@@ -24,6 +25,8 @@ docs/ui-skins/*.zip
 docs/sound-quality-review/*.zip
 docs/sound-quality-review/**/*.wav
 docs/sound-quality-review/**/manifest.json
+docs/validation/**/runs/
+*.reapeaks
 
 # REAPER DSP lab private state
 reaper/out/
