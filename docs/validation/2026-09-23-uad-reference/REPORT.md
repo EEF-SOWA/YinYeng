@@ -252,3 +252,14 @@ Yin=Yang=0.5 / Input=+24 dB / Output=0 dB / Auto Gain off.
 - THD는 고 Mix에서 소폭 상승(−7.109 → −7.485 dB) — 이중 knee 제거로 wet이
   포화 곡선의 다른 지점에 도달하기 때문이며, 컬러 ceiling 자체의 동작
   범위 안이다.
+
+### 수정 후 플러그인 검증 게이트 (2026-09-28)
+
+- `pluginval` strictness 5, VST3 후보: **SUCCESS** — 버스 레이아웃(mono/
+  stereo), non-main bus disable/restore, 전체 테스트 통과. 이전 `&` 경로의
+  SIGABRT는 `&` 없는 경로 후보에서 재현되지 않았다.
+- `auval`은 CLI 에이전트 세션에서 AudioComponentRegistrar가 Apple 내장
+  컴포넌트만 반환하는 환경 제약으로 실행 불가 — 시스템 경로의 notarized
+  상용 AU(ANA2, Addictive Keys 등)도 동일하게 목록에 나타나지 않았다.
+  사용자 터미널에서 `auval -v aufx Yy01 Eons` 실행 필요. 새 후보 바이너리는
+  `~/Library/Audio/Plug-Ins/Components` 와 `.../VST3` 에 이미 설치해 두었다.
