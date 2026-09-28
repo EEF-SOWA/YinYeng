@@ -9,6 +9,12 @@
 
 namespace yinyeng {
 
+// Bound a host quality path's output after it downsamples the internal
+// render. Reconstruction filters can ring slightly above a core sample peak;
+// this shared helper keeps the plug-in boundary on the commercial 0.98 output
+// ceiling while passing already-bounded material through untouched.
+float applyOutputCeiling(float value) noexcept;
+
 struct Parameters {
     float yin = 0.0f;
     float yang = 0.0f;

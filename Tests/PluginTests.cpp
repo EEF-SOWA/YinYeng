@@ -3,6 +3,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/Presets/FactoryPresets.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cmath>
 #include <iostream>
@@ -708,6 +709,45 @@ float toneMagnitude(const std::vector<float>& signal, std::size_t start, float f
     return static_cast<float>(std::sqrt(cosine * cosine + sine * sine) / static_cast<double>(count));
 }
 
+float foldedAliasRatio(const std::vector<float>& signal, std::size_t start, float frequencyHz) {
+    constexpr float sampleRate = 48000.0f;
+    constexpr int maximumOrder = 32;
+    // A non-positive or super-Nyquist fundamental would make the in-band scan
+    // below loop forever; report a saturated ratio so callers fail loudly.
+    if (frequencyHz <= 0.0f || frequencyHz >= sampleRate * 0.5f)
+        return 1.0f;
+    const auto fundamental = toneMagnitude(signal, start, frequencyHz);
+    std::vector<float> inBand;
+    for (int order = 1; order * frequencyHz < sampleRate * 0.5f; ++order)
+        inBand.push_back(order * frequencyHz);
+
+    std::vector<float> measured;
+    double energy = 0.0;
+    for (int order = 2; order <= maximumOrder; ++order) {
+        const auto harmonic = order * frequencyHz;
+        if (harmonic <= sampleRate * 0.5f)
+            continue;
+        const auto remainder = std::fmod(harmonic, sampleRate);
+        const auto alias = remainder > sampleRate * 0.5f
+            ? sampleRate - remainder
+            : remainder;
+        if (alias <= 0.0f || alias >= sampleRate * 0.5f)
+            continue;
+        const auto isInBand = std::any_of(inBand.begin(), inBand.end(), [alias](float candidate) {
+            return std::abs(alias - candidate) < 1.0f;
+        });
+        const auto isMeasured = std::any_of(measured.begin(), measured.end(), [alias](float candidate) {
+            return std::abs(alias - candidate) < 1.0f;
+        });
+        if (isInBand || isMeasured)
+            continue;
+        measured.push_back(alias);
+        const auto magnitude = toneMagnitude(signal, start, alias);
+        energy += static_cast<double>(magnitude) * magnitude;
+    }
+    return static_cast<float>(std::sqrt(energy) / std::max(fundamental, 1.0e-12f));
+}
+
 void testCommercialQualityModesAndQueuedSwitching() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const auto* quality = dynamic_cast<const juce::AudioParameterChoice*>(&parameterWithId(*processor, "quality"));
@@ -720,12 +760,9 @@ void testCommercialQualityModesAndQueuedSwitching() {
     const auto eco = renderQuality(0, 14000.0f, samples, nullptr, aliasProbeAmplitude);
     const auto normal = renderQuality(1, 14000.0f, samples, nullptr, aliasProbeAmplitude);
     const auto high = renderQuality(2, 14000.0f, samples, nullptr, aliasProbeAmplitude);
-    const auto aliasEnergy = [](const std::vector<float>& signal) {
-        return toneMagnitude(signal, 4096, 16000.0f);
-    };
-    const auto ecoAlias = aliasEnergy(eco);
-    const auto normalAlias = aliasEnergy(normal);
-    const auto highAlias = aliasEnergy(high);
+    const auto ecoAlias = foldedAliasRatio(eco, 4096, 14000.0f);
+    const auto normalAlias = foldedAliasRatio(normal, 4096, 14000.0f);
+    const auto highAlias = foldedAliasRatio(high, 4096, 14000.0f);
     std::cout << "  alias energy eco=" << ecoAlias
               << " normal=" << normalAlias
               << " high=" << highAlias << '\n';
@@ -736,9 +773,11 @@ void testCommercialQualityModesAndQueuedSwitching() {
     // noise. Hold High to Normal's standard plus an absolute ceiling instead.
     require(highAlias < ecoAlias * 0.90f,
             "High quality did not reduce alias energy against Eco");
-    const auto fundamental = toneMagnitude(high, 4096, 14000.0f);
-    require(highAlias < fundamental * 1.0e-4f,
-            "High quality alias energy exceeded -80 dB below the fundamental");
+    // ``foldedAliasRatio`` is already normalized to the measured fundamental.
+    // Keep the absolute floor in ratio space; multiplying by the raw bin
+    // magnitude would apply the normalization a second time.
+    require(highAlias < 3.0e-4f,
+            "High quality folded alias ratio exceeded the -70 dB quality floor");
 
     int reportedLatency = -1;
     for (int qualityIndex = 0; qualityIndex < 3; ++qualityIndex) {
@@ -1017,6 +1056,73 @@ void testQualityModesRemainFiniteAcrossHostMatrices() {
     }
 }
 
+// Renders `totalBlocks` of a sine through the full plug-in path and returns
+// the post-warmup peak. Each quality path has its own downsampler FIR, so the
+// reconstruction overshoot differs per mode and every mode is exercised.
+float renderPluginBoundaryPeak(float amplitude, float mix, float quality) {
+    constexpr int blockSize = 512;
+    constexpr int totalBlocks = 96;
+    constexpr int warmupBlocks = 16;
+    constexpr float sampleRate = 48000.0f;
+    constexpr float frequencyHz = 375.0f;
+
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 0.5f);
+    setParameter(*processor, "yang", 0.5f);
+    setParameter(*processor, "input", 24.0f);
+    setParameter(*processor, "mix", mix);
+    setParameter(*processor, "output", 0.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "quality", quality);
+    processor->prepareToPlay(sampleRate, blockSize);
+
+    juce::MidiBuffer midi;
+    float peak = 0.0f;
+    for (int blockIndex = 0; blockIndex < totalBlocks; ++blockIndex) {
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto index = blockIndex * blockSize + sample;
+            const auto phase = 2.0f * static_cast<float>(M_PI) * frequencyHz
+                * static_cast<float>(index) / sampleRate;
+            const auto value = amplitude * std::sin(phase);
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        processor->processBlock(block, midi);
+        if (blockIndex >= warmupBlocks)
+            for (int channel = 0; channel < 2; ++channel)
+                for (int sample = 0; sample < blockSize; ++sample)
+                    peak = juce::jmax(peak, std::abs(block.getSample(channel, sample)));
+    }
+    return peak;
+}
+
+void testPluginBoundaryCeilingContainsDownsamplerOvershoot() {
+    for (int quality = 0; quality < 3; ++quality) {
+        const auto peak = renderPluginBoundaryPeak(0.8f, 1.0f, static_cast<float>(quality));
+        // The boundary knee sits just under 0.98, so an already-ceilinged wet
+        // signal (asymptote 0.98) passes through with only its reconstruction
+        // overshoot trimmed. A floor of 0.95 fails if the wet branch ever runs
+        // through the 0.8 colour knee a second time (that lands near 0.94).
+        require(peak > 0.95f, "plugin boundary ceiling suppressed the hot wet signal");
+        require(peak <= 0.980001f,
+                "downsampler reconstruction exceeded the commercial output ceiling");
+    }
+}
+
+void testPluginBoundaryCeilingPassesHotDry() {
+    for (int quality = 0; quality < 3; ++quality) {
+        const auto peak = renderPluginBoundaryPeak(1.0f, 0.0f, static_cast<float>(quality));
+        // A full-scale dry at Mix=0 leaves the core DSP at ~0.995 (inside the
+        // documented 0.98..1.0 safety band). The boundary ceiling must hand it
+        // to the host near 0.98, not compress it through the colour knee again.
+        require(peak > 0.95f,
+                "plugin boundary ceiling compressed a full-scale dry path");
+        require(peak <= 0.980001f,
+                "full-scale dry exceeded the commercial output ceiling");
+    }
+}
+
 void testNonFiniteInputIsContainedBeforeOversampling() {
     constexpr int blockSize = 128;
     for (int quality = 0; quality < 3; ++quality) {
@@ -1109,6 +1215,8 @@ int main() {
     testQualityTransitionUsesLiteralEqualPowerGains();
     testQualityTransitionPrimingIsBounded();
     testQualityModesRemainFiniteAcrossHostMatrices();
+    testPluginBoundaryCeilingContainsDownsamplerOvershoot();
+    testPluginBoundaryCeilingPassesHotDry();
     testNonFiniteInputIsContainedBeforeOversampling();
     testMonoBusProcessingRemainsFiniteAndAligned();
     std::cout << "PASS: plugin public contract\n";

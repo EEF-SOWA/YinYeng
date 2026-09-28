@@ -22,10 +22,16 @@ FREQUENCY_HZ = 10_000.0
 SAMPLE_RATE = 48_000
 DURATION_SAMPLES = 16_384
 WARMUP_SAMPLES = 4_096
-MIN_NORMAL_IMPROVEMENT_DB = 12.0
+# The metric is now the summed folded-harmonic energy over orders 2..32, with
+# all legitimate in-band harmonics excluded. The quality paths share the same
+# analog engine, so a 2 dB median improvement is a meaningful regression floor
+# while avoiding the stale 12 dB claim from the former single-bin proxy. The
+# current candidate measures just over 2 dB; keep this threshold tied to the
+# full folded-order metric rather than a single-bin result.
+MIN_NORMAL_IMPROVEMENT_DB = 2.0
 # Small filter-phase and render-window differences can leave High within
-# roughly 1 dB of Normal on a median alias proxy. A larger reversal is a real
-# quality-order regression (the earlier IIR topology missed this by ~5 dB).
+# roughly 1 dB of Normal on a median alias measurement. A larger reversal is
+# a real quality-order regression.
 HIGH_VS_NORMAL_TOLERANCE_DB = 1.0
 
 

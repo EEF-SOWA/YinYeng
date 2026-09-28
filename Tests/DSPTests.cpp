@@ -1504,8 +1504,53 @@ void testMixZeroDryPathContract() {
         peak = std::max(peak, std::abs(sample));
     std::cout << "  mix=0 full-scale dry peak=" << peak << '\n';
     require(std::isfinite(peak), "mix=0 full-scale dry output was not finite");
-    require(peak >= 0.90f && peak <= 0.98f,
-            "mix=0 dry output left the documented output-ceiling band");
+    require(peak >= 0.98f && peak <= 1.0f,
+            "mix=0 dry output left the documented safety-ceiling band");
+}
+
+void testInputTrimDoesNotBoostDryBlend() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 4096;
+
+    yinyeng::Parameters dryOnly;
+    dryOnly.yin = 1.0f;
+    dryOnly.yang = 1.0f;
+    dryOnly.inputDb = 24.0f;
+    dryOnly.mix = 0.0f;
+    dryOnly.autoGain = false;
+    const auto output = renderTone(dryOnly, toneHz, sampleRateHz, numSamples, 0.3f);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto expected = 0.3f * std::sin(
+            2.0f * static_cast<float>(M_PI) * toneHz * static_cast<float>(index)
+            / sampleRateHz);
+        require(output[index] == expected,
+                "input trim changed the dry signal when Mix was zero");
+    }
+}
+
+void testParallelMixAvoidsDryWetCeilingIntermodulation() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 32768;
+    constexpr std::size_t warmup = 4096;
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 0.5f;
+    parameters.yang = 0.5f;
+    parameters.inputDb = 24.0f;
+    parameters.mix = 0.5f;
+    parameters.autoGain = false;
+    const auto output = renderTone(parameters, toneHz, sampleRateHz, numSamples, 0.8f);
+    const auto peak = peakMagnitude(output, warmup, numSamples - warmup);
+    const auto density = harmonicDensity(output, warmup, numSamples - warmup,
+                                         toneHz, sampleRateHz);
+    std::cout << "  mix=0.5 hot peak=" << peak
+              << " harmonic density=" << density << '\n';
+    require(peak < 0.95f,
+            "parallel hot blend was driven into the final safety ceiling");
+    require(density < 0.35f,
+            "parallel hot blend retained dry/wet ceiling intermodulation");
 }
 
 int main() {
@@ -1530,6 +1575,8 @@ int main() {
     testOddDensityKeepsRisingPastTheOldClamp();
     testStereoSplitLevelsKeepHarmonicDensityLinked();
     testMixZeroDryPathContract();
+    testInputTrimDoesNotBoostDryBlend();
+    testParallelMixAvoidsDryWetCeilingIntermodulation();
     testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone();
     testMacrosDoNotCrossModulateEachOther();
     testMacroHarmonicGrowthIsMonotonic();

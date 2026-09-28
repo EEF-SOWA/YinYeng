@@ -99,3 +99,116 @@ THD(dB) / 출력 레벨(dB) 기울기, 1 kHz −18 dBFS, 입력 +9…+24 dB:
 
 설치본 VST3 렌더, 서명·공증, DAW 재생, 레벨 매칭 블라인드 청취 — 별도
 단계. `evidence/SHA256SUMS.txt`에 증거 CSV 해시 기록.
+
+## D. 현재 고정 후보 — 2026-09-23 추가 검증
+
+위의 `/tmp/yinyeng-plugin` 수치는 이전 후보의 역사적 기록이다. 아래는 이번
+변경을 포함해 앰퍼샌드가 없는 out-of-tree 경로에서 다시 빌드한 현재 후보의
+증거이며, 설치하지 않았다.
+
+### 후보 소스·빌드 일치
+
+- 후보 경로: `/private/tmp/yinyeng-uad-candidate`.
+- arm64 / Release / WDF ON / plugin ON.
+- WDF는 네트워크 fetch 대신 로컬
+  `build-uad-ref/_deps/chowdsp_wdf-src`를 override했다.
+- `eon_dsp` revision: `41f2b23c51ca7525d4dea734471fe266c17a855b`.
+- 후보 노브: `CIRCUIT_BLEND=0.35`, `LEVEL_DENSITY=1.0`,
+  `TRIODE_TRIM=0.55`, `FUND_COMP=1.0`, `COMP_SCALE=0.95`,
+  `COMP_TAPER=1.1`, `ODD_TOPOLOGY=0`.
+- `YinYengDSP.cpp` 소스 SHA-256:
+  `a49f511df353f7d871358187cdf8a81b1231829322d9d831b2ff8190c163daba`.
+- 후보 `YinYengDSP.cpp.o` SHA-256:
+  `1e590a87e2c023252e7683544ec7f190d12873451367dc0994ef074a6c9c21bd`.
+  소스는 23:38:19, 오브젝트는 23:38:24에 기록되어 stale object가 아님을
+  확인했다.
+
+### 출력 ceiling 재현 및 수정
+
+동일한 48 kHz / 512-sample block / 375 Hz / 0.8 amplitude / Yin=Yang=0.5 /
+Input=+24 dB / Auto Gain off 조건에서 DSP-only 경로의 Mix=1 peak는
+`0.9799999`였다. 반면 플러그인 경로는 96 kHz 코어 뒤 JUCE FIR 다운샘플
+재구성 peak가 `1.0113276`까지 올라갔다. stale binary가 아니라 다운샘플러
+경계의 overshoot였다.
+
+`applyOutputCeiling()`을 다운샘플 후, bypass blend 전에 적용해 처리 경로만
+다시 제한했다. 현재 플러그인 후보의 tail peak / THD는 다음과 같다.
+
+| Mix | peak | THD |
+| ---: | ---: | ---: |
+| 0.00 | 0.7996413 | −146.714 dB |
+| 0.25 | 0.8437942 | −16.404 dB |
+| 0.50 | 0.8829762 | −11.336 dB |
+| 0.75 | 0.9142007 | −8.615 dB |
+| 1.00 | 0.9486015 | −7.109 dB |
+
+이 경계 조건을 `YinYengPluginTests`의 회귀 테스트로 고정했으며, public
+parameter ID/order와 preset state contract는 변경하지 않았다.
+
+### 품질 순서와 테스트
+
+- 후보 CTest: **11/11 통과**, 최종 실행 6.95 s.
+- 동일 소스 DSP-only CTest: **6/6 통과**.
+- Python quality tests: **60/60 통과**.
+- audio-quality-gate tests: **12/12 통과**.
+- QualityOrdering 5회 반복: Eco `−71.968842`, Normal `−74.053619`,
+  High `−78.263040 dB`; Normal 개선 `2.084777 dB`, High 개선 `6.294198 dB`,
+  모든 측정의 `σ=0`. 따라서 현재 전체 folded-order metric(2~32차, 실제
+  in-band harmonic 제외)의 상용 회귀 기준을 `2 dB`로 기록했다. 이전
+  `12 dB` 조건은 단일-bin proxy였으므로 현재 metric과 직접 비교하지 않는다.
+- `YinYengPluginTests` folded alias ratio:
+  Eco `0.000512898`, Normal `0.000250447`, High `0.000127523`.
+  High floor `3e-4`는 이미 fundamental로 정규화된 ratio이며 약
+  `−70.46 dB` relative-to-fundamental이다. 이전 테스트의 raw fundamental을
+  다시 곱하던 이중 정규화를 제거했다.
+
+### 후보 산출물과 외부 validator
+
+| artifact | SHA-256 | architecture |
+| --- | --- | --- |
+| VST3 inner executable | `47f34eed8df9b10699d4471ccc6f1db5464f562fe87466f5fd55d8eddb2bc540` | arm64 |
+| AU inner executable | `31cc839c216c7719a51a9b0af130fd7f9a6b746f50882f23db62a0f7eab008bc` | arm64 |
+| Standalone executable | `7d1f09486d4a3adb27b43b30a861af06a939e153219c8b79182f70cd41e83fa4` | arm64 |
+
+- 설치 VST3는 `6b9a6ee3c4610b4288badc7422e07a43a432d8129753d5b7f1bed5843aee4bdf`,
+  설치 AU는 `e931d48cb2e799c9cc933d88f7dff3fc964f4f01fd6146b5189921cebecc06e9`로
+  시작·종료 해시가 동일했다.
+- `pluginval` 실행파일은 발견했지만 `--help` 및 후보 VST3/AU validation이
+  출력 없이 exit `134`(SIGABRT)로 종료되어 **통과로 기록하지 않는다**.
+- `auval -v aufx Yy01 Eons`는 설치본을 찾지 못해 `-50 / didn't find the
+  component`로 실패했다. 후보 AU를 설치해 우회하지 않았다.
+- 현재 후보에 대한 Ableton Live, REAPER load/automation/recall, 실제
+  listening은 **미수행/미검증**이다. 이전 해시의 host/listening 자료는 재사용하지
+  않는다.
+
+## E. 2026-09-24 Ableton Live 후보 로드 스모크
+
+D의 기록은 2026-09-23 당시 후보를 설치하지 않은 상태를 기준으로 한다. 다음은
+2026-09-24에 현재 후보를 사용자 플러그인 경로에 임시 설치한 뒤 Ableton Live에서
+확인한 별도 host-load 증거다.
+
+- Host: Ableton Live 12 Suite `12.4.5 (2026-08-19_225ce5e356)`, arm64 실행.
+- Audio settings: `44.1 kHz`, `256 samples` buffer.
+- 현재 사용자 설치 VST3 inner executable SHA-256:
+  `47f34eed8df9b10699d4471ccc6f1db5464f562fe87466f5fd55d8eddb2bc540`.
+- 현재 사용자 설치 AU inner executable SHA-256:
+  `31cc839c216c7719a51a9b0af130fd7f9a6b746f50882f23db62a0f7eab008bc`.
+- 사용자 설치 경로: `~/Library/Audio/Plug-Ins/VST3/YinYeng.vst3` 및
+  `~/Library/Audio/Plug-Ins/Components/YinYeng.component`.
+- 기존 Universal2 설치본은
+  `/private/tmp/yinyeng-ableton-before-20260924/`에 백업했다.
+- Live plugin database에는 `YinYeng` VST3가 두 경로로 등록돼 있었다. 하나는
+  기존 `.worktrees/.../candidate` 경로, 다른 하나는 현재 사용자 설치 경로다.
+  브라우저의 두 번째 항목을 선택해 현재 후보를 명시적으로 로드했다.
+- 결과: Live Device View에 `YinYeng`가 생성되고, 현재 소스와 일치하는
+  `Yin`, `Yang`, `Input`, `Mix`, `Output`, `Auto Gain`, `Quality`,
+  `Analog Finish` 파라미터가 열거됐다. `Bypass`는 Live의 특수 bypass
+  파라미터로 호스트 노출된다. 로드 중 crash/error dialog는 없었다.
+- Live CPU meter 관찰값은 디바이스 추가 후 `4%`, 현재 후보를 추가한 뒤
+  `6%`였다. 이는 짧은 UI 관찰값이며 sustained CPU benchmark가 아니다.
+- 두 YinYeng 인스턴스를 현재 `Untitled` Set에 추가했지만 Set은 저장하지 않았다.
+
+이 게이트는 **Ableton load/parameter-enumeration smoke pass**다. 실제 오디오
+재생·청취, 파라미터 자동화, 저장 후 재오픈 리콜, 장시간 CPU/dropout 측정은
+아직 미검증이다. 또한 Live가 두 개의 중복 VST3 경로를 보여주므로, 정식 배포 전
+중복 경로 제거와 한 개의 Universal2 후보로 다시 확인해야 한다.

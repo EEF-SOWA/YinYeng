@@ -251,6 +251,16 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         }
     }
 
+    // The quality path's downsampler is outside the core DSP ceiling and can
+    // reconstruct a narrow peak a few percent above the bounded 2x signal.
+    // Catch that interpolation overshoot before the bypass blend; a true
+    // bypass therefore remains a unity dry path, while processed output keeps
+    // the same wet-branch ceiling as the standalone DSP.
+    for (int channel = 0; channel < channels; ++channel)
+        for (int sample = 0; sample < samples; ++sample)
+            outputScratch.setSample(channel, sample,
+                                    yinyeng::applyOutputCeiling(outputScratch.getSample(channel, sample)));
+
     const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
     for (int sample = 0; sample < samples; ++sample) {
         bypassDryMix += std::copysign(juce::jmin(bypassMixStep, std::abs(targetBypassMix - bypassDryMix)),

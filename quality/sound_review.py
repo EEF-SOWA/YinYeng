@@ -129,27 +129,31 @@ def analyse_tone(
 
 
 def analyse_alias(
-    signal: list[float], sample_rate: float, frequency_hz: float, *, harmonic_limit: int = 9
+    signal: list[float], sample_rate: float, frequency_hz: float, *, harmonic_limit: int = 32
 ) -> dict[str, float]:
     if frequency_hz <= 0.0 or frequency_hz >= sample_rate * 0.5:
         raise ValueError("fundamental must be between zero and Nyquist")
     fundamental = _tone_magnitude(signal, sample_rate, frequency_hz)
     alias_energy = 0.0
     measured: set[float] = set()
-    in_band = {
-        round(frequency_hz * order, 6)
-        for order in range(1, harmonic_limit + 1)
-        if frequency_hz * order < sample_rate * 0.5
-    }
+    # Exclude every legitimate in-band harmonic, not only the first
+    # ``harmonic_limit`` orders. A high-order folded component can land on a
+    # real H10+ bin and must not be counted as alias energy just because the
+    # measurement's alias scan is wider than the old H1-H9 report.
+    in_band = set()
+    order = 1
+    while frequency_hz * order < sample_rate * 0.5:
+        in_band.add(round(frequency_hz * order, 6))
+        order += 1
     for order in range(2, harmonic_limit + 1):
         harmonic_hz = frequency_hz * order
         if harmonic_hz <= sample_rate * 0.5:
             continue
         alias_hz = fold_frequency(harmonic_hz, sample_rate)
-        if alias_hz <= 0.0 or alias_hz >= sample_rate * 0.5 or abs(alias_hz - frequency_hz) < 1.0:
+        if alias_hz <= 0.0 or alias_hz >= sample_rate * 0.5:
             continue
         key = round(alias_hz, 6)
-        if key in measured or key in in_band:
+        if key in measured or any(abs(alias_hz - candidate) < 1.0 for candidate in in_band):
             continue
         measured.add(key)
         magnitude = _tone_magnitude(signal, sample_rate, alias_hz)

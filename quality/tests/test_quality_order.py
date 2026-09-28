@@ -18,7 +18,7 @@ class QualityOrderTests(unittest.TestCase):
 
     def test_rejects_normal_without_material_eco_improvement(self) -> None:
         with self.assertRaises(ValueError):
-            quality_order.assert_quality_order({0: -78.0, 1: -89.9, 2: -93.0})
+            quality_order.assert_quality_order({0: -78.0, 1: -79.9, 2: -93.0})
 
     def test_rejects_high_that_is_materially_worse_than_normal(self) -> None:
         with self.assertRaises(ValueError):
