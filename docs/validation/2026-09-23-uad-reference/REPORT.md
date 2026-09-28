@@ -212,3 +212,43 @@ D의 기록은 2026-09-23 당시 후보를 설치하지 않은 상태를 기준�
 재생·청취, 파라미터 자동화, 저장 후 재오픈 리콜, 장시간 CPU/dropout 측정은
 아직 미검증이다. 또한 Live가 두 개의 중복 VST3 경로를 보여주므로, 정식 배포 전
 중복 경로 제거와 한 개의 Universal2 후보로 다시 확인해야 한다.
+
+## F. 경계 ceiling 수정 후 재측정 — 2026-09-28
+
+D의 표는 컬러 knee(0.8)를 플러그인 경계에 재적용하던 수정 전 후보의
+기록이다. `applyOutputCeiling`이 전용 얕은 knee(`kBoundaryKneeTop=0.961`,
+`kBoundaryRange=0.019`, asymptote 정확히 0.98)를 쓰도록 바뀐 후보를
+`&` 없는 경로 `/private/tmp/yinyeng-ceilfix`에서 다시 빌드해 동일 조건으로
+재측정했다. 소스는 커밋 `1073fd3` 기준, `YinYengDSP.cpp` SHA-256
+`140652248ed5cf96bf7f305fe27cd910717e5d3b049c40321cc3f39719f60e14`.
+
+### 후보 빌드·테스트
+
+- arm64 / Release / WDF ON / plugin ON.
+- 후보 CTest: **11/11 통과** — `&` 없는 경로라 `YinYengVST3Manifest`도
+  이번에는 정상 실행·통과했다.
+
+### Mix 스윕 tail peak / THD (Quality=Normal)
+
+동일 조건: 48 kHz / 512-sample block / 375 Hz / 0.8 amplitude /
+Yin=Yang=0.5 / Input=+24 dB / Output=0 dB / Auto Gain off.
+
+| Mix | peak | THD |
+| ---: | ---: | ---: |
+| 0.00 | 0.7996413 | −152.447 dB |
+| 0.25 | 0.8446906 | −16.726 dB |
+| 0.50 | 0.8897397 | −11.706 dB |
+| 0.75 | 0.9347888 | −9.110 dB |
+| 1.00 | 0.9799424 | −7.485 dB |
+
+### 수정 전후 비교
+
+- Mix=1 peak 0.9486 → **0.9799**: wet 컬러 ceiling의 0.98 asymptote가 경계를
+  통과해 그대로 유지된다. 다운샘플러 재구성 overshoot는 여전히 ≤0.98로
+  제한된다(경계 테스트가 세 품질 경로 모두에 대해 고정).
+- Mix<1 블렌드는 in-range에서 무통과다(0.50: 0.883 → 0.890).
+- Mix=0 dry는 경계를 거쳐도 순수 dry로 유지 — THD −152.4 dB
+  (정수 사이클 윈도 기준).
+- THD는 고 Mix에서 소폭 상승(−7.109 → −7.485 dB) — 이중 knee 제거로 wet이
+  포화 곡선의 다른 지점에 도달하기 때문이며, 컬러 ceiling 자체의 동작
+  범위 안이다.
