@@ -108,6 +108,24 @@ target_compile_definitions(YinYengDSP PUBLIC YINYENG_COMP_TAPER=${YINYENG_COMP_T
 # interference null at the cost of direct (non-ADAA) evaluation.
 set(YINYENG_ODD_TOPOLOGY "0" CACHE STRING "Odd residual topology (0 = tanh then poly, 1 = poly then tanh)")
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_ODD_TOPOLOGY=${YINYENG_ODD_TOPOLOGY})
+
+# Reject unsupported build-time voicings instead of silently clipping them in
+# the DSP or accepting a value that only fails when the C++ target compiles.
+function(yinyeng_check_tuning_range name minimum maximum)
+    if(NOT "${${name}}" MATCHES "^(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$")
+        message(FATAL_ERROR "${name} must be a number in [${minimum}, ${maximum}]")
+    endif()
+    if(${name} LESS minimum OR ${name} GREATER maximum)
+        message(FATAL_ERROR "${name}=${${name}} is outside [${minimum}, ${maximum}]")
+    endif()
+endfunction()
+
+yinyeng_check_tuning_range(YINYENG_CIRCUIT_BLEND 0 1)
+yinyeng_check_tuning_range(YINYENG_LEVEL_DENSITY 0 1.5)
+yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
+if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
+    message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")
+endif()
 message(STATUS "YANG circuit blend: ${YINYENG_CIRCUIT_BLEND}")
 if(YINYENG_ENABLE_WDF)
     target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)
