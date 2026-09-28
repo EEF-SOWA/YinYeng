@@ -1,0 +1,51 @@
+{
+  "patcher": {
+    "fileversion": 1,
+    "appversion": {"major": 8, "minor": 5, "revision": 0, "architecture": "x64", "modernui": 1},
+    "classnamespace": "box",
+    "rect": [80.0, 80.0, 980.0, 650.0],
+    "openinpresentation": 1,
+      "boxes": [
+      {"box": {"id": "obj-js", "maxclass": "newobj", "numinlets": 1, "numoutlets": 3, "outlettype": ["anything", "anything", "anything"], "patching_rect": [40.0, 40.0, 150.0, 22.0], "text": "js js/blind_ab.js"}},
+      {"box": {"id": "obj-load", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [40.0, 90.0, 210.0, 22.0], "presentation": 1, "presentation_rect": [40.0, 40.0, 420.0, 22.0], "text": "load /path/to/ableton/out/run-001"}},
+      {"box": {"id": "obj-status", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [240.0, 40.0, 360.0, 22.0], "presentation": 1, "presentation_rect": [40.0, 75.0, 620.0, 22.0], "text": "status"}},
+      {"box": {"id": "obj-read", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["list", "bang"], "patching_rect": [240.0, 90.0, 170.0, 22.0], "text": "polybuffer~ yinyeng_ab"}},
+      {"box": {"id": "obj-groove", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [240.0, 205.0, 120.0, 22.0], "text": "groove~ yinyeng_ab"}},
+      {"box": {"id": "obj-plugout", "maxclass": "newobj", "numinlets": 2, "numoutlets": 0, "patching_rect": [240.0, 265.0, 100.0, 22.0], "text": "plugout~"}},
+      {"box": {"id": "obj-comment", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [40.0, 330.0, 820.0, 45.0], "presentation": 1, "presentation_rect": [40.0, 110.0, 820.0, 45.0], "text": "Load a run directory with: load <ableton/out/run-001>. A/B restart one anonymous excerpt from zero. File access and polybuffer~ routing require manual Live verification."}},
+      {"box": {"id": "obj-a", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [40.0, 410.0, 80.0, 22.0], "presentation": 1, "presentation_rect": [40.0, 180.0, 80.0, 22.0], "text": "listen A"}},
+      {"box": {"id": "obj-b", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [130.0, 410.0, 80.0, 22.0], "presentation": 1, "presentation_rect": [130.0, 180.0, 80.0, 22.0], "text": "listen B"}},
+      {"box": {"id": "obj-stop", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [220.0, 410.0, 55.0, 22.0], "presentation": 1, "presentation_rect": [220.0, 180.0, 55.0, 22.0], "text": "stop"}},
+      {"box": {"id": "obj-prev", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [285.0, 410.0, 55.0, 22.0], "presentation": 1, "presentation_rect": [285.0, 180.0, 55.0, 22.0], "text": "prev"}},
+      {"box": {"id": "obj-next", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [350.0, 410.0, 55.0, 22.0], "presentation": 1, "presentation_rect": [350.0, 180.0, 55.0, 22.0], "text": "next"}},
+      {"box": {"id": "obj-vote-a", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [415.0, 410.0, 90.0, 22.0], "presentation": 1, "presentation_rect": [420.0, 180.0, 90.0, 22.0], "text": "vote A"}},
+      {"box": {"id": "obj-vote-b", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [515.0, 410.0, 90.0, 22.0], "presentation": 1, "presentation_rect": [520.0, 180.0, 90.0, 22.0], "text": "vote B"}},
+      {"box": {"id": "obj-tie", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [615.0, 410.0, 80.0, 22.0], "presentation": 1, "presentation_rect": [620.0, 180.0, 80.0, 22.0], "text": "vote tie"}},
+      {"box": {"id": "obj-c1", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [705.0, 410.0, 90.0, 22.0], "presentation": 1, "presentation_rect": [40.0, 220.0, 90.0, 22.0], "text": "confidence 1"}},
+      {"box": {"id": "obj-c2", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [805.0, 410.0, 90.0, 22.0], "presentation": 1, "presentation_rect": [140.0, 220.0, 90.0, 22.0], "text": "confidence 2"}},
+      {"box": {"id": "obj-c3", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [40.0, 450.0, 90.0, 22.0], "presentation": 1, "presentation_rect": [240.0, 220.0, 90.0, 22.0], "text": "confidence 3"}},
+      {"box": {"id": "obj-note", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [140.0, 450.0, 150.0, 22.0], "presentation": 1, "presentation_rect": [340.0, 220.0, 250.0, 22.0], "text": "note one-line note"}},
+      {"box": {"id": "obj-audio-note", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [40.0, 500.0, 820.0, 60.0], "presentation": 1, "presentation_rect": [40.0, 270.0, 820.0, 60.0], "text": "Development skeleton: replace message controls with live.text/live.menu/textedit in presentation mode. Keep buttons alongside key handling. Do not expose source labels or private/key.json."}}
+    ],
+    "lines": [
+      {"patchline": {"source": ["obj-load", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-js", 0], "destination": ["obj-status", 0]}},
+      {"patchline": {"source": ["obj-js", 2], "destination": ["obj-read", 0]}},
+      {"patchline": {"source": ["obj-js", 1], "destination": ["obj-groove", 0]}},
+      {"patchline": {"source": ["obj-groove", 0], "destination": ["obj-plugout", 0]}},
+      {"patchline": {"source": ["obj-groove", 1], "destination": ["obj-plugout", 1]}},
+      {"patchline": {"source": ["obj-a", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-b", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-stop", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-prev", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-next", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-vote-a", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-vote-b", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-tie", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-c1", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-c2", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-c3", 0], "destination": ["obj-js", 0]}},
+      {"patchline": {"source": ["obj-note", 0], "destination": ["obj-js", 0]}}
+    ]
+  }
+}
