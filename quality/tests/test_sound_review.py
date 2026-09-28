@@ -77,6 +77,19 @@ class SoundReviewTests(unittest.TestCase):
         metrics = sound_review.analyse_alias(signal, rate, frequency)
         self.assertLess(metrics["alias_ratio"], 1.0e-9)
 
+    def test_alias_analysis_scans_high_orders_without_counting_high_in_band_harmonics(self) -> None:
+        rate = 48_000.0
+        frequency = 1_800.0
+        frames = 12_800
+        signal = [
+            math.sin(2.0 * math.pi * frequency * index / rate)
+            + 0.1 * math.sin(2.0 * math.pi * 10.0 * frequency * index / rate)
+            + 0.05 * math.sin(2.0 * math.pi * 15.0 * frequency * index / rate)
+            for index in range(frames)
+        ]
+        metrics = sound_review.analyse_alias(signal, rate, frequency)
+        self.assertAlmostEqual(metrics["alias_ratio"], 0.05, delta=0.002)
+
     def test_imd_analysis_reports_known_products(self) -> None:
         rate = 48_000.0
         frequency1 = 6_000.0

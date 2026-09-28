@@ -70,34 +70,41 @@ float multiplyFinite(float value, float gain) noexcept {
     return value * gain;
 }
 
-// Final output soft ceiling. Auto Gain-off saturation previously peaked around
-// 1.22 on hot tones, so the very end of the wet path is bounded by a
-// slope-matched tanh knee: perfectly transparent at or below 0.8, C1-continuous
-// at the knee, and asymptotically limited to 0.98 with no lookahead, delay, or
-// gain smoothing.
-//
-// It sits in the output stage, after the mix and the output trim. Bounding the
-// pre-mix wet branch instead made the input control unusable as a drive
-// control: measured at 48 kHz on a 1 kHz sine, harmonic growth stayed flat to
-// +15 dB input and then jumped from 0.03 dB/dB to 6.69 dB/dB at +16.5 dB with
-// the peak pinned at 0.98. That is this ceiling, not the valve model, becoming
-// the dominant nonlinearity, and the output trim could not recover from it
-// because the clamping was already baked in. Applying the ceiling last keeps
-// the engine's own character at driven settings while still bounding a
-// genuinely overloaded output.
+// Wet-branch colour ceiling. Auto Gain-off saturation previously peaked around
+// 1.22 on hot tones, so the driven branch is bounded by a slope-matched tanh
+// knee: perfectly transparent at or below 0.8, C1-continuous at the knee, and
+// asymptotically limited to 0.98 with no lookahead, delay, or gain smoothing.
+// It is applied after output trim but before Mix so a parallel blend does not
+// make the dry and wet waveforms create a new limiter distortion product.
 constexpr float kCeilingKneeTop = 0.8f;
 constexpr float kCeilingRange = 0.18f; // (asymptote 0.98 - knee) sets slope 1 at the knee
+constexpr float kSafetyKneeTop = 0.98f;
+constexpr float kSafetyRange = 0.019f; // high-headroom final safety asymptote 0.999
+// Plug-in boundary ceiling. The knee sits just under the commercial 0.98
+// limit so in-range material passes untouched; the asymptote lands exactly on
+// 0.98, so only genuine overshoot (downsampler reconstruction or a quality
+// transition blend) is shaped. Reusing the 0.8 colour knee here would run the
+// post-mix signal through the nonlinearity a second time.
+constexpr float kBoundaryKneeTop = 0.961f;
+constexpr float kBoundaryRange = 0.019f; // asymptote exactly 0.98
 
-float softCeiling(float value) noexcept {
-    if (!(std::abs(value) > kCeilingKneeTop))
+float ceilingWithKnee(float value, float knee, float range) noexcept {
+    if (!(std::abs(value) > knee))
         return value;
 
     const auto sign = value < 0.0f ? -1.0f : 1.0f;
-    const auto excess = std::abs(value) - kCeilingKneeTop;
-    const auto compressed = kCeilingKneeTop
-                          + kCeilingRange * std::tanh(excess / kCeilingRange);
+    const auto excess = std::abs(value) - knee;
+    const auto compressed = knee + range * std::tanh(excess / range);
     const auto limited = sign * compressed;
     return std::isfinite(limited) ? limited : 0.0f;
+}
+
+float softCeiling(float value) noexcept {
+    return ceilingWithKnee(value, kCeilingKneeTop, kCeilingRange);
+}
+
+float finalSafetyCeiling(float value) noexcept {
+    return ceilingWithKnee(value, kSafetyKneeTop, kSafetyRange);
 }
 
 // Fixed low-frequency extraction and fast/slow envelopes used to keep the
@@ -354,21 +361,26 @@ Processor::ShapedSample Processor::shapeChannel(float input,
     // Treat invalid host samples as digital silence so they cannot enter any
     // recursive filter, envelope, or auto-gain state.
     const auto safeInput = std::isfinite(input) ? input : 0.0f;
-    const auto dry = multiplyFinite(safeInput, smoothed.inputGain);
+    // Input is a drive trim, not a second output fader. Keep the dry branch
+    // at the host level so Mix < 1 can blend colour without feeding the dry
+    // signal through the output ceiling merely because the drive is high.
+    // The driven copy below still receives the full input trim.
+    const auto dry = safeInput;
+    const auto driven = multiplyFinite(safeInput, smoothed.inputGain);
     float wet = dry;
     // When the harmonic path is disengaged the engine has no drive signal, so
-    // the program tracker keeps running on the dry magnitude instead of
+    // the program tracker keeps running on the driven magnitude instead of
     // dropping to zero; the linked value stays continuous through a macro ramp.
-    float driveMagnitude = std::isfinite(dry) ? std::abs(dry) : 0.0f;
-    if (std::isfinite(dry) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
+    float driveMagnitude = std::isfinite(driven) ? std::abs(driven) : 0.0f;
+    if (std::isfinite(driven) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
         auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
 
-        shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * dry;
+        shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * driven;
         if (!std::isfinite(shaping.lowpass))
             shaping.lowpass = 0.0f;
-        const auto presenceInput = dry - shaping.lowpass * kLowBandGain;
+        const auto presenceInput = driven - shaping.lowpass * kLowBandGain;
 
-        const auto rectified = std::abs(dry);
+        const auto rectified = std::abs(driven);
         shaping.fastEnvelope = rectified > shaping.fastEnvelope
             ? envelopeAttackCoefficient * shaping.fastEnvelope + (1.0f - envelopeAttackCoefficient) * rectified
             : envelopeReleaseCoefficient * shaping.fastEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
@@ -385,7 +397,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto normalizedAttack = std::clamp(
             attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
 
-        const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : dry;
+        const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : driven;
         // Second-order Butterworth (transposed direct-form II). Twice the
         // stopband slope of the former one-pole keeps more near-Nyquist
         // energy out of the shapers; the dry path is never filtered.
@@ -409,7 +421,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput);
         auto residual = shapedWet - shapedInput;
 
-        // Wave 2-b transformer-flux low band. The low band of the dry signal
+        // Wave 2-b transformer-flux low band. The low band of the driven signal
         // drives a leaky flux integrator; its saturated remainder is mixed
         // back into the wet path only. The saturated waveform is DC-blocked
         // first so no integration drift can reach the output, and digital
@@ -533,14 +545,24 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
 
         const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
-            const auto mixed = shaped.dry * (1.0f - smoothed.mix) + compensatedWet * smoothed.mix;
-            return softCeiling(multiplyFinite(mixed, smoothed.outputGain));
+            const auto outputDry = multiplyFinite(shaped.dry, smoothed.outputGain);
+            const auto outputWet = multiplyFinite(compensatedWet, smoothed.outputGain);
+            const auto limitedWet = softCeiling(outputWet);
+            const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
+            // Only an actually overloaded blend reaches this high-headroom
+            // guard. At Mix=1 it is transparent after the wet colour ceiling;
+            // at Mix<1 it avoids making dry+wet interaction the main colour.
+            return finalSafetyCeiling(mixed);
         };
 
         left[index] = finishChannel(leftShaped);
         if (!mono)
             right[index] = finishChannel(rightShaped);
     }
+}
+
+float applyOutputCeiling(float value) noexcept {
+    return ceilingWithKnee(value, kBoundaryKneeTop, kBoundaryRange);
 }
 
 } // namespace yinyeng
