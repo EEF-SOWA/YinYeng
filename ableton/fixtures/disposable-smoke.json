@@ -1,0 +1,38 @@
+{
+  "purpose": "disposable",
+  "objective_passed": false,
+  "trials": [
+    {
+      "source": "existing-t01",
+      "setting": "yin",
+      "baseline": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t01-A.wav",
+      "candidate": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t01-B.wav",
+      "rms_delta_db": 0.0,
+      "loudness_delta_lu": 0.0
+    },
+    {
+      "source": "existing-t02",
+      "setting": "yin",
+      "baseline": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t02-A.wav",
+      "candidate": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t02-B.wav",
+      "rms_delta_db": 0.0,
+      "loudness_delta_lu": 0.0
+    },
+    {
+      "source": "existing-t03",
+      "setting": "yin",
+      "baseline": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t03-A.wav",
+      "candidate": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t03-B.wav",
+      "rms_delta_db": 0.0,
+      "loudness_delta_lu": 0.0
+    },
+    {
+      "source": "existing-t04",
+      "setting": "yin",
+      "baseline": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t04-A.wav",
+      "candidate": "../../.worktrees/reaper-dsp-lab/reaper/out/personal-preview-2026-09-13-r2/listening/audio/t04-B.wav",
+      "rms_delta_db": 0.0,
+      "loudness_delta_lu": 0.0
+    }
+  ]
+}
