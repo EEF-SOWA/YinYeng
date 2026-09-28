@@ -494,7 +494,7 @@ float HarmonicEngine::process(float input) noexcept {
 #ifndef YINYENG_LEVEL_DENSITY
     // Mirrors the CMake default so a build that forgets the definition still
     // ships the tuned voicing rather than the pre-change law.
-    #define YINYENG_LEVEL_DENSITY 1.0f
+    #define YINYENG_LEVEL_DENSITY 1.5f
 #endif
     // Cast rather than suffix the literal: the build passes this as a plain
     // CMake value, and "0f" would lex as a malformed octal constant while
