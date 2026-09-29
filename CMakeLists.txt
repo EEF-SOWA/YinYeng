@@ -84,6 +84,16 @@ target_compile_definitions(YinYengDSP PUBLIC YINYENG_TRIODE_TRIM=${YINYENG_TRIOD
 set(YINYENG_LEVEL_DENSITY "1.5" CACHE STRING "Level-tracking harmonic density depth (0 = original clamp)")
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_LEVEL_DENSITY=${YINYENG_LEVEL_DENSITY})
 
+# Exponent on the level-tracking density shape. 0.5 is the shipped square root.
+# The drive-law slope rises monotonically with this exponent but only weakly: at
+# depth 1.5 the measured balanced-path slope moves 0.53 (0.5) -> 0.68 (1.0) ->
+# 0.78 (1.5). The drive tanh saturation, not this weight, sets most of the
+# slope. Exposed so the response shape can be swept without a source edit;
+# re-measure with docs/validation/2026-09-30-density-exponent/ before changing
+# the ship value.
+set(YINYENG_DENSITY_EXP "0.5" CACHE STRING "Level-tracking density law exponent (0.5 = shipped square root)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_DENSITY_EXP=${YINYENG_DENSITY_EXP})
+
 # YIN fundamental compensation, exposed so the level-neutrality change can be
 # measured against the previous behaviour without a source edit. 1.0 subtracts
 # the estimated fundamental of the whole odd branch (polynomial + triode);
@@ -122,6 +132,7 @@ endfunction()
 
 yinyeng_check_tuning_range(YINYENG_CIRCUIT_BLEND 0 1)
 yinyeng_check_tuning_range(YINYENG_LEVEL_DENSITY 0 1.5)
+yinyeng_check_tuning_range(YINYENG_DENSITY_EXP 0.25 1.5)
 yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
 if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
     message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")

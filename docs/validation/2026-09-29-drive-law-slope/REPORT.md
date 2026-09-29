@@ -136,6 +136,11 @@ programWeight    = 0.35 + 0.65 * (densityFloor + kLevelDensity * sqrt(densityOve
 이 기전 설명은 코드 판독과 측정값의 정합에 근거한 추론이며, 지수를 노브로
 노출한 빌드로 직접 검증하지는 않았다.
 
+> 2026-09-30 정정: 지수를 노브로 노출해 측정한 결과 이 추론은 **틀렸다**.
+> 지수 1.0의 bal 기울기는 1.0이 아니라 0.681이고, 클램프 상한 1.5에서도
+> 0.776이다. 기울기의 대부분은 밀도 가중치가 아니라 드라이브 tanh의
+> 포화가 정한다. 근거: `docs/validation/2026-09-30-density-exponent/REPORT.md`.
+
 ## 5. 한계
 
 - 기울기는 곡선이 로그-로그에서 멱법칙이 아니므로 OLS 값이 구간 선택에
@@ -161,4 +166,3 @@ python3 docs/validation/2026-09-29-drive-law-slope/evidence/reference-610b.py
 ```
 
 생성 스크립트 상단에 밀도별 렌더러 빌드 명령과 `3ce443c` 워크트리 절차가 있다.
-
