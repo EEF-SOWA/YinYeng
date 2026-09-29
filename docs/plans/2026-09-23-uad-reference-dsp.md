@@ -55,6 +55,13 @@ level density 1.0, 스테레오 링크, triode trim 노브).
 - 부족하면 `YINYENG_LEVEL_DENSITY`를 계약 범위(≤1.5) 내에서 재조정하거나
   sqrt 법칙 계수를 다듬는다. 1.5 초과는 ADAA 계약 위반이라 불가.
 
+> 2026-09-29 정정: 이 절의 실측 근거였던 `bal 1.42 dB/dB`는 출력 트림이
+> 0 dB로 측정돼 wet 컬러 실링이 들어간 값이다(bal도 yin/yang 1.0/1.0).
+> 실링을 배제한 재현 가능한 축에서 현재 소스는 odd 0.562 / even 0.385 /
+> bal 0.529이고, `YINYENG_LEVEL_DENSITY`는 소스 클램프로 1.5 이상 무효다.
+> 따라서 남은 레버는 밀도 노브가 아니라 sqrt 법칙의 지수다.
+> 근거: `docs/validation/2026-09-29-drive-law-slope/REPORT.md`.
+
 ## 게이트
 
 각 단계: out-of-tree arm64 Release 빌드 → CTest 11/11 → 동일 호스트
