@@ -426,63 +426,6 @@ float HarmonicEngine::process(float input) noexcept {
     const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
     const auto evenDrive = 1.0f + kDrivePerMacro * yangMacro;
 
-    // The drive tanh is itself a nonlinearity: evaluated directly it folds
-    // harmonics exactly like the residuals it feeds. ADAA-1 in the drive
-    // domain t = k*x (antiderivative ln cosh t) interval-averages it, which
-    // measurably lowers the folded floor under every downstream stage.
-    // When antialiasing is off the states still track the drive argument so
-    // re-enabling never starts from stale history.
-    const auto driveTanh = [this](float t, AdaaState& adaaState, bool enabled) noexcept {
-        const auto direct = std::tanh(t);
-        if (!enabled) {
-            adaaState.lastInput = t;
-            return direct;
-        }
-        return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
-    };
-    const auto tOdd = input * oddDrive;
-    const auto tEven = input * evenDrive;
-    const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
-    const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
-    // Peak followers feeding the fundamental-compensation estimate below.
-    // Instant attack, program-envelope release: they track the fundamental
-    // amplitudes of the input and of the post-ADAA drive signal, so the
-    // estimate sees the attenuation the drive divided difference actually
-    // applied instead of a static tanh guess.
-    state.inputPeakEnv = std::max(std::abs(input),
-                                  state.inputPeakEnv * envelopeReleaseCoefficient);
-    state.oddDriveEnv = std::max(std::abs(xOdd),
-                                 state.oddDriveEnv * envelopeReleaseCoefficient);
-    // Mean-square follower for xOdd's fundamental amplitude estimate. A peak
-    // follower reads |xOdd|max, but once the drive tanh clips, the
-    // fundamental exceeds the peak by up to 4/pi and a peak-based estimate
-    // under-compensates by the same 27%. sqrt(2*mean(x^2)) equals the peak
-    // for a sine and 1.41x for a square (true fund 1.27x), tracking the
-    // describing functions' amplitude much more closely through saturation.
-    state.oddPowerEnv = envelopeReleaseCoefficient * state.oddPowerEnv
-                      + (1.0f - envelopeReleaseCoefficient) * xOdd * xOdd;
-    const auto xOdd2 = xOdd * xOdd;
-    const auto xEven2 = xEven * xEven;
-
-    // Use odd residual powers without a linear term. Raw Chebyshev T3/T5
-    // polynomials contain large +/-x terms; after the input tanh is driven,
-    // those terms can cancel the dry fundamental at medium levels and make
-    // perceived distortion decrease again as the input gets louder. Cubic
-    // and quintic residuals keep the YIN path bounded and odd-symmetric while
-    // making harmonic density track input level predictably.
-    const auto odd3 = xOdd * xOdd2;
-    const auto odd5 = odd3 * xOdd2;
-    // Both even powers carry their second-harmonic term with the same sign and
-    // vanish at x = 0, so the branch stays silent on digital silence and its
-    // second harmonic keeps growing across the whole macro range. Mixing
-    // Chebyshev T2 and T4 instead subtracted one x^2 term from the other and
-    // made YANG collapse near the top of its travel.
-    const auto even2 = 2.0f * xEven2;
-    const auto even4 = 2.0f * xEven2 * xEven2;
-
-    // Weight higher orders less so the character stays musical rather than
-    // fizzy as the macro approaches 1.0, and scale by the program envelope so
-    // quiet passages are not driven as hard as loud ones.
     // Level-tracking harmonic density. The clamped weight this replaces
     // saturated at an envelope of 1/3, roughly +13.5 dB into the nominal
     // -18 dBFS reference tone. Past that point the residual stopped growing
@@ -532,6 +475,107 @@ float HarmonicEngine::process(float input) noexcept {
         : std::pow(densityOverdrive, kDensityExponent);
     const auto programWeight = 0.35f
         + 0.65f * (densityFloor + kLevelDensity * densityShape);
+
+    // Level-tracking drive density. The slope measurements pinned the drive
+    // tanh saturation - not the post-shaper weight - as the mechanism setting
+    // most of the drive-law slope, so this experimental depth scales the drive
+    // argument itself by the same density shape: past the density clamp the
+    // saturator is driven deeper as the source gets hotter, and the residual's
+    // harmonic content keeps growing with level instead of only its amplitude.
+    // It applies to every drive-domain argument (odd/even polynomial drives
+    // and the WDF circuit drive) so the two macros deepen in step. 0 is the
+    // shipped voicing: the constexpr branch then yields exactly 1.0f and the
+    // multiplies below are no-ops, so the default build renders bit-identical
+    // output. Clamped at compile time like the other voicing knobs.
+#ifndef YINYENG_DRIVE_DENSITY
+    #define YINYENG_DRIVE_DENSITY 0.0f
+#endif
+    constexpr float kDriveDensity = std::clamp(static_cast<float>(YINYENG_DRIVE_DENSITY),
+                                               0.0f, 1.5f);
+    const auto driveLevelGain = kDriveDensity == 0.0f
+        ? 1.0f
+        : 1.0f + kDriveDensity * densityShape;
+
+    // The drive tanh is itself a nonlinearity: evaluated directly it folds
+    // harmonics exactly like the residuals it feeds. ADAA-1 in the drive
+    // domain t = k*x (antiderivative ln cosh t) interval-averages it, which
+    // measurably lowers the folded floor under every downstream stage.
+    // When antialiasing is off the states still track the drive argument so
+    // re-enabling never starts from stale history.
+    const auto driveTanh = [this](float t, AdaaState& adaaState, bool enabled) noexcept {
+        const auto direct = std::tanh(t);
+        if (!enabled) {
+            adaaState.lastInput = t;
+            return direct;
+        }
+        return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
+    };
+    // The YANG branch is driven separately so the odd-side experiment can be
+    // swept without deepening the even stage. 0 applies the density gain to
+    // both drives, 1 applies it to the YIN drive only.
+    //
+    // 1 is the default because the measured even behaviour is a property of
+    // its own residual, not of this knob: the second harmonic of x^2 and x^4
+    // collapses once the drive tanh approaches a square, which
+    // docs/validation/2026-09-29-even-path-decline/REPORT.md separates from the
+    // odd path's antiphase null and attributes to plain saturation. Deepening
+    // the even drive with the source level only moves that collapse earlier -
+    // it does not create a new failure and does not fix one. Measured on the
+    // 2026-09-29 slope metric, k=1.0 applied to both drives drops the even
+    // slope to 0.085, while the YIN-only shape leaves it at the shipped 0.385
+    // and lifts the balanced path to 1.132.
+#ifndef YINYENG_DRIVE_DENSITY_EVEN
+    #define YINYENG_DRIVE_DENSITY_EVEN 0
+#endif
+    constexpr bool kDriveDensityOnEven =
+        YINYENG_DRIVE_DENSITY_EVEN == 0;
+    const auto tOdd = input * oddDrive * driveLevelGain;
+    const auto tEven = input * evenDrive
+                     * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
+    const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
+    const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
+    // Peak followers feeding the fundamental-compensation estimate below.
+    // Instant attack, program-envelope release: they track the fundamental
+    // amplitudes of the input and of the post-ADAA drive signal, so the
+    // estimate sees the attenuation the drive divided difference actually
+    // applied instead of a static tanh guess.
+    state.inputPeakEnv = std::max(std::abs(input),
+                                  state.inputPeakEnv * envelopeReleaseCoefficient);
+    state.oddDriveEnv = std::max(std::abs(xOdd),
+                                 state.oddDriveEnv * envelopeReleaseCoefficient);
+    // Mean-square follower for xOdd's fundamental amplitude estimate. A peak
+    // follower reads |xOdd|max, but once the drive tanh clips, the
+    // fundamental exceeds the peak by up to 4/pi and a peak-based estimate
+    // under-compensates by the same 27%. sqrt(2*mean(x^2)) equals the peak
+    // for a sine and 1.41x for a square (true fund 1.27x), tracking the
+    // describing functions' amplitude much more closely through saturation.
+    state.oddPowerEnv = envelopeReleaseCoefficient * state.oddPowerEnv
+                      + (1.0f - envelopeReleaseCoefficient) * xOdd * xOdd;
+    const auto xOdd2 = xOdd * xOdd;
+    const auto xEven2 = xEven * xEven;
+
+    // Use odd residual powers without a linear term. Raw Chebyshev T3/T5
+    // polynomials contain large +/-x terms; after the input tanh is driven,
+    // those terms can cancel the dry fundamental at medium levels and make
+    // perceived distortion decrease again as the input gets louder. Cubic
+    // and quintic residuals keep the YIN path bounded and odd-symmetric while
+    // making harmonic density track input level predictably.
+    const auto odd3 = xOdd * xOdd2;
+    const auto odd5 = odd3 * xOdd2;
+    // Both even powers carry their second-harmonic term with the same sign and
+    // vanish at x = 0, so the branch stays silent on digital silence and its
+    // second harmonic keeps growing across the whole macro range. Mixing
+    // Chebyshev T2 and T4 instead subtracted one x^2 term from the other and
+    // made YANG collapse near the top of its travel.
+    const auto even2 = 2.0f * xEven2;
+    const auto even4 = 2.0f * xEven2 * xEven2;
+
+    // Weight higher orders less so the character stays musical rather than
+    // fizzy as the macro approaches 1.0, and scale by the program envelope so
+    // quiet passages are not driven as hard as loud ones.
+    // programWeight itself is computed next to the drive terms above: the
+    // drive-density experiment scales the tanh arguments by the same density
+    // shape, so the shape is evaluated before the drive stage rather than here.
     // Antiderivative antialiasing of the analytic polynomial residuals,
     // evaluated in the tanh drive domain. The WDF circuit cascade below
     // keeps its direct evaluation path; only these band-limited terms use
@@ -800,7 +844,8 @@ float HarmonicEngine::process(float input) noexcept {
     // The WDF circuit's tanh drive gets the same interval-averaged treatment:
     // the diode solver has no analytic antiderivative of its own, so the
     // cleanest alias reduction available is an antialiased drive signal.
-    const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f));
+    const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f))
+                        * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
     const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
 
     // Coupling capacitor: remove the slowly varying operating-point component
