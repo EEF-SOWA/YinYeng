@@ -94,6 +94,29 @@ target_compile_definitions(YinYengDSP PUBLIC YINYENG_LEVEL_DENSITY=${YINYENG_LEV
 set(YINYENG_DENSITY_EXP "0.5" CACHE STRING "Level-tracking density law exponent (0.5 = shipped square root)")
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_DENSITY_EXP=${YINYENG_DENSITY_EXP})
 
+# Level-tracking drive density. The slope measurements identified the drive
+# tanh saturation - not the post-shaper density weight - as the mechanism that
+# sets most of the drive-law slope, so past the same density-clamp point this
+# depth also scales the drive-stage argument itself (odd/even/circuit tanh
+# inputs by 1 + k*densityShape), pushing the saturator deeper as the source
+# gets hotter. 0 is the shipped fixed drive: the gain is then exactly 1.0f and
+# the default build renders bit-identical output. Exposed so the structural
+# lever can be swept without a source edit; re-measure with
+# docs/validation/2026-09-30-drive-density/ before changing the ship value.
+set(YINYENG_DRIVE_DENSITY "0" CACHE STRING "Level-tracking drive amplitude depth (0 = shipped fixed drive)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY=${YINYENG_DRIVE_DENSITY})
+
+# Whether the drive-density depth also reaches the YANG branch. 1 (the default
+# experiment shape) applies it to the YIN drive only, so the odd-side slope can
+# be swept without deepening the even stage into the symmetric-clipping region
+# where its second harmonic collapses. That collapse is the even residual's own
+# saturation limit, measured separately in
+# docs/validation/2026-09-29-even-path-decline/, and applying the depth to both
+# drives only moves it earlier: on the 2026-09-29 slope metric k=1.0 drops the
+# even slope to 0.085 against the shipped 0.385. 0 applies it to both drives.
+set(YINYENG_DRIVE_DENSITY_EVEN "1" CACHE STRING "Apply drive density to the YANG branch too (0 = YIN drive only)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY_EVEN=${YINYENG_DRIVE_DENSITY_EVEN})
+
 # YIN fundamental compensation, exposed so the level-neutrality change can be
 # measured against the previous behaviour without a source edit. 1.0 subtracts
 # the estimated fundamental of the whole odd branch (polynomial + triode);
@@ -133,6 +156,7 @@ endfunction()
 yinyeng_check_tuning_range(YINYENG_CIRCUIT_BLEND 0 1)
 yinyeng_check_tuning_range(YINYENG_LEVEL_DENSITY 0 1.5)
 yinyeng_check_tuning_range(YINYENG_DENSITY_EXP 0.25 1.5)
+yinyeng_check_tuning_range(YINYENG_DRIVE_DENSITY 0 1.5)
 yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
 if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
     message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")
