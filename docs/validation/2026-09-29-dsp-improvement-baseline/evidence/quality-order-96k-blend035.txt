@@ -1,0 +1,2 @@
+48k blend 0.35 (analysed=12288, cycles=2560): Eco=-71.30 Normal=-74.05 High=-78.26 spread=-6.96 -> pass
+96k blend 0.35 (analysed=24576, cycles=2560): Eco=-75.55 Normal=-79.70 High=-85.95 spread=-10.40 -> pass
