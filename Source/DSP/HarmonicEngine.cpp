@@ -508,10 +508,30 @@ float HarmonicEngine::process(float input) noexcept {
     // voicing, so a bad build knob is corrected here rather than acted on.
     constexpr float kLevelDensity = std::clamp(static_cast<float>(YINYENG_LEVEL_DENSITY),
                                               0.0f, 1.5f);
+    // Exponent on the level-tracking density shape. The square root below makes
+    // the residual settle onto a half-power law once the density clamp is
+    // passed, so the measured THD-versus-output slope saturates near 0.5 dB/dB
+    // no matter how the depth is raised. Raising this exponent lifts the slope
+    // monotonically but only weakly -- at depth 1.5 the balanced-path slope
+    // measures 0.53 / 0.68 / 0.78 for exponents 0.5 / 1.0 / 1.5 -- because the
+    // drive tanh saturation, not this weight, sets most of the slope. 0.5 is
+    // the shipped voicing and keeps std::sqrt, so the default build is
+    // unchanged.
+#ifndef YINYENG_DENSITY_EXP
+    #define YINYENG_DENSITY_EXP 0.5f
+#endif
+    // Clamped at compile time: below 0.25 the residual would stop tracking
+    // drive at all, and above 1.5 the density term outgrows the drive signal
+    // and reaches the output ceiling at the top of the sweep.
+    constexpr float kDensityExponent = std::clamp(static_cast<float>(YINYENG_DENSITY_EXP),
+                                                 0.25f, 1.5f);
     const auto densityFloor = std::min(state.envelope * 3.0f, 1.0f);
     const auto densityOverdrive = std::max(state.envelope * 3.0f - 1.0f, 0.0f);
+    const auto densityShape = kDensityExponent == 0.5f
+        ? std::sqrt(densityOverdrive)
+        : std::pow(densityOverdrive, kDensityExponent);
     const auto programWeight = 0.35f
-        + 0.65f * (densityFloor + kLevelDensity * std::sqrt(densityOverdrive));
+        + 0.65f * (densityFloor + kLevelDensity * densityShape);
     // Antiderivative antialiasing of the analytic polynomial residuals,
     // evaluated in the tanh drive domain. The WDF circuit cascade below
     // keeps its direct evaluation path; only these band-limited terms use
