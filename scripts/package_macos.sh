@@ -17,6 +17,7 @@ PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${PROJECT_DIR}/build-package"
 SYMLINK_DIR="${TMPDIR:-/tmp}/yinyeng-package-source"
 DIST_DIR="${PROJECT_DIR}/dist"
+LINK_DIR="${LINK_DIR:-${HOME}/.local/bin}"
 PRODUCT_NAME="YinYeng"
 BUNDLE_ID="com.eonaudio.yinyeng"
 PACKAGE_ID="com.eonaudio.yinyeng.plugins"
@@ -33,6 +34,8 @@ Build, verify, sign and package the YinYeng AU/VST3 bundles.
 
 Options:
   --build-dir PATH       CMake build directory (default: ./build-package)
+  --link-dir PATH        Where to write the convenience pkg links
+                         (default: ~/.local/bin)
   --sign MODE            adhoc, developer-id, or none (default: adhoc)
   --identity NAME        Developer ID Application identity
   --skip-build           Use existing build artefacts
@@ -47,6 +50,7 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --build-dir) BUILD_DIR="$2"; shift 2 ;;
+        --link-dir) LINK_DIR="$2"; shift 2 ;;
         --sign) SIGN_MODE="$2"; shift 2 ;;
         --identity) SIGN_IDENTITY="$2"; shift 2 ;;
         --skip-build) SKIP_BUILD=1; shift ;;
@@ -133,6 +137,18 @@ pkgbuild --root "${STAGING_ROOT}" \
     --install-location / \
     "${PKG_PATH}"
 shasum -a 256 "${PKG_PATH}" > "${PKG_PATH}.sha256"
+
+# Convenience links so the current package is reachable by a stable name. The
+# dated file keeps the archive history; these point at whatever was built last.
+if [[ -w "${LINK_DIR}" ]]; then
+    ln -sfn "${PKG_PATH}" "${LINK_DIR}/${PRODUCT_NAME}.pkg"
+    ln -sfn "${PKG_PATH}" "${LINK_DIR}/${PRODUCT_NAME}-latest.pkg"
+    # Checksum line written relative to the link directory so that shasum -c
+    # resolves through the link instead of quoting an absolute build path.
+    (cd "${LINK_DIR}" && shasum -a 256 "${PRODUCT_NAME}.pkg" \
+        > "${PRODUCT_NAME}.pkg.sha256")
+    echo "Links:   ${LINK_DIR}/${PRODUCT_NAME}.pkg"
+fi
 
 echo "Package:  ${PKG_PATH}"
 echo "Checksum: ${PKG_PATH}.sha256"
