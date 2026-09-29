@@ -148,43 +148,50 @@ move monotonically with it (alias10 -78.28 to -78.23 dB, yang_thd -28.14 to
 sweep, the knob is a density-versus-Eco-alias trade rather than an
 intermodulation lever, and the ordering gate still pins it at 0.35.
 
-## New finding: the ordering gate does not hold at 96 kHz
+## 96 kHz ordering: a retracted finding, and the corrected result
 
-The stage-2 sweep exposed a gap the 48 kHz gate cannot see. Re-running the
-gate's own measurement code at 96 kHz (same cases, `DURATION_SAMPLES` raised to
-32,768) on the shipped blend 0.35 build:
+**Retraction.** An earlier revision of this section reported that the
+quality-ordering gate fails at 96 kHz, with Eco/Normal/High collapsing to
+within 0.8 dB, and attributed that to `harmonicDriveCutoff()`. The measurement
+was wrong and the conclusion is withdrawn. The cause was the analysis window
+chosen for 96 kHz. The shipped 48 kHz gate analyses 16,384 - 4,096 = 12,288
+samples, which is exactly 2,560 cycles of the 10 kHz drive. The first 96 kHz
+pass raised `DURATION_SAMPLES` to 32,768, leaving 28,672 analysed samples =
+2,986.67 cycles. A non-integer window leaks the 0 dBFS fundamental into every
+folded bin at roughly -65 to -75 dB; that leakage is independent of the
+quality mode because the fundamental is, which is exactly the flat
+-61.6/-62.1/-62.4 dB result the retracted table showed. The per-bin breakdown
+that exposed this is in `evidence/quality-order-96k-bins.txt`: every folded
+bin sat at a near-identical level across all three modes, which alias energy
+that oversampling is meant to remove cannot do.
 
-| Rate | Eco | Normal | High | verdict |
-| --- | ---: | ---: | ---: | --- |
-| 48 kHz | -71.30 | -74.05 | -78.26 | pass |
-| 96 kHz | -61.65 | -62.12 | -62.43 | fail: Normal 0.47 dB better than Eco, needs 2.00 |
+The drive-cutoff mechanism proposed for the flat result is therefore
+unsupported and should not be carried forward. `harmonicDriveCutoff()` was
+not measured and no claim about it stands.
 
-The same check across the whole sweep at 96 kHz gives a High-minus-Eco spread
-of -0.79, -0.78, -0.78, -0.78, -0.77 and -0.77 dB for blends 0.00 through 1.00
-against -3.73, -4.87, -6.96, -8.84, -11.65 and -14.09 dB at 48 kHz. The 96 kHz
-spread neither grows with the blend nor ever reaches the 2 dB the gate asks
-for, so this is a property of the shipped signal path at high host rates rather
-than of the blend setting.
+**Corrected measurement.** Re-running the gate's own `measure_quality_order()`
+with the window held at 2,560 analysed cycles at both rates
+(`evidence/quality-order-96k.py`), shipped blend 0.35:
 
-The likely cause is `harmonicDriveCutoff()` in `Source/DSP/YinYengDSP.cpp`,
-which deliberately holds the internal harmonic band at 12 kHz rather than
-widening it for a higher host rate so that the quality paths do not spend extra
-bandwidth on alias-prone content. At 96 kHz that would leave so much room above
-the drive band that the 2x/4x oversampling has little alias-prone energy left
-to suppress, collapsing the quality modes toward each other. That mechanism is
-consistent with the flat measurement but is not independently proven here;
-confirming it would mean varying the cutoff and re-measuring.
+| Rate | analysed samples | Eco | Normal | High | High - Eco | verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 48 kHz | 12,288 | -71.30 | -74.05 | -78.26 | -6.96 | pass |
+| 96 kHz | 24,576 | -75.55 | -79.70 | -85.95 | -10.40 | pass |
 
-This is a pre-existing, structural characteristic, not a regression from the
-stage-1 or stage-2 edits: the cutoff policy and the gate's 48 kHz-only
-`SAMPLE_RATE` both predate this work, and nothing in this session's diff touches
-`harmonicDriveCutoff` or the quality-path oversampling. The practical
-consequence is that the current ordering guarantee is a 48 kHz guarantee. It
-should not be described as holding at 96 kHz, and a host-rate ordering test
-would be a reasonable addition to the gate. No code change is proposed here:
-raising the internal band at 96 kHz is exactly the trade the existing comment
-warns against, and it is a CPU-versus-alias product decision rather than a
-cleanup.
+The ordering holds at 96 kHz and the High-minus-Eco spread is wider than at
+48 kHz, which is the expected direction for a higher host rate. Across the
+whole blend sweep at 96 kHz the spread is -8.55, -10.22, -10.40, -10.43,
+-10.48 and -10.56 dB for blends 0.00 through 1.00, and every blend passes.
+At 96 kHz the Eco column is nearly flat across the sweep (-75.57 to -75.45)
+while it moves 10.4 dB at 48 kHz, so the blend knob's Eco alias cost that pins
+it from below at 48 kHz is a 48 kHz effect; the pin itself is unchanged
+because the shipped gate runs at 48 kHz.
+
+**What to keep from this.** Adding a 96 kHz variant to `quality_order.py` is
+still reasonable, and the window must stay an integer number of drive cycles at
+every rate it runs. The 48 kHz gate already satisfies this by construction;
+any new rate should derive its duration from the cycle count rather than from
+a fixed sample figure.
 
 Stage-2 full build at blend 0.35 passed CTest 11/11 with all targets built
 (`evidence/ctest-b0.35.log`). The 96 kHz check is reproducible with the script
