@@ -34,3 +34,4 @@ reaper/sources.local.json
 
 # Ableton listening gate private state
 ableton/out/
+build*/

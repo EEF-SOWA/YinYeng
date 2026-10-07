@@ -40,27 +40,13 @@ target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
 target_compile_options(YinYengDSP PRIVATE -Wall -Wextra -Wpedantic)
 
-# Shared framework-free DSP core, vendored as headers so the source repository
-# stays the single source of truth. Refresh with tools/sync_eon_dsp.sh; the
-# source commit is recorded in third_party/eon_dsp/REVISION and verified here.
-set(YINYENG_EON_DSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/eon_dsp")
-if(EXISTS "${YINYENG_EON_DSP_DIR}/Dsp/Adaa.h")
-    target_include_directories(YinYengDSP PUBLIC "${YINYENG_EON_DSP_DIR}")
-    target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=1)
-    file(READ "${YINYENG_EON_DSP_DIR}/REVISION" YINYENG_EON_DSP_REVISION)
-    string(STRIP "${YINYENG_EON_DSP_REVISION}" YINYENG_EON_DSP_REVISION)
-    # CMake regex has no {n} quantifier, so check length and alphabet apart.
-    string(LENGTH "${YINYENG_EON_DSP_REVISION}" YINYENG_EON_DSP_REVISION_LENGTH)
-    if(NOT YINYENG_EON_DSP_REVISION_LENGTH EQUAL 40
-       OR NOT YINYENG_EON_DSP_REVISION MATCHES "^[0-9a-f]+$")
-        message(FATAL_ERROR
-            "third_party/eon_dsp/REVISION is not a 40-character commit id: '${YINYENG_EON_DSP_REVISION}'")
-    endif()
-    message(STATUS "Vendored eon_dsp revision ${YINYENG_EON_DSP_REVISION}")
-else()
-    target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=0)
-    message(WARNING "third_party/eon_dsp is missing; run tools/sync_eon_dsp.sh")
-endif()
+# Shared framework-free DSP core, pinned via cmake/Platform.cmake and fetched
+# at configure time; eon-platform is the single source of truth.
+include(FetchContent)
+include(cmake/Platform.cmake)
+message(STATUS "eon-platform pinned at ${EON_PLATFORM_REF}")
+target_link_libraries(YinYengDSP PUBLIC eon_dsp)
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=1)
 
 # YANG WDF circuit blend, exposed so a tuning sweep can be built without a
 # source edit. 0.35 is the shipped value; changing it changes YANG's harmonic
@@ -234,10 +220,11 @@ if(YINYENG_BUILD_PLUGIN)
     if(JUCE_ROOT)
         add_subdirectory("${JUCE_ROOT}" juce)
     else()
+        # Tarball beats a git clone on cold CI runners; hash pins the source.
         include(FetchContent)
         FetchContent_Declare(JUCE
-            GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-            GIT_TAG 8.0.14
+            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.14.tar.gz
+            URL_HASH SHA256=ceb18e4ac9ab5ea71f3f20240d5852707767a1789ab43d06656a296da9e62f3e
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
