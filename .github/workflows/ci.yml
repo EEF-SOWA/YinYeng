@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-ci:
+    uses: eefsowa-source/eon-ci/.github/workflows/reusable-ci.yml@v1.1.2
+    with:
+      product_name: "YinYeng"
+      plugin_target: YinYeng
+      au_type: aufx
+      au_subtype: Yy01
+      au_manufacturer: Eons
