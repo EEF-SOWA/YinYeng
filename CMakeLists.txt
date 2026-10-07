@@ -13,6 +13,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# MSVC only accepts its own /W flags; -Wextra/-Wpedantic are a hard cl error.
+if(MSVC)
+    set(YINYENG_WARN_FLAGS /W3)
+else()
+    set(YINYENG_WARN_FLAGS -Wall -Wextra -Wpedantic)
+endif()
+
 option(YINYENG_BUILD_PLUGIN "Build JUCE plug-in targets" ON)
 option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 option(YINYENG_ENABLE_WDF "Enable the circuit-modelled YANG residual" ON)
@@ -38,29 +45,15 @@ add_library(YinYengDSP STATIC
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
-target_compile_options(YinYengDSP PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(YinYengDSP PRIVATE ${YINYENG_WARN_FLAGS})
 
-# Shared framework-free DSP core, vendored as headers so the source repository
-# stays the single source of truth. Refresh with tools/sync_eon_dsp.sh; the
-# source commit is recorded in third_party/eon_dsp/REVISION and verified here.
-set(YINYENG_EON_DSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/eon_dsp")
-if(EXISTS "${YINYENG_EON_DSP_DIR}/Dsp/Adaa.h")
-    target_include_directories(YinYengDSP PUBLIC "${YINYENG_EON_DSP_DIR}")
-    target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=1)
-    file(READ "${YINYENG_EON_DSP_DIR}/REVISION" YINYENG_EON_DSP_REVISION)
-    string(STRIP "${YINYENG_EON_DSP_REVISION}" YINYENG_EON_DSP_REVISION)
-    # CMake regex has no {n} quantifier, so check length and alphabet apart.
-    string(LENGTH "${YINYENG_EON_DSP_REVISION}" YINYENG_EON_DSP_REVISION_LENGTH)
-    if(NOT YINYENG_EON_DSP_REVISION_LENGTH EQUAL 40
-       OR NOT YINYENG_EON_DSP_REVISION MATCHES "^[0-9a-f]+$")
-        message(FATAL_ERROR
-            "third_party/eon_dsp/REVISION is not a 40-character commit id: '${YINYENG_EON_DSP_REVISION}'")
-    endif()
-    message(STATUS "Vendored eon_dsp revision ${YINYENG_EON_DSP_REVISION}")
-else()
-    target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=0)
-    message(WARNING "third_party/eon_dsp is missing; run tools/sync_eon_dsp.sh")
-endif()
+# Shared framework-free DSP core, pinned via cmake/Platform.cmake and fetched
+# at configure time; eon-platform is the single source of truth.
+include(FetchContent)
+include(cmake/Platform.cmake)
+message(STATUS "eon-platform pinned at ${EON_PLATFORM_REF}")
+target_link_libraries(YinYengDSP PUBLIC eon_dsp)
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=1)
 
 # YANG WDF circuit blend, exposed so a tuning sweep can be built without a
 # source edit. 0.35 is the shipped value; changing it changes YANG's harmonic
@@ -177,7 +170,7 @@ if(YINYENG_BUILD_QUALITY_ADAPTER)
         target_link_libraries(YinYengQualityRender PRIVATE YinYengDSP)
     endif()
     target_compile_features(YinYengQualityRender PRIVATE cxx_std_20)
-    target_compile_options(YinYengQualityRender PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengQualityRender PRIVATE ${YINYENG_WARN_FLAGS})
 endif()
 
 if(YINYENG_BUILD_TESTS)
@@ -199,28 +192,28 @@ if(YINYENG_BUILD_TESTS)
     endif()
     add_executable(YinYengDSPTests Tests/DSPTests.cpp)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengDSPTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengDSPTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengDSPTests COMMAND YinYengDSPTests)
 
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengLevelMatcherTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengLevelMatcherTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengLevelMatcherTests COMMAND YinYengLevelMatcherTests)
 
     add_executable(YinYengFactoryPresetTests Tests/FactoryPresetTests.cpp)
     target_link_libraries(YinYengFactoryPresetTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengFactoryPresetTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengFactoryPresetTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengFactoryPresetTests COMMAND YinYengFactoryPresetTests)
 
     add_executable(YinYengPresetRenderTests Tests/PresetRenderTests.cpp)
     target_link_libraries(YinYengPresetRenderTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengPresetRenderTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengPresetRenderTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengPresetRenderTests COMMAND YinYengPresetRenderTests)
 
     # Compile gate plus numerical contract for the vendored shared DSP core.
     add_executable(YinYengEonCoreTests Tests/EonCoreTests.cpp)
     target_link_libraries(YinYengEonCoreTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengEonCoreTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengEonCoreTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengEonCoreTests COMMAND YinYengEonCoreTests)
 endif()
 
@@ -234,10 +227,11 @@ if(YINYENG_BUILD_PLUGIN)
     if(JUCE_ROOT)
         add_subdirectory("${JUCE_ROOT}" juce)
     else()
+        # Tarball beats a git clone on cold CI runners; hash pins the source.
         include(FetchContent)
         FetchContent_Declare(JUCE
-            GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-            GIT_TAG 8.0.14
+            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.14.tar.gz
+            URL_HASH SHA256=ceb18e4ac9ab5ea71f3f20240d5852707767a1789ab43d06656a296da9e62f3e
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
@@ -317,7 +311,7 @@ if(YINYENG_BUILD_PLUGIN)
             ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
         )
         target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-        target_compile_options(YinYengPluginTests PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(YinYengPluginTests PRIVATE ${YINYENG_WARN_FLAGS})
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
 
         add_executable(YinYengUIShot Tests/UIShot.cpp)
