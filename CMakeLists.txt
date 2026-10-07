@@ -13,6 +13,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# MSVC only accepts its own /W flags; -Wextra/-Wpedantic are a hard cl error.
+if(MSVC)
+    set(YINYENG_WARN_FLAGS /W3)
+else()
+    set(YINYENG_WARN_FLAGS -Wall -Wextra -Wpedantic)
+endif()
+
 option(YINYENG_BUILD_PLUGIN "Build JUCE plug-in targets" ON)
 option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 option(YINYENG_ENABLE_WDF "Enable the circuit-modelled YANG residual" ON)
@@ -38,7 +45,7 @@ add_library(YinYengDSP STATIC
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
-target_compile_options(YinYengDSP PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(YinYengDSP PRIVATE ${YINYENG_WARN_FLAGS})
 
 # Shared framework-free DSP core, pinned via cmake/Platform.cmake and fetched
 # at configure time; eon-platform is the single source of truth.
@@ -163,7 +170,7 @@ if(YINYENG_BUILD_QUALITY_ADAPTER)
         target_link_libraries(YinYengQualityRender PRIVATE YinYengDSP)
     endif()
     target_compile_features(YinYengQualityRender PRIVATE cxx_std_20)
-    target_compile_options(YinYengQualityRender PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengQualityRender PRIVATE ${YINYENG_WARN_FLAGS})
 endif()
 
 if(YINYENG_BUILD_TESTS)
@@ -185,28 +192,28 @@ if(YINYENG_BUILD_TESTS)
     endif()
     add_executable(YinYengDSPTests Tests/DSPTests.cpp)
     target_link_libraries(YinYengDSPTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengDSPTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengDSPTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengDSPTests COMMAND YinYengDSPTests)
 
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengLevelMatcherTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengLevelMatcherTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengLevelMatcherTests COMMAND YinYengLevelMatcherTests)
 
     add_executable(YinYengFactoryPresetTests Tests/FactoryPresetTests.cpp)
     target_link_libraries(YinYengFactoryPresetTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengFactoryPresetTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengFactoryPresetTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengFactoryPresetTests COMMAND YinYengFactoryPresetTests)
 
     add_executable(YinYengPresetRenderTests Tests/PresetRenderTests.cpp)
     target_link_libraries(YinYengPresetRenderTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengPresetRenderTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengPresetRenderTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengPresetRenderTests COMMAND YinYengPresetRenderTests)
 
     # Compile gate plus numerical contract for the vendored shared DSP core.
     add_executable(YinYengEonCoreTests Tests/EonCoreTests.cpp)
     target_link_libraries(YinYengEonCoreTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengEonCoreTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(YinYengEonCoreTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengEonCoreTests COMMAND YinYengEonCoreTests)
 endif()
 
@@ -304,7 +311,7 @@ if(YINYENG_BUILD_PLUGIN)
             ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
         )
         target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-        target_compile_options(YinYengPluginTests PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(YinYengPluginTests PRIVATE ${YINYENG_WARN_FLAGS})
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
 
         add_executable(YinYengUIShot Tests/UIShot.cpp)
