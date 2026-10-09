@@ -4,6 +4,7 @@
 
 #include "DSP/YinYengDSP.h"
 #include "Presets/FactoryPresets.h"
+#include "Dsp/Oversampling.h"
 
 #include <array>
 #include <atomic>
@@ -114,7 +115,11 @@ private:
                      int numSamples, int channels, const yinyeng::Parameters& values);
 
         std::size_t stages = 1;
-        juce::dsp::Oversampling<float> oversampler;
+        // eon::Oversampler (pinned eon-platform) replaces the JUCE oversampler:
+        // same polyphase half-band core in plugin and headless renderer, and a
+        // deeper stage-0 stopband (-113 dB Kaiser) than the JUCE equiripple set.
+        eon::Oversampler osL, osR;
+        juce::AudioBuffer<float> upL, upR;
         yinyeng::Processor dsp;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { 8192 };
         juce::AudioBuffer<float> scratch;
