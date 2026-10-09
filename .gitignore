@@ -15,6 +15,9 @@ node_modules/
 Build/
 build/
 build*/
+
+# rendered A/B evidence is regenerable via evidence/render_ab.py
+docs/validation/*/evidence/ab/
 Distribution/
 dist/
 uishots/
