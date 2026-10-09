@@ -11,16 +11,19 @@ float getParam(const juce::AudioProcessorValueTreeState& state, const char* id) 
 }
 
 YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages)
-    : stages(oversamplingStages),
-      oversampler(2, oversamplingStages,
-                  juce::dsp::Oversampling<float>::FilterType::filterHalfBandFIREquiripple,
-                  true) {}
+    : stages(oversamplingStages) {}
 
 void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlockSize, int channels) {
-    oversampler.initProcessing(static_cast<std::size_t>(maxBlockSize));
-    latencySamples = static_cast<int>(std::ceil(oversampler.getLatencyInSamples()));
+    osL.setStages(static_cast<int>(stages));
+    osR.setStages(static_cast<int>(stages));
+    osL.prepare(maxBlockSize);
+    osR.prepare(maxBlockSize);
+    latencySamples = static_cast<int>(std::ceil(osL.latencySamples()));
 
     scratch.setSize(channels, maxBlockSize, false, false, true);
+    const int upBlock = maxBlockSize << static_cast<int>(stages);
+    upL.setSize(1, upBlock, false, false, true);
+    upR.setSize(1, upBlock, false, false, true);
     compensationDelay.prepare({ sampleRate, static_cast<juce::uint32>(maxBlockSize),
                                 static_cast<juce::uint32>(channels) });
     dsp.prepare(sampleRate * static_cast<double>(1u << stages),
@@ -31,7 +34,8 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
 }
 
 void YinYengAudioProcessor::QualityPath::reset() {
-    oversampler.reset();
+    osL.reset();
+    osR.reset();
     compensationDelay.reset();
     dsp.reset();
 }
@@ -44,15 +48,19 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
     for (int channel = 0; channel < channels; ++channel)
         scratch.copyFrom(channel, 0, input, channel, 0, numSamples);
 
-    auto block = juce::dsp::AudioBlock<float>(scratch)
-                     .getSubsetChannelBlock(0, static_cast<std::size_t>(channels))
-                     .getSubBlock(0, static_cast<std::size_t>(numSamples));
-    auto oversampled = oversampler.processSamplesUp(block);
+    const auto* inL = scratch.getReadPointer(0);
+    const auto* inR = channels > 1 ? scratch.getReadPointer(1) : inL;
+    auto* upLB = upL.getWritePointer(0);
+    auto* upRB = upR.getWritePointer(0);
+    osL.up(inL, numSamples, upLB);
+    // Right channel always runs (mirrors left on mono) so filter state stays
+    // primed across channel-count changes, matching the old JUCE behaviour.
+    osR.up(inR, numSamples, upRB);
     dsp.setParameters(values);
-    auto* left = oversampled.getChannelPointer(0);
-    auto* right = channels > 1 ? oversampled.getChannelPointer(1) : left;
-    dsp.processStereo(left, right, oversampled.getNumSamples());
-    oversampler.processSamplesDown(block);
+    dsp.processStereo(upLB, upRB, numSamples << static_cast<int>(stages));
+    osL.down(upLB, scratch.getWritePointer(0), numSamples);
+    // Discarded on mono; keeps osR's downsample delay line in step with osL.
+    osR.down(upRB, channels > 1 ? scratch.getWritePointer(1) : upLB, numSamples);
 
     compensationDelay.setDelay(static_cast<float>(compensationSamples));
     for (int channel = 0; channel < channels; ++channel) {
