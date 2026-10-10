@@ -62,3 +62,20 @@ Replaced the install with the real v0.1.5 bundle (hash-verified) and reran.
 
 - Ableton Live 12 host load (Suite installed; manual gate)
 - Listening verdict (files staged in evidence/ab/)
+
+## AQG core suite benchmark (release build, 2026-10-10)
+
+`aqg run --suite core` against /tmp/yy-release → `aqg-report/`: **11/12 PASS**.
+
+| check | v0.1.5 (LSD) | 181bc9b (Kaiser) | 2026-09-08 baseline |
+|-------|--------------|------------------|---------------------|
+| low-bass-80hz residual | 0.10820 | 0.10808 | 0.14010 |
+| presence-2000hz residual | 0.15710 | 0.15710 | 0.37060 |
+| low_bass_protection ratio (<0.65) | 0.689 FAIL | 0.688 FAIL | 0.378 PASS |
+| all other 11 checks | PASS | — | PASS |
+
+Read: the failure is identical on the Kaiser build, so the oversampler/LSD
+swap is not the cause. Since Sep 8 the presence-band residual fell 0.371 →
+0.157 while the 80 Hz residual barely moved; the spec's 0.65 ratio no longer
+matches the current distortion profile (Sep 29-30 drive-law/density work).
+Action needed is a spec-vs-design decision, not an oversampler fix.
