@@ -79,3 +79,16 @@ swap is not the cause. Since Sep 8 the presence-band residual fell 0.371 →
 0.157 while the 80 Hz residual barely moved; the spec's 0.65 ratio no longer
 matches the current distortion profile (Sep 29-30 drive-law/density work).
 Action needed is a spec-vs-design decision, not an oversampler fix.
+
+## Even/odd harmonic split (1 kHz, q=High, blend 0.35, 2026-10-10)
+
+Rerun of the 2026-09-29 yy_even_null harness on the v0.1.5 renderer;
+`evidence/yin-sweep-v015.txt`, `evidence/yang-sweep-v015.txt`.
+
+- YIN (odd path): H3 saturates at -9.6..-9.9 dB above +6 dB input; even
+  content stays at the render floor (-104 to -300 dB). Odd purity > 90 dB.
+- YANG (even path): H2 peaks -18.7 dB at +6 dB then declines; even total
+  peaks -15.7 dB at +9 dB; odd H3 stays ~-33/-35 dB. H2 phase fixed at
+  ~353 deg — saturation mechanism, no antiphase null, same as 09-29.
+- Both sweeps reproduce the 09-29 measurements within ~0.1 dB: the
+  even/odd split is unchanged by the eon::Oversampler + LSD tap swap.
