@@ -14,20 +14,28 @@ YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages)
     : stages(oversamplingStages) {}
 
 void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlockSize, int channels) {
-    osL.setStages(static_cast<int>(stages));
-    osR.setStages(static_cast<int>(stages));
+    // Drop one oversampling stage per doubling of the host rate above 48 kHz:
+    // the internal rate stays near the tier's 48 kHz value, so the DSP sounds
+    // the same at 96/192 kHz without paying for a deeper oversample.
+    const int shift = juce::jmax(0, juce::roundToInt(std::log2(sampleRate / 48000.0)));
+    activeStages = static_cast<std::size_t>(juce::jlimit(1, 3, static_cast<int>(stages) - shift));
+    const bool ecoStage0 = stages == 1;
+    osL.ecoStage0 = ecoStage0;
+    osR.ecoStage0 = ecoStage0;
+    osL.setStages(static_cast<int>(activeStages));
+    osR.setStages(static_cast<int>(activeStages));
     osL.prepare(maxBlockSize);
     osR.prepare(maxBlockSize);
     latencySamples = static_cast<int>(std::ceil(osL.latencySamples()));
 
     scratch.setSize(channels, maxBlockSize, false, false, true);
-    const int upBlock = maxBlockSize << static_cast<int>(stages);
+    const int upBlock = maxBlockSize << static_cast<int>(activeStages);
     upL.setSize(1, upBlock, false, false, true);
     upR.setSize(1, upBlock, false, false, true);
     compensationDelay.prepare({ sampleRate, static_cast<juce::uint32>(maxBlockSize),
                                 static_cast<juce::uint32>(channels) });
-    dsp.prepare(sampleRate * static_cast<double>(1u << stages),
-                static_cast<std::size_t>(maxBlockSize) * (1u << stages),
+    dsp.prepare(sampleRate * static_cast<double>(1u << activeStages),
+                static_cast<std::size_t>(maxBlockSize) * (1u << activeStages),
                 sampleRate);
     processCalls = 0;
     reset();
@@ -57,7 +65,7 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
     // primed across channel-count changes, matching the old JUCE behaviour.
     osR.up(inR, numSamples, upRB);
     dsp.setParameters(values);
-    dsp.processStereo(upLB, upRB, numSamples << static_cast<int>(stages));
+    dsp.processStereo(upLB, upRB, numSamples << static_cast<int>(activeStages));
     osL.down(upLB, scratch.getWritePointer(0), numSamples);
     // Discarded on mono; keeps osR's downsample delay line in step with osL.
     osR.down(upRB, channels > 1 ? scratch.getWritePointer(1) : upLB, numSamples);
