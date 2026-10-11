@@ -27,14 +27,6 @@ constexpr float kBiasGlideMs = 25.0f;
 // meaningless, so the direct residual is used instead.
 constexpr float kAdaaSafetyCutoff = 1.0e-6f;
 
-// Per-knob response exponents. yin stays linear; yang^0.45 raises its
-// mid-travel authority so the measured even/odd crossover lands near a 50:50
-// macro mix instead of ~0.73 (docs/validation/2026-10-10-lsd-oversampler,
-// knob-split-v015.txt). Applied in setMacros so every downstream user —
-// drive, delta, bias — sees the same shaped value.
-constexpr float kYinMacroExponent = 1.0f;
-constexpr float kYangMacroExponent = 0.45f;
-
 // ADAA-2 conditioning guards.
 //
 // The outer divided difference spans a turning point when the newest input
@@ -292,8 +284,8 @@ void HarmonicEngine::reset() noexcept {
 }
 
 void HarmonicEngine::setMacros(float yin, float yang) noexcept {
-    yinMacro = std::pow(std::clamp(yin, 0.0f, 1.0f), kYinMacroExponent);
-    yangMacro = std::pow(std::clamp(yang, 0.0f, 1.0f), kYangMacroExponent);
+    yinMacro = std::clamp(yin, 0.0f, 1.0f);
+    yangMacro = std::clamp(yang, 0.0f, 1.0f);
 }
 
 void HarmonicEngine::setComponentTolerance(float factor) noexcept {

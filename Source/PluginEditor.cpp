@@ -469,6 +469,10 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
                     "YANG - even harmonic series (2nd, 4th, 6th...). Adds warm, round body and "
                     "sheen that thickens kicks, bass and toms.",
                     YinYengLookAndFeel::macroYang);
+    // Knob feel only: centre travel lands near the measured even/odd
+    // crossover (~0.73 effective) instead of ~0.27. The parameter stays
+    // linear, so presets, automation and renders are bit-identical.
+    yangMacro.setSkewFactorFromMidPoint(0.73);
     configureRotary(inputTrim, "input", "Input trim in decibels",
                     "Drive into the harmonic stage. Higher input means more saturation.",
                     YinYengLookAndFeel::macroNone);
