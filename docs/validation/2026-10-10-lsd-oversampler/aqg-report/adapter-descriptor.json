@@ -1,0 +1,22 @@
+{
+  "adapter_id": "com.eonaudio.yinyeng.core",
+  "adapter_version": "0.1.0",
+  "capabilities": [
+    "audio.render",
+    "parameters",
+    "reset"
+  ],
+  "channel_layouts": [
+    "stereo"
+  ],
+  "product_kind": "effect",
+  "protocol_version": 1,
+  "ready": true,
+  "renderer": "/private/tmp/yy-release/YinYengQualityRender",
+  "sample_rates": [
+    44100,
+    48000,
+    96000,
+    192000
+  ]
+}
