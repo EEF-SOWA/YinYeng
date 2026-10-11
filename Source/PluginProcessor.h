@@ -115,6 +115,10 @@ private:
                      int numSamples, int channels, const yinyeng::Parameters& values);
 
         std::size_t stages = 1;
+        // Effective stage count after sample-rate adaptation. prepare() drops
+        // one stage per doubling of the host rate above 48 kHz so the internal
+        // DSP rate (and its harmonic behaviour) stays near the 48 kHz tuning.
+        std::size_t activeStages = 1;
         // eon::Oversampler (pinned eon-platform) replaces the JUCE oversampler:
         // same polyphase half-band core in plugin and headless renderer, and a
         // deeper stage-0 stopband (-113 dB Kaiser) than the JUCE equiripple set.

@@ -1206,6 +1206,22 @@ void testLinkedMacroRoutesYinToBothPaths() {
     require(linkedDiff > 1.0e-3f, "link did not engage the yang path");
     require(explicitDiff < 1.0e-5f, "linked render differs from yin=yang render");
 }
+
+void testOversamplingAdaptsStagesToHostRate() {
+    // Each doubling of the host rate above 48 kHz drops one oversampling
+    // stage, so reported latency (max over quality paths) must shrink.
+    int previousLatency = -1;
+    for (const double sampleRate : { 48000.0, 96000.0, 192000.0 }) {
+        std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+        processor->prepareToPlay(sampleRate, 128);
+        const auto latency = processor->getLatencySamples();
+        require(latency > 0, "adaptive oversampling reported no latency");
+        if (previousLatency > 0)
+            require(latency < previousLatency,
+                    "oversampling stages did not drop at a higher host rate");
+        previousLatency = latency;
+    }
+}
 }
 
 
@@ -1238,6 +1254,7 @@ int main() {
     testNonFiniteInputIsContainedBeforeOversampling();
     testMonoBusProcessingRemainsFiniteAndAligned();
     testLinkedMacroRoutesYinToBothPaths();
+    testOversamplingAdaptsStagesToHostRate();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }
