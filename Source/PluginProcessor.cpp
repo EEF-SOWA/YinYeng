@@ -92,6 +92,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::creat
     result.push_back(std::make_unique<juce::AudioParameterChoice>("quality", "Quality", juce::StringArray { "Eco", "Normal", "High" }, 1));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("analogFinish", "Analog Finish", false));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("bypass", "Bypass", false));
+    result.push_back(std::make_unique<SnappedAudioParameterBool>("link", "Link", false));
     return { result.begin(), result.end() };
 }
 
@@ -305,6 +306,10 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     yinyeng::Parameters values;
     values.yin = getParam(parameters, "yin");
     values.yang = getParam(parameters, "yang");
+    // Linked mode: yin drives both macros; yang's stored value is untouched
+    // so unlinking restores the independent setting.
+    if (getParam(parameters, "link") >= 0.5f)
+        values.yang = values.yin;
     values.inputDb = getParam(parameters, "input");
     values.mix = getParam(parameters, "mix");
     values.outputDb = getParam(parameters, "output");

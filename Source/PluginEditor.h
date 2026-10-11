@@ -124,6 +124,7 @@ private:
     juce::ComboBox skinSelector;
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
+    juce::ToggleButton linkKnob { "LINK" };
     juce::Label compensationReadout;
     YinYengMeter inputMeter { false };
     YinYengMeter outputMeter { true };
@@ -137,6 +138,7 @@ private:
     std::unique_ptr<ButtonAttachment> autoGainAttachment;
     std::unique_ptr<ButtonAttachment> analogFinishAttachment;
     std::unique_ptr<ButtonAttachment> bypassAttachment;
+    std::unique_ptr<ButtonAttachment> linkAttachment;
 
     std::vector<Caption> captions;
     juce::Rectangle<int> headerArea;
