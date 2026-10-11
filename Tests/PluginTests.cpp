@@ -66,7 +66,7 @@ void require(bool condition, const char* message) {
 void testExactPublicHostParameterIds() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const std::vector<juce::String> expected {
-        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass"
+        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link"
     };
     const auto& actual = processor->getParameters();
 
@@ -157,7 +157,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
 
     std::unique_ptr<juce::AudioProcessor> restored(createPluginFilter());
     restored->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass" }) {
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" }) {
         const auto& expected = parameterWithId(*source, id);
         const auto& actual = parameterWithId(*restored, id);
         require(std::abs(expected.getValue() - actual.getValue()) < 1.0e-6f,
@@ -655,12 +655,15 @@ void requireBlockMatches(const std::vector<float>& actual, const std::vector<flo
 
 std::vector<float> renderQuality(int quality, float frequencyHz, std::size_t samples,
                                  float* largestStep = nullptr,
-                                 float inputAmplitude = 0.30f) {
+                                 float inputAmplitude = 0.30f,
+                                 float yin = 1.0f, float yang = 1.0f,
+                                 bool link = false) {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     constexpr double sampleRate = 48000.0;
     processor->prepareToPlay(sampleRate, 128);
-    setParameter(*processor, "yin", 1.0f);
-    setParameter(*processor, "yang", 1.0f);
+    setParameter(*processor, "yin", yin);
+    setParameter(*processor, "yang", yang);
+    setParameter(*processor, "link", link ? 1.0f : 0.0f);
     setParameter(*processor, "mix", 1.0f);
     setParameter(*processor, "autoGain", 0.0f);
     setParameter(*processor, "quality", static_cast<float>(quality));
@@ -1189,7 +1192,22 @@ void testMonoBusProcessingRemainsFiniteAndAligned() {
     }
     require(processor->getLatencySamples() > 0, "mono processing reported no latency");
 }
+
+void testLinkedMacroRoutesYinToBothPaths() {
+    constexpr std::size_t samples = 16384;
+    const auto yinOnly = renderQuality(1, 997.0f, samples, nullptr, 0.5f, 0.8f, 0.0f, false);
+    const auto linked = renderQuality(1, 997.0f, samples, nullptr, 0.5f, 0.8f, 0.0f, true);
+    const auto explicitBoth = renderQuality(1, 997.0f, samples, nullptr, 0.5f, 0.8f, 0.8f, false);
+    float linkedDiff = 0.0f, explicitDiff = 0.0f;
+    for (std::size_t index = 0; index < samples; ++index) {
+        linkedDiff = std::max(linkedDiff, std::abs(linked[index] - yinOnly[index]));
+        explicitDiff = std::max(explicitDiff, std::abs(linked[index] - explicitBoth[index]));
+    }
+    require(linkedDiff > 1.0e-3f, "link did not engage the yang path");
+    require(explicitDiff < 1.0e-5f, "linked render differs from yin=yang render");
 }
+}
+
 
 int main() {
     testExactPublicHostParameterIds();
@@ -1219,6 +1237,7 @@ int main() {
     testPluginBoundaryCeilingPassesHotDry();
     testNonFiniteInputIsContainedBeforeOversampling();
     testMonoBusProcessingRemainsFiniteAndAligned();
+    testLinkedMacroRoutesYinToBothPaths();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

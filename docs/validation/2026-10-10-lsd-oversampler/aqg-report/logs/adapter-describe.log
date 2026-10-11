@@ -1,0 +1,7 @@
+argv: ['python3', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/quality/adapter/yinyeng_adapter.py', '--renderer', '/private/tmp/yy-release/YinYengQualityRender', 'describe', '--output', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/docs/validation/2026-10-10-lsd-oversampler/aqg-report/adapter-descriptor.json']
+status: PASS
+reason: 
+stdout:
+
+stderr:
+

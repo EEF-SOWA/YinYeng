@@ -1,0 +1,11 @@
+# Even/odd split vs yin:yang knob mix, 1 kHz, +6 dB input, q=High, v0.1.5
+# (yy_even_null.py, single-level sweep)
+yin   yang   even_total_db   h3_rel_db   dominant
+1.00  0.00   -107.78         -10.52      odd +97 dB
+0.75  0.25    -32.79         -11.29      odd +21.5 dB
+0.50  0.50    -25.86         -13.10      odd +12.8 dB
+0.35  0.65    -23.04         -15.44      odd +7.6 dB
+0.30  0.70    -22.11         -16.61      odd +5.5 dB
+0.25  0.75    -21.16         -18.07      even +3.1 dB
+0.00  1.00    -16.06         -33.06      even +17 dB
+# crossover: yin ~0.27 / yang ~0.73

@@ -469,6 +469,10 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
                     "YANG - even harmonic series (2nd, 4th, 6th...). Adds warm, round body and "
                     "sheen that thickens kicks, bass and toms.",
                     YinYengLookAndFeel::macroYang);
+    // Knob feel only: centre travel lands near the measured even/odd
+    // crossover (~0.73 effective) instead of ~0.27. The parameter stays
+    // linear, so presets, automation and renders are bit-identical.
+    yangMacro.setSkewFactorFromMidPoint(0.73);
     configureRotary(inputTrim, "input", "Input trim in decibels",
                     "Drive into the harmonic stage. Higher input means more saturation.",
                     YinYengLookAndFeel::macroNone);
@@ -528,6 +532,12 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     bypass.setWantsKeyboardFocus(true);
     addAndMakeVisible(bypass);
 
+    linkKnob.setComponentID("link");
+    linkKnob.setTitle("Link");
+    linkKnob.setTooltip("Yin drives both macros; the stored Yang value returns when unlinked.");
+    linkKnob.setWantsKeyboardFocus(true);
+    addAndMakeVisible(linkKnob);
+
     compensationReadout.setComponentID("compensationReadout");
     compensationReadout.setName("Auto gain compensation readout");
     compensationReadout.setTitle("Auto gain compensation readout");
@@ -565,6 +575,12 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     autoGainAttachment = std::make_unique<ButtonAttachment>(state, "autoGain", autoGain);
     analogFinishAttachment = std::make_unique<ButtonAttachment>(state, "analogFinish", analogFinish);
     bypassAttachment = std::make_unique<ButtonAttachment>(state, "bypass", bypass);
+
+    linkAttachment = std::make_unique<ButtonAttachment>(state, "link", linkKnob);
+    linkKnob.onStateChange = [this] {
+        yangMacro.setEnabled(! linkKnob.getToggleState());
+    };
+    yangMacro.setEnabled(! linkKnob.getToggleState());
 
     // Commercial-grade readouts: normalised controls read as percentages, trims as
     // signed decibels. Attachments install their own formatters, so override after.
@@ -798,6 +814,10 @@ void YinYengAudioProcessorEditor::resized() {
 
     yinMacro.setBounds(yinX, macroY, macroSide, macroSide);
     yangMacro.setBounds(yangX, macroY, macroSide, macroSide);
+
+    // LINK sits in the taiji gap between the two macros.
+    linkKnob.setBounds((yinX + macroSide + yangX) / 2 - 24,
+                       macroY + macroSide / 2 - 14, 48, 28);
 
     const auto meterLabelHeight = 16;
     const auto meterHeight = juce::jmax(80, macroSide - meterLabelHeight - 12);
