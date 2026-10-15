@@ -240,6 +240,7 @@ if(YINYENG_BUILD_PLUGIN)
         COMPANY_NAME "EON Audio Systems"
         COMPANY_WEBSITE "https://eonaudio.systems"
         COMPANY_EMAIL "dev@eonaudio.systems"
+        COMPANY_COPYRIGHT "Copyright (c) 2026 EON Audio Systems"
         PLUGIN_MANUFACTURER_CODE Eons
         PLUGIN_CODE Yy01
         FORMATS VST3 AU Standalone
@@ -273,6 +274,10 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_dsp
         juce::juce_gui_basics
     )
+    target_link_libraries(YinYeng PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     # JUCE 8.0.14 ships VST2 inside juce_audio_plugin_client; this new plugin
     # has no released VST2 version, so the VST2/VST3 parameter-ID automation
