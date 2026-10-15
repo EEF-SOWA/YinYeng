@@ -60,8 +60,10 @@ Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
 stages from the pinned eon-platform eon::Oversampler (v0.1.6, LS taps;
 eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
 QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
-(round(log2(SR/48k)), clamped to >=1) so the internal DSP rate stays near
-the tier's 48 kHz value at 96/192 kHz. Reported latency is the cross-tier
+(round(log2(SR/48k)), clamped to >=1) so the 2- and 3-stage paths keep an
+internal rate near their 48 kHz value at 96/192 kHz; eco (already 1
+stage) cannot drop further, so its internal rate doubles with the host.
+Reported latency is the cross-tier
 maximum, equalised by per-path compensation delays: 51/47/35 samples at
 48/96/192 kHz. Switching between tiers runs a 15 ms equal-power
 crossfade, primed from a bounded input-history replay on the audio

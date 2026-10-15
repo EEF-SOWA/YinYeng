@@ -1210,16 +1210,19 @@ void testLinkedMacroRoutesYinToBothPaths() {
 void testOversamplingAdaptsStagesToHostRate() {
     // Each doubling of the host rate above 48 kHz drops one oversampling
     // stage, so reported latency (max over quality paths) must shrink.
-    int previousLatency = -1;
-    for (const double sampleRate : { 48000.0, 96000.0, 192000.0 }) {
+    // Exact values pin the rounding rule: 88.2 kHz must round (not floor)
+    // to one dropped stage, and 44.1 kHz must not drop at all.
+    const std::pair<double, int> expected[] {
+        { 44100.0, 51 }, { 48000.0, 51 }, { 88200.0, 47 },
+        { 96000.0, 47 }, { 176400.0, 35 }, { 192000.0, 35 },
+    };
+    for (const auto& [sampleRate, expectedLatency] : expected) {
         std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
         processor->prepareToPlay(sampleRate, 128);
         const auto latency = processor->getLatencySamples();
         require(latency > 0, "adaptive oversampling reported no latency");
-        if (previousLatency > 0)
-            require(latency < previousLatency,
-                    "oversampling stages did not drop at a higher host rate");
-        previousLatency = latency;
+        require(latency == expectedLatency,
+                "adaptive oversampling latency mismatch for the host rate");
     }
 }
 }
