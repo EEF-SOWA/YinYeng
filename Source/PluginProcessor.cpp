@@ -17,7 +17,7 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
     // Drop one oversampling stage per doubling of the host rate above 48 kHz:
     // the internal rate stays near the tier's 48 kHz value, so the DSP sounds
     // the same at 96/192 kHz without paying for a deeper oversample.
-    const int shift = juce::jmax(0, juce::roundToInt(std::log2(sampleRate / 48000.0)));
+    const int shift = juce::jmax(0, juce::roundToInt(std::log2(juce::jmax(1.0, sampleRate) / 48000.0)));
     activeStages = static_cast<std::size_t>(juce::jlimit(1, 3, static_cast<int>(stages) - shift));
     const bool ecoStage0 = stages == 1;
     osL.ecoStage0 = ecoStage0;
