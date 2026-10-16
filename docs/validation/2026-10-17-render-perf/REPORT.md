@@ -48,3 +48,24 @@ Not performed: auval (needs installation), DAW host load, listening,
 Developer ID signing, notarization. The installed bundles in
 ~/Library/Audio/Plug-Ins are not this build.
 
+## Final-binary recheck (a59e896 + README note)
+
+Release build configured through a `&`-free symlink path
+(`ln -s <repo> /tmp/yinyeng-src`, `cmake -B /tmp/yinyeng-rel`), because the
+VST3 manifest step mis-quotes the `&` in the checkout path. Same compiler,
+flags and eon-platform pin (v0.1.6-yinyeng2, 4-lane half-band FIR).
+
+- Bit-identity: the same 4 SR x 3 quality x 6 fixture grid plus the three
+  yin/yang macro gates re-rendered with the final YinYengQualityRender:
+  75/75 outputs byte-identical to the stored 734d937 references.
+- ctest 11/11 in the clean-path build, YinYengVST3Manifest included.
+- pluginval 1.0.4 strictness 10 (in-process, GUI skipped): SUCCESS on the
+  release VST3, MacOS binary SHA-256
+  `c5e37605ec1fa60af7132886fba877febc1486a45faceb85d0ffd435b5edd846`.
+- auval: PASS after installing the release AU to ~/Library/Audio/Plug-Ins,
+  MacOS binary SHA-256
+  `f4ebd0bc91efa5b2ac2c37dc3f22067051787a08348a6e0c71f186a528b9d1ac`.
+
+Still open: DAW host load, listening, Developer ID signing, notarization,
+and pushing the YinYeng commits (main is ahead of origin).
+
