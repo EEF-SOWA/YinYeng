@@ -97,7 +97,7 @@ juce::RangedAudioParameter& parameterWithId(juce::AudioProcessor& processor, con
 }
 
 void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value);
-std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality);
+std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality, double sampleRate = 48000.0);
 
 void testForeignStateIsRejected() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -527,24 +527,24 @@ void testMeterDecayIsBlockSizeIndependent() {
             "meter decay does not follow the 350 ms time constant");
 }
 
-std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality) {
+std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality, double sampleRate) {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     setParameter(*processor, "yin", 1.0f);
     setParameter(*processor, "yang", 1.0f);
     setParameter(*processor, "mix", 1.0f);
     setParameter(*processor, "autoGain", 0.0f);
     setParameter(*processor, "quality", static_cast<float>(quality));
-    processor->prepareToPlay(48000.0, 128);
+    processor->prepareToPlay(sampleRate, 128);
     return processor;
 }
 
 void renderToneBlock(juce::AudioProcessor& processor, int blockIndex, std::vector<float>& output,
-                     float frequencyHz = 997.0f) {
+                     float frequencyHz = 997.0f, double sampleRate = 48000.0) {
     juce::AudioBuffer<float> block(2, 128);
     for (int sample = 0; sample < 128; ++sample) {
         const auto index = blockIndex * 128 + sample;
         const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * frequencyHz
-                                            * static_cast<float>(index) / 48000.0f);
+                                            * static_cast<float>(index) / static_cast<float>(sampleRate));
         block.setSample(0, sample, value);
         block.setSample(1, sample, value);
     }
@@ -638,11 +638,12 @@ void testResetClearsPreparedAudioAndTransitionState() {
             "reset did not clear meter snapshots");
 }
 
-std::vector<float> renderStaticQuality(int quality, int blocks, float frequencyHz = 997.0f) {
-    auto processor = makePreparedQualityProcessor(quality);
+std::vector<float> renderStaticQuality(int quality, int blocks, float frequencyHz = 997.0f,
+                                       double sampleRate = 48000.0) {
+    auto processor = makePreparedQualityProcessor(quality, sampleRate);
     std::vector<float> output(static_cast<std::size_t>(blocks * 128));
     for (int blockIndex = 0; blockIndex < blocks; ++blockIndex)
-        renderToneBlock(*processor, blockIndex, output, frequencyHz);
+        renderToneBlock(*processor, blockIndex, output, frequencyHz, sampleRate);
     return output;
 }
 
@@ -1059,6 +1060,42 @@ void testQualityModesRemainFiniteAcrossHostMatrices() {
     }
 }
 
+void testQualitySwitchingStaysBoundedAtHighHostRate() {
+    // Same queued-switch discontinuity bound as the 48 kHz check in
+    // testCommercialQualityModesAndQueuedSwitching, at a host rate where
+    // every path runs one fewer oversampling stage.
+    auto processor = makePreparedQualityProcessor(0, 96000.0);
+    float previous = 0.0f;
+    float maxStep = 0.0f;
+    for (int blockIndex = 0; blockIndex < 24; ++blockIndex) {
+        if (blockIndex == 1) setParameter(*processor, "quality", 1.0f);
+        if (blockIndex == 2) setParameter(*processor, "quality", 2.0f);
+        if (blockIndex == 13) setParameter(*processor, "quality", 0.0f);
+        juce::AudioBuffer<float> block(2, 128);
+        for (int sample = 0; sample < 128; ++sample) {
+            const auto index = blockIndex * 128 + sample;
+            const auto value = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 1994.0f
+                                                * static_cast<float>(index) / 96000.0f);
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        juce::MidiBuffer midi;
+        processor->processBlock(block, midi);
+        for (int sample = 0; sample < 128; ++sample) {
+            const auto value = block.getSample(0, sample);
+            if (blockIndex != 0 || sample != 0)
+                maxStep = std::max(maxStep, std::abs(value - previous));
+            previous = value;
+        }
+    }
+    const auto reference = renderStaticQuality(1, 24, 1994.0f, 96000.0);
+    float maxSlope = 0.0f;
+    for (std::size_t sample = 1; sample < reference.size(); ++sample)
+        maxSlope = juce::jmax(maxSlope, std::abs(reference[sample] - reference[sample - 1]));
+    require(maxStep < maxSlope * std::sqrt(2.0f) + 0.01f,
+            "high-rate queued quality switching exceeded the discontinuity bound");
+}
+
 // Renders `totalBlocks` of a sine through the full plug-in path and returns
 // the post-warmup peak. Each quality path has its own downsampler FIR, so the
 // reconstruction overshoot differs per mode and every mode is exercised.
@@ -1258,6 +1295,7 @@ int main() {
     testMonoBusProcessingRemainsFiniteAndAligned();
     testLinkedMacroRoutesYinToBothPaths();
     testOversamplingAdaptsStagesToHostRate();
+    testQualitySwitchingStaysBoundedAtHighHostRate();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }
