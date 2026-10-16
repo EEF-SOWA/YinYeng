@@ -524,8 +524,11 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         // Shared thermal-drift evaluation: in stereo both engines count from
         // the same reset point, so one sin pair per sample feeds both. An
         // engine whose counter diverged gets a key that cannot match and
-        // evaluates its own drift, preserving per-counter behaviour.
-        for (auto& engine : harmonicEngines) {
+        // evaluates its own drift, preserving per-counter behaviour. Mono
+        // runs only engine 0, so the idle engine is not supplied (its stale
+        // index would otherwise evict the cache every sample).
+        for (std::size_t channel = 0; channel < (mono ? 1u : 2u); ++channel) {
+            auto& engine = harmonicEngines[channel];
             const auto index = engine.nextDriftIndex();
             if (index != driftCacheIndex) {
                 driftCacheValue = HarmonicEngine::evaluateDrift(index);
