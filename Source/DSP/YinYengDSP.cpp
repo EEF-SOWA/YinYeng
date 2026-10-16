@@ -521,6 +521,19 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         for (auto& engine : harmonicEngines)
             engine.setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
 
+        // Shared thermal-drift evaluation: in stereo both engines count from
+        // the same reset point, so one sin pair per sample feeds both. An
+        // engine whose counter diverged gets a key that cannot match and
+        // evaluates its own drift, preserving per-counter behaviour.
+        for (auto& engine : harmonicEngines) {
+            const auto index = engine.nextDriftIndex();
+            if (index != driftCacheIndex) {
+                driftCacheValue = HarmonicEngine::evaluateDrift(index);
+                driftCacheIndex = index;
+            }
+            engine.supplyDrift(index, driftCacheValue);
+        }
+
         const auto leftShaped = shapeChannel(left[index], 0, smoothed, sagGain);
         const auto rightShaped = mono ? leftShaped : shapeChannel(right[index], 1, smoothed, sagGain);
         linkedDriveMagnitude = mono
