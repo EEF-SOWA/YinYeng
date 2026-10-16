@@ -209,7 +209,7 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
 
     auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
     require(selector != nullptr, "skinSelector is missing");
-    require(selector->getNumItems() == 4, "skinSelector does not expose four skins");
+    require(selector->getNumItems() == 5, "skinSelector does not expose five skins");
 
     std::vector<float> parametersBefore;
     for (auto* parameter : processor.getParameters())
@@ -218,7 +218,7 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
     require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
     const auto jade = lookAndFeel->getPalette();
 
-    for (const auto id : { 2, 3, 4, 1 }) {
+    for (const auto id : { 2, 3, 4, 5, 1 }) {
         selector->setSelectedId(id, juce::sendNotificationSync);
         require(static_cast<int>(lookAndFeel->getSkin()) == id - 1,
                 "skin selection did not activate the requested palette");

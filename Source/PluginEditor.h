@@ -33,7 +33,8 @@ public:
         jade = 0,
         celadon,
         vermilion,
-        moonlight
+        moonlight,
+        trigram
     };
 
     YinYengLookAndFeel();
@@ -51,6 +52,11 @@ public:
     void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
     juce::Font getLabelFont(juce::Label&) override;
+
+    // Skin-scoped faces: trigram uses Optima for captions and Didot for the
+    // wordmark; every other skin keeps the default JUCE typeface.
+    juce::Font captionFont(float size, bool bold = false) const;
+    juce::Font titleFont(float size, bool bold = false) const;
 
     static constexpr int macroNone = 0;
     static constexpr int macroYin = 1;
