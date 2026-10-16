@@ -162,6 +162,11 @@ private:
     // Shared program magnitude for both harmonic engines: the previous
     // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.
     float linkedDriveMagnitude = 0.0f;
+    // Cache for the shared thermal-drift evaluation: identical stereo
+    // engines count from the same reset point, so the two sinusoids are
+    // evaluated once per sample and supplied to both engines.
+    std::uint64_t driftCacheIndex = 0;
+    float driftCacheValue = 1.0f;
     // Wave 4 finish: one-pole coefficient at the open cutoff plus the log
     // ratio toward the damped cutoff, precomputed in prepare().
     float finishOpenCoefficient = 0.0f;

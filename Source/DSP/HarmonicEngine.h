@@ -2,6 +2,8 @@
 
 #include "DSP/AnalogEvenStage.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace yinyeng {
@@ -18,7 +20,12 @@ public:
     void reset() noexcept;
 
     // macros are expected to already be normalized to [0, 1].
-    void setMacros(float yin, float yang) noexcept;
+    // Inlined: the processor calls this once per engine per sample while the
+    // parameter smoothers are running.
+    void setMacros(float yin, float yang) noexcept {
+        yinMacro = std::clamp(yin, 0.0f, 1.0f);
+        yangMacro = std::clamp(yang, 0.0f, 1.0f);
+    }
 
     float process(float input) noexcept;
 
@@ -42,7 +49,30 @@ public:
     // across the pair. The value replaces the magnitude derived from this
     // engine's own input; a negative value restores that per-channel
     // behaviour, which is the standalone/one-channel default.
-    void setLinkedEnvelopeMagnitude(float magnitude) noexcept;
+    // Inlined: the processor calls this once per engine per sample.
+    void setLinkedEnvelopeMagnitude(float magnitude) noexcept {
+        linkedEnvelopeMagnitude = std::isfinite(magnitude) && magnitude >= 0.0f
+            ? magnitude
+            : -1.0f;
+    }
+
+    // The drift index process() will use on its next call (advanceDrift
+    // increments before the drift is evaluated).
+    std::uint64_t nextDriftIndex() const noexcept { return driftSampleIndex + 1; }
+
+    // Deterministic thermal-drift value for one sample index. The processor
+    // evaluates it once per sample and shares it with both engines because
+    // stereo channels count from the same reset point.
+    static float evaluateDrift(std::uint64_t index) noexcept;
+
+    // Supply the shared drift value for a specific index. process() trusts it
+    // only when it matches this engine's own next index, so a channel whose
+    // counter diverged (e.g. skipped during mono processing) still evaluates
+    // its own drift exactly as before.
+    void supplyDrift(std::uint64_t index, float value) noexcept {
+        driftOverrideIndex = index;
+        driftOverrideValue = value;
+    }
 
 private:
     struct ChannelState {
@@ -113,6 +143,12 @@ private:
     // regardless of host block size.
     struct AdaaState {
         float lastInput = 0.0f;
+        // The antiderivative evaluated at lastInput on the previous accepted
+        // call: each sample only needs the newest endpoint evaluated, the
+        // older one is reused verbatim. Cleared whenever lastInput changes
+        // without an antiderivative evaluation (rejected step, AA disabled).
+        float lastAntiderivative = 0.0f;
+        bool antiderivativeValid = false;
     };
     // The polynomial residuals run second-order ADAA: the three-point
     // divided difference amplifies rounding error, so the two input
@@ -120,6 +156,15 @@ private:
     struct Adaa2State {
         double x0 = 0.0;
         double x1 = 0.0;
+        // Antiderivatives evaluated at the stored history on the previous
+        // main-path call. The next sample needs F1(x1), F2(x1) and F2(x0)
+        // again, so only the newest endpoint is evaluated fresh. Cleared on
+        // every path that skips an antiderivative evaluation so a stale
+        // value is never accepted into the divided difference.
+        double f1x1 = 0.0;
+        double f2x0 = 0.0;
+        double f2x1 = 0.0;
+        bool antiderivativesValid = false;
     };
     struct AdaaPair {
         Adaa2State odd;
@@ -154,11 +199,16 @@ private:
     // component-tolerance detune.
     std::uint64_t driftSampleIndex = 0;
     void advanceDrift() noexcept;
+    // Shared drift supplied by the processor, keyed to the index it was
+    // evaluated for; used only when it matches this engine's own counter.
+    std::uint64_t driftOverrideIndex = 0;
+    float driftOverrideValue = 1.0f;
 
     // Shared ADAA evaluation: falls back to the direct residual when the
     // input step is too small to divide by safely.
+    template <typename Antiderivative>
     float antialiasAdaa(AdaaState& state, float x1, float fallback,
-                        float (*antiderivative)(float)) noexcept;
+                        Antiderivative antiderivative) noexcept;
 
     // ADAA-2 evaluation for the polynomial residuals: the second
     // antiderivative's three-point divided difference, computed in double.
@@ -170,10 +220,11 @@ private:
     // is flattest. An estimate outside the residual's output bound is still
     // rejected as numerical error by definition — the residuals are bounded
     // by construction.
+    template <typename Residual, typename First, typename Second>
     float antialiasResidual(Adaa2State& state, float x2, float fallback,
-                            double (*residual)(double),
-                            double (*firstAntiderivative)(double),
-                            double (*secondAntiderivative)(double)) noexcept;
+                            Residual residual,
+                            First firstAntiderivative,
+                            Second secondAntiderivative) noexcept;
 };
 
 } // namespace yinyeng

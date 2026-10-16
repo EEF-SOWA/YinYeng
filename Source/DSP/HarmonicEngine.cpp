@@ -280,12 +280,9 @@ void HarmonicEngine::reset() noexcept {
     analogEvenStage.reset();
     adaa = AdaaPair{};
     driftSampleIndex = 0;
+    driftOverrideIndex = 0;
+    driftOverrideValue = 1.0f;
     linkedEnvelopeMagnitude = -1.0f;
-}
-
-void HarmonicEngine::setMacros(float yin, float yang) noexcept {
-    yinMacro = std::clamp(yin, 0.0f, 1.0f);
-    yangMacro = std::clamp(yang, 0.0f, 1.0f);
 }
 
 void HarmonicEngine::setComponentTolerance(float factor) noexcept {
@@ -300,30 +297,43 @@ void HarmonicEngine::setAdaa2Enabled(bool enable) noexcept {
     adaa2Enabled = enable;
 }
 
-void HarmonicEngine::setLinkedEnvelopeMagnitude(float magnitude) noexcept {
-    linkedEnvelopeMagnitude = std::isfinite(magnitude) && magnitude >= 0.0f
-        ? magnitude
-        : -1.0f;
-}
-
 void HarmonicEngine::advanceDrift() noexcept {
     ++driftSampleIndex;
 }
 
+float HarmonicEngine::evaluateDrift(std::uint64_t index) noexcept {
+    const auto sampleIndex = static_cast<double>(index);
+    return 1.0f
+        + kDriftOneDepth * static_cast<float>(
+            std::sin(2.0 * M_PI * sampleIndex / kDriftOnePeriodSamples))
+        + kDriftTwoDepth * static_cast<float>(
+            std::sin(2.0 * M_PI * sampleIndex / kDriftTwoPeriodSamples));
+}
+
+template <typename Antiderivative>
 float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
-                                    float (*antiderivative)(float)) noexcept {
+                                    Antiderivative antiderivative) noexcept {
     const auto x0 = state.lastInput;
     state.lastInput = x1;
-    if (std::abs(x1 - x0) < kAdaaSafetyCutoff)
+    if (std::abs(x1 - x0) < kAdaaSafetyCutoff) {
+        state.antiderivativeValid = false;
         return fallback;
-    const auto value = (antiderivative(x1) - antiderivative(x0)) / (x1 - x0);
+    }
+    const auto f0 = state.antiderivativeValid
+        ? state.lastAntiderivative
+        : antiderivative(x0);
+    const auto f1 = antiderivative(x1);
+    state.lastAntiderivative = f1;
+    state.antiderivativeValid = true;
+    const auto value = (f1 - f0) / (x1 - x0);
     return std::isfinite(value) ? value : fallback;
 }
 
+template <typename Residual, typename First, typename Second>
 float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fallback,
-                                        double (*residual)(double),
-                                        double (*firstAntiderivative)(double),
-                                        double (*secondAntiderivative)(double)) noexcept {
+                                        Residual residual,
+                                        First firstAntiderivative,
+                                        Second secondAntiderivative) noexcept {
     const auto x2 = static_cast<double>(x2f);
     const auto x1 = state.x1;
     const auto x0 = state.x0;
@@ -337,12 +347,17 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     // The ADAA-1 interval average is the first-order result and the fallback
     // for every ill-conditioned second-order estimate. It is meaningless
     // once the newest step collapses.
+    const auto f1x1 = state.antiderivativesValid
+        ? state.f1x1
+        : firstAntiderivative(x1);
+    double f1x2 = 0.0;
     const auto hasAdaa1 = std::abs(step) >= kAdaaSafetyCutoff;
-    const auto adaa1 = hasAdaa1
-        ? (firstAntiderivative(x2) - firstAntiderivative(x1)) / step
-        : 0.0;
+    if (hasAdaa1)
+        f1x2 = firstAntiderivative(x2);
+    const auto adaa1 = hasAdaa1 ? (f1x2 - f1x1) / step : 0.0;
 
     if (std::abs(span) < kAdaa2ZeroSpan) {
+        state.antiderivativesValid = false;
         // The window collapsed: a turning point crossed inside one interval,
         // or a held sample. The direct residual is the alias source here, so
         // use the centroid forms from the updated eon_dsp core instead. The
@@ -373,6 +388,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     }
 
     if (!adaa2Enabled) {
+        state.antiderivativesValid = false;
         if (hasAdaa1 && std::isfinite(adaa1))
             return static_cast<float>(adaa1);
         return fallback;
@@ -381,13 +397,26 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     // Well-conditioned window: the second-order three-point divided
     // difference, with a midpoint substitution for either inner interval
     // that has itself collapsed.
+    const auto f2x2 = secondAntiderivative(x2);
+    const auto f2x1 = state.antiderivativesValid
+        ? state.f2x1
+        : secondAntiderivative(x1);
+    const auto f2x0 = state.antiderivativesValid
+        ? state.f2x0
+        : secondAntiderivative(x0);
     const auto forward = std::abs(step) < kAdaa2ZeroSpan
         ? firstAntiderivative(0.5 * (x1 + x2))
-        : (secondAntiderivative(x2) - secondAntiderivative(x1)) / step;
+        : (f2x2 - f2x1) / step;
     const auto backward = std::abs(inner) < kAdaa2ZeroSpan
         ? firstAntiderivative(0.5 * (x0 + x1))
-        : (secondAntiderivative(x1) - secondAntiderivative(x0)) / inner;
+        : (f2x1 - f2x0) / inner;
     const auto candidate = 2.0 * (forward - backward) / span;
+    // Keep the newest endpoint's antiderivatives for the next sample: its
+    // x1/x0 history is exactly the pair this call just advanced.
+    state.f1x1 = hasAdaa1 ? f1x2 : firstAntiderivative(x2);
+    state.f2x0 = f2x1;
+    state.f2x1 = f2x2;
+    state.antiderivativesValid = true;
     if (std::isfinite(candidate) && std::abs(candidate) <= kAdaa2OutputBound)
         return static_cast<float>(candidate);
 
@@ -506,6 +535,7 @@ float HarmonicEngine::process(float input) noexcept {
         const auto direct = std::tanh(t);
         if (!enabled) {
             adaaState.lastInput = t;
+            adaaState.antiderivativeValid = false;
             return direct;
         }
         return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
@@ -595,6 +625,7 @@ float HarmonicEngine::process(float input) noexcept {
         } else {
             adaa.odd.x0 = adaa.odd.x1;
             adaa.odd.x1 = xOdd;
+            adaa.odd.antiderivativesValid = false;
         }
         if (yangMacro > 0.0f) {
             evenResidual = antialiasResidual(adaa.even, xEven, evenDirect,
@@ -604,6 +635,7 @@ float HarmonicEngine::process(float input) noexcept {
         } else {
             adaa.even.x0 = adaa.even.x1;
             adaa.even.x1 = xEven;
+            adaa.even.antiderivativesValid = false;
         }
     } else {
         // Keep the residual input history current so re-enabling
@@ -612,6 +644,8 @@ float HarmonicEngine::process(float input) noexcept {
         adaa.odd.x1 = xOdd;
         adaa.even.x0 = adaa.even.x1;
         adaa.even.x1 = xEven;
+        adaa.odd.antiderivativesValid = false;
+        adaa.even.antiderivativesValid = false;
     }
 #if YINYENG_ODD_TOPOLOGY == 1
     {
@@ -798,8 +832,12 @@ float HarmonicEngine::process(float input) noexcept {
     // that dip, so a share of the residual fundamental is deliberately left
     // in at hot levels, the way the uncompensated unit masked it.
     const auto taperArg = 0.55f / std::max(state.inputPeakEnv, 0.55f);
-    const auto compEff = std::clamp(std::pow(taperArg,
-        static_cast<float>(YINYENG_COMP_TAPER)), 0.15f, 1.0f);
+    // taperArg is 1.0 at or below the reference band, where most program
+    // sits; pow(1, p) is exactly 1 so the libm call only pays off above it.
+    const auto compEff = taperArg >= 1.0f
+        ? 1.0f
+        : std::clamp(std::pow(taperArg,
+            static_cast<float>(YINYENG_COMP_TAPER)), 0.15f, 1.0f);
     const auto compScale = kFundComp * kFundCompScale * driveRatio * compEff;
     const auto oddDelta = yinMacro * programWeight
                         * (oddResidual + kTriodeSatTrim * triodeResidual
@@ -824,12 +862,9 @@ float HarmonicEngine::process(float input) noexcept {
     // per sample from the same reset point, so the drift stays common-mode
     // and the per-channel difference stays owned by the component-tolerance
     // detune.
-    const auto index = static_cast<double>(driftSampleIndex);
-    const auto drift = 1.0f
-        + kDriftOneDepth * static_cast<float>(
-            std::sin(2.0 * M_PI * index / kDriftOnePeriodSamples))
-        + kDriftTwoDepth * static_cast<float>(
-            std::sin(2.0 * M_PI * index / kDriftTwoPeriodSamples));
+    const auto drift = driftOverrideIndex == driftSampleIndex
+        ? driftOverrideValue
+        : evaluateDrift(driftSampleIndex);
     state.yangBias = biasGlideCoefficient * state.yangBias
                    + (1.0f - biasGlideCoefficient) * (targetBias * drift);
 
