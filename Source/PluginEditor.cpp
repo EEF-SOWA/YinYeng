@@ -24,6 +24,14 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
                      juce::Colour(0xffd9d6ff), juce::Colour(0x333d4b70), juce::Colour(0xffb15cff),
                      juce::Colour(0xffb5a7e8),
                      juce::Colour(0xff273252), juce::Colour(0xff605d89), juce::Colour(0xff202e52), juce::Colour(0xff090e24), juce::Colour(0xff2b3556) };
+        case YinYengLookAndFeel::Skin::trigram:
+            // docs/ui-concepts/2026-10-17/05-trigram-night: indigo night field,
+            // moon-pale glyphs, muted slate for secondary text.
+            return { juce::Colour(0xff0a0e19), juce::Colour(0xff1c2440), juce::Colour(0xffe9e4d3),
+                     juce::Colour(0xff9aa5c2), juce::Colour(0xffe9e4d3), juce::Colour(0xfffbf7ea),
+                     juce::Colour(0xffcfc9b4), juce::Colour(0x552a3350), juce::Colour(0xffb24a35),
+                     juce::Colour(0xff9aa5c2),
+                     juce::Colour(0xff2a3350), juce::Colour(0xffcfc9b4), juce::Colour(0xff161d33), juce::Colour(0xff0a0e19), juce::Colour(0xff4a5878) };
         case YinYengLookAndFeel::Skin::jade:
         default:
             return { juce::Colour(0xff090f11), juce::Colour(0xff142326), juce::Colour(0xffeef8f2),
@@ -51,6 +59,88 @@ juce::Colour roleTint(int role, const YinYengPalette& palette) {
 
 int roleOf(const juce::Slider& slider) {
     return static_cast<int>(slider.getProperties().getWithDefault("macroRole", 0));
+}
+
+// One bagua trigram centred at the origin: three horizontal yao strokes.
+// bits[2] is the top line (build.py draws reversed(bits) top-down); '1' is a
+// solid yang stroke, '0' two broken yin halves.
+juce::Path trigramGlyph(float half, const char* bits) {
+    juce::Path glyph;
+    const float h = juce::jmax(1.6f, half * 0.26f);
+    for (int k = 0; k < 3; ++k) {
+        const float yy = -half * 0.62f + k * half * 0.62f - h * 0.5f;
+        const float gap = half * 0.22f;
+        if (bits[2 - k] == '1') {
+            glyph.addRectangle(-half, yy, half * 2.0f, h);
+        } else {
+            glyph.addRectangle(-half, yy, half - gap, h);
+            glyph.addRectangle(gap, yy, half - gap, h);
+        }
+    }
+    return glyph;
+}
+
+// Trigram-night macro dial: eight upright trigrams as the scale (lit up to
+// the value), a moon disc body, and a moon-bead indicator. Radii are the
+// concept's fractions of the dial radius.
+void drawTrigramDial(juce::Graphics& g, juce::Point<float> centre, float radius,
+                     float sliderPos, float startAngle, float endAngle,
+                     int role, const YinYengPalette& palette, bool focused) {
+    static const char* order[8] = { "000", "100", "010", "110", "001", "101", "011", "111" };
+    const bool yin = role == YinYengLookAndFeel::macroYin;
+    for (int i = 0; i < 8; ++i) {
+        const auto proportion = static_cast<float>(i) / 7.0f;
+        const auto tickAngle = startAngle + proportion * (endAngle - startAngle);
+        const auto bits = order[yin ? i : 7 - i];
+        const auto lit = proportion <= sliderPos + 1.0e-6f;
+        const auto pos = centre + juce::Point<float>(std::sin(tickAngle),
+                                                     -std::cos(tickAngle)) * (radius * 1.066f);
+        g.setColour(palette.porcelain.withAlpha(lit ? 0.95f : 0.28f));
+        g.fillPath(trigramGlyph(radius * 0.082f, bits),
+                   juce::AffineTransform::translation(pos));
+    }
+
+    const auto discRadius = radius * 0.803f;
+    const auto disc = juce::Rectangle<float>(discRadius * 2.0f, discRadius * 2.0f).withCentre(centre);
+    const auto faceTop = yin ? palette.slate.brighter(0.12f) : palette.yangTint;
+    const auto faceBottom = yin ? palette.ink : palette.yangPaper;
+    juce::ColourGradient face(faceTop, centre.x - discRadius * 0.25f, centre.y - discRadius * 0.3f,
+                              faceBottom, centre.x + discRadius * 0.5f, centre.y + discRadius * 0.6f, false);
+    g.setGradientFill(face);
+    g.fillEllipse(disc);
+    if (yin) {
+        g.setColour(palette.porcelain.withAlpha(0.5f));
+        g.drawEllipse(disc, 1.0f);
+    }
+
+    const auto angle = startAngle + sliderPos * (endAngle - startAngle);
+    const auto indicator = yin ? palette.porcelain : palette.ink.brighter(0.06f);
+    const auto arcRadius = radius * 0.721f;
+    juce::Path value;
+    value.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
+    g.setColour(indicator.withAlpha(0.22f));
+    g.strokePath(value, juce::PathStrokeType(radius * 0.041f, juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+    g.setColour(indicator);
+    g.strokePath(value, juce::PathStrokeType(radius * 0.018f, juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+
+    const auto tip = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * (radius * 0.639f);
+    g.setColour(indicator.withAlpha(0.3f));
+    g.drawEllipse(juce::Rectangle<float>(radius * 0.164f, radius * 0.164f).withCentre(tip), radius * 0.008f);
+    g.setColour(indicator);
+    g.fillEllipse(juce::Rectangle<float>(radius * 0.098f, radius * 0.098f).withCentre(tip));
+    g.setColour(faceTop.withAlpha(0.9f));
+    g.fillEllipse(juce::Rectangle<float>(radius * 0.030f, radius * 0.030f).withCentre(tip));
+    const auto rimA = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * (radius * 0.787f);
+    const auto rimB = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * arcRadius;
+    g.setColour(indicator);
+    g.drawLine({ rimA, rimB }, radius * 0.020f);
+
+    if (focused) {
+        g.setColour(palette.porcelain.withAlpha(0.55f));
+        g.drawEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre).reduced(1.0f), 1.4f);
+    }
 }
 
 // The yin comma-half of a taiji glyph, centred at the origin with radius r.
@@ -222,6 +312,14 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     const auto angle = startAngle + sliderPos * (endAngle - startAngle);
     const auto trackWidth = juce::jmax(3.0f, radius * 0.085f);
 
+    if (skin == Skin::trigram && role != macroNone) {
+        // The trigram ticks live outside the dial radius; shrinking the whole
+        // dial keeps the 3/9-o'clock glyphs inside the slider bounds.
+        drawTrigramDial(g, centre, radius * 0.86f, sliderPos, startAngle, endAngle,
+                        role, palette, slider.hasKeyboardFocus(false));
+        return;
+    }
+
     // Recessed body. Yin is the ink vessel; Yang is its paper counterpart.
     // Keeping the two surfaces materially different makes the reference
     // unmistakable before the user even touches a parameter.
@@ -351,7 +449,7 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
 
     auto textArea = bounds.withTrimmedLeft(bounds.getHeight()).reduced(4.0f, 0.0f);
     g.setColour(on ? palette.porcelain : palette.muted.brighter(highlighted ? 0.4f : 0.0f));
-    g.setFont(uiFont(juce::jlimit(9.0f, 12.0f, bounds.getHeight() * 0.42f), true));
+    g.setFont(captionFont(juce::jlimit(9.0f, 12.0f, bounds.getHeight() * 0.42f), true));
     g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredLeft, 1);
 }
 
@@ -378,7 +476,7 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
 
 void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
     label.setBounds(10, 0, box.getWidth() - 30, box.getHeight());
-    label.setFont(uiFont(juce::jlimit(10.0f, 13.0f, box.getHeight() * 0.42f)));
+    label.setFont(captionFont(juce::jlimit(10.0f, 13.0f, box.getHeight() * 0.42f)));
     label.setJustificationType(juce::Justification::centredLeft);
 }
 
@@ -394,7 +492,7 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     label->setColour(juce::Label::textWhenEditingColourId, palette.porcelain);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
-    label->setFont(uiFont(role == macroNone ? 11.0f : 19.0f, role != macroNone));
+    label->setFont(captionFont(role == macroNone ? 11.0f : 19.0f, role != macroNone));
     if (role != macroNone)
         label->setColour(juce::Label::textColourId, roleTint(role, palette));
     return label;
@@ -406,6 +504,20 @@ juce::Font YinYengLookAndFeel::getLabelFont(juce::Label& label) {
     if (font.getHeight() < 9.0f)
         font.setHeight(9.0f);
     return font;
+}
+
+juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
+    if (skin == Skin::trigram)
+        return juce::Font(juce::FontOptions("Optima", size * 1.12f,
+                                            bold ? juce::Font::bold : juce::Font::plain));
+    return uiFont(size, bold);
+}
+
+juce::Font YinYengLookAndFeel::titleFont(float size, bool bold) const {
+    if (skin == Skin::trigram)
+        return juce::Font(juce::FontOptions("Didot", size,
+                                            bold ? juce::Font::bold : juce::Font::plain));
+    return uiFont(size, bold);
 }
 
 //==============================================================================
@@ -439,6 +551,32 @@ void YinYengMeter::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(bounds.reduced(0.5f), corner, 1.0f);
 
     const auto inner = bounds.reduced(2.0f);
+    if (yyLookAndFeel != nullptr
+        && yyLookAndFeel->getSkin() == YinYengLookAndFeel::Skin::trigram) {
+        // Yao segments: a solid stroke per lit cell, a broken pair when off.
+        const int cells = 30;
+        const auto row = inner.getHeight() / cells;
+        const auto bar = row * 0.30f;
+        const auto gap = inner.getWidth() * 0.075f;
+        for (int i = 0; i < cells; ++i) {
+            const auto y = inner.getBottom() - (i + 1) * row + (row - bar) * 0.5f;
+            if (static_cast<float>(i) / cells < level) {
+                g.setColour(porcelain);
+                g.fillRect(inner.getX(), y, inner.getWidth(), bar);
+            } else {
+                g.setColour(yyLookAndFeel->getPalette().yinTrack);
+                g.fillRect(inner.getX(), y, inner.getWidth() * 0.5f - gap, bar);
+                g.fillRect(inner.getX() + inner.getWidth() * 0.5f + gap, y,
+                           inner.getWidth() * 0.5f - gap, bar);
+            }
+        }
+        if (hold > 0.01f) {
+            const auto y = inner.getBottom() - inner.getHeight() * hold;
+            g.setColour(porcelain.withAlpha(0.85f));
+            g.fillRect(juce::Rectangle<float>(inner.getX(), y - 1.0f, inner.getWidth(), 2.0f));
+        }
+        return;
+    }
     const auto filled = inner.withTop(inner.getBottom() - inner.getHeight() * level);
     if (filled.getHeight() > 1.0f) {
         juce::ColourGradient gradient(accent, inner.getCentreX(), inner.getBottom(),
@@ -543,7 +681,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     compensationReadout.setTitle("Auto gain compensation readout");
     compensationReadout.setTooltip("Live gain the level matcher is applying to keep loudness constant.");
     compensationReadout.setJustificationType(juce::Justification::centred);
-    compensationReadout.setFont(uiFont(13.0f, true));
+    compensationReadout.setFont(lookAndFeel.captionFont(13.0f, true));
     compensationReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().porcelain);
     compensationReadout.setText("MATCH 0.0 dB", juce::dontSendNotification);
     addAndMakeVisible(compensationReadout);
@@ -702,13 +840,13 @@ void YinYengAudioProcessorEditor::buildPresetBrowser() {
 
 void YinYengAudioProcessorEditor::buildSkinSelector() {
     skinSelector.clear(juce::dontSendNotification);
-    skinSelector.addItemList({ "JADE", "CELADON", "VERMILION", "MOONLIGHT" }, 1);
+    skinSelector.addItemList({ "JADE", "CELADON", "VERMILION", "MOONLIGHT", "TRIGRAM" }, 1);
     skinSelector.setSelectedId(static_cast<int>(lookAndFeel.getSkin()) + 1,
                                juce::dontSendNotification);
 }
 
 void YinYengAudioProcessorEditor::applySkinFromSelector() {
-    const auto selected = juce::jlimit(1, 4, skinSelector.getSelectedId());
+    const auto selected = juce::jlimit(1, 5, skinSelector.getSelectedId());
     lookAndFeel.setSkin(static_cast<YinYengLookAndFeel::Skin>(selected - 1));
     // A skin is an editor-only preference, so it deliberately does not enter
     // APVTS state or alter the audio processor's parameter contract.
@@ -953,15 +1091,15 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     g.fillRoundedRectangle(seal, 3.0f);
     g.setColour(juce::Colour(0xfff4dfb0).withAlpha(0.86f));
     g.drawRect(seal.reduced(4.0f), 1.0f);
-    g.setFont(uiFont(10.0f, true));
+    g.setFont(lookAndFeel.captionFont(10.0f, true));
     g.drawFittedText("YY", seal.toNearestInt(), juce::Justification::centred, 1);
 
     g.setColour(palette.porcelain);
-    g.setFont(uiFont(24.0f, true));
+    g.setFont(lookAndFeel.titleFont(24.0f, true));
     g.drawFittedText("YIN & YENG", header.withTrimmedLeft(78).withHeight(30),
                      juce::Justification::centredLeft, 1);
     g.setColour(palette.muted);
-    g.setFont(uiFont(11.0f));
+    g.setFont(lookAndFeel.captionFont(11.0f));
     g.drawFittedText("TAIJI HARMONIC PRESENCE ENGINE", header.withTrimmedLeft(78).withTrimmedTop(30).withHeight(16),
                      juce::Justification::topLeft, 1);
 
@@ -983,10 +1121,29 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f, palette,
                  static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
 
+        if (lookAndFeel.getSkin() == YinYengLookAndFeel::Skin::trigram) {
+            static const char* bagua[8] = { "111", "011", "101", "001",
+                                            "110", "010", "100", "000" };
+            const auto ringRadius = emblem.getWidth() * 0.68f;
+            for (int i = 0; i < 8; ++i) {
+                const auto a = static_cast<float>(i) * juce::MathConstants<float>::twoPi / 8.0f;
+                const auto pos = emblem.getCentre()
+                    + juce::Point<float>(std::sin(a), -std::cos(a)) * ringRadius;
+                g.setColour(palette.porcelain.withAlpha(0.8f));
+                g.fillPath(trigramGlyph(emblem.getWidth() * 0.065f, bagua[i]),
+                           juce::AffineTransform::rotation(a).translated(pos));
+            }
+        }
+
+        // The bagua ring reaches ~0.22 emblem-widths below the taiji edge, so
+        // the caption steps under it for the trigram skin.
+        const auto captionTop = emblem.getBottom() + 8.0f
+            + (lookAndFeel.getSkin() == YinYengLookAndFeel::Skin::trigram
+               ? emblem.getWidth() * 0.24f : 0.0f);
         g.setColour(palette.muted.withAlpha(0.7f));
-        g.setFont(uiFont(9.0f, true));
+        g.setFont(lookAndFeel.captionFont(9.0f, true));
         g.drawFittedText("BALANCE",
-                         juce::Rectangle<float>(gapArea.getX(), emblem.getBottom() + 8.0f,
+                         juce::Rectangle<float>(gapArea.getX(), captionTop,
                                                 gapArea.getWidth(), 12.0f).toNearestInt(),
                          juce::Justification::centred, 1);
     }
@@ -998,7 +1155,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         else if (caption.text.startsWith("YANG") || caption.text == "OUT")
             captionColour = palette.yangTint.withAlpha(0.90f);
         g.setColour(captionColour);
-        g.setFont(uiFont(caption.size, true));
+        g.setFont(lookAndFeel.captionFont(caption.size, true));
         g.drawFittedText(caption.text, caption.area,
                          caption.centred ? juce::Justification::centred : juce::Justification::centredLeft, 1);
     }
