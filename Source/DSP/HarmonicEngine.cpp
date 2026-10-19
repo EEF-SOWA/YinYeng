@@ -525,6 +525,22 @@ float HarmonicEngine::process(float input) noexcept {
         ? 1.0f
         : 1.0f + kDriveDensity * densityShape;
 
+    // Low-level drive lift (Inflator-style upward shaping). The positive-Curve
+    // behaviour that makes quiet passages denser is a fixed drive gain > 1
+    // below the reference band, tapering to unity once the density floor
+    // saturates: harmonic residual grows as x^n, so lifting the drive lifts
+    // the harmonics faster than the dry signal. Complements kDriveDensity,
+    // which only acts past the clamp; this term is exactly 1.0f there and
+    // above. 0 is the shipped voicing and renders bit-identical output.
+#ifndef YINYENG_LOW_LEVEL_LIFT
+    #define YINYENG_LOW_LEVEL_LIFT 0.0f
+#endif
+    constexpr float kLowLevelLift = std::clamp(static_cast<float>(YINYENG_LOW_LEVEL_LIFT),
+                                               0.0f, 1.5f);
+    const auto lowLiftGain = kLowLevelLift == 0.0f
+        ? 1.0f
+        : 1.0f + kLowLevelLift * (1.0f - densityFloor);
+
     // The drive tanh is itself a nonlinearity: evaluated directly it folds
     // harmonics exactly like the residuals it feeds. ADAA-1 in the drive
     // domain t = k*x (antiderivative ln cosh t) interval-averages it, which
@@ -559,9 +575,10 @@ float HarmonicEngine::process(float input) noexcept {
 #endif
     constexpr bool kDriveDensityOnEven =
         YINYENG_DRIVE_DENSITY_EVEN == 0;
-    const auto tOdd = input * oddDrive * driveLevelGain;
+    const auto tOdd = input * oddDrive * driveLevelGain * lowLiftGain;
     const auto tEven = input * evenDrive
-                     * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
+                     * (kDriveDensityOnEven ? driveLevelGain : 1.0f)
+                     * lowLiftGain;
     const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
     const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
     // Peak followers feeding the fundamental-compensation estimate below.
@@ -880,7 +897,8 @@ float HarmonicEngine::process(float input) noexcept {
     // the diode solver has no analytic antiderivative of its own, so the
     // cleanest alias reduction available is an antialiased drive signal.
     const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f))
-                        * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
+                        * (kDriveDensityOnEven ? driveLevelGain : 1.0f)
+                        * lowLiftGain;
     const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
 
     // Coupling capacitor: remove the slowly varying operating-point component

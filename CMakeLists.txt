@@ -110,6 +110,15 @@ target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY=${YINYENG_DRI
 set(YINYENG_DRIVE_DENSITY_EVEN "1" CACHE STRING "Apply drive density to the YANG branch too (0 = YIN drive only)")
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY_EVEN=${YINYENG_DRIVE_DENSITY_EVEN})
 
+# Low-level drive lift (Inflator-style upward shaping). Quiet program is
+# pushed deeper into the saturator by 1 + k*(1 - densityFloor), so low-level
+# detail gets denser harmonics while the hot-level response is untouched
+# (the gain is exactly 1.0 once the density floor saturates at envelope 1/3).
+# 0 is the shipped voicing and renders bit-identical output. Re-measure the
+# quiet/medium/loud density ordering before changing the ship value.
+set(YINYENG_LOW_LEVEL_LIFT "0" CACHE STRING "Low-level drive lift depth (0 = shipped fixed drive)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_LOW_LEVEL_LIFT=${YINYENG_LOW_LEVEL_LIFT})
+
 # YIN fundamental compensation, exposed so the level-neutrality change can be
 # measured against the previous behaviour without a source edit. 1.0 subtracts
 # the estimated fundamental of the whole odd branch (polynomial + triode);
@@ -150,6 +159,7 @@ yinyeng_check_tuning_range(YINYENG_CIRCUIT_BLEND 0 1)
 yinyeng_check_tuning_range(YINYENG_LEVEL_DENSITY 0 1.5)
 yinyeng_check_tuning_range(YINYENG_DENSITY_EXP 0.25 1.5)
 yinyeng_check_tuning_range(YINYENG_DRIVE_DENSITY 0 1.5)
+yinyeng_check_tuning_range(YINYENG_LOW_LEVEL_LIFT 0 1.5)
 yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
 if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
     message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")
