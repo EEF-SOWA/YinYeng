@@ -29,6 +29,12 @@ docs/sound-quality-review/*.zip
 docs/sound-quality-review/**/*.wav
 docs/sound-quality-review/**/manifest.json
 docs/validation/**/runs/
+# AQG runs and listening renders are regenerable from aqg.toml / the renderer:
+# aqg run ... --report-dir <dir> rebuilds the audio, logs and JSON. Keep the
+# report.md/report.json that a REVIEW cites, drop the binary payload.
+docs/validation/**/aqg-report/adapter/audio/
+docs/validation/**/aqg/adapter/audio/
+docs/validation/**/listening/
 *.reapeaks
 
 # REAPER DSP lab private state

@@ -1,0 +1,361 @@
+{
+  "checks": [
+    {
+      "check_id": "adapter.protocol",
+      "measurements": [],
+      "reason": "",
+      "severity": "required",
+      "status": "PASS",
+      "tier": "Q1"
+    },
+    {
+      "check_id": "adapter.run",
+      "measurements": [],
+      "reason": "",
+      "severity": "required",
+      "status": "PASS",
+      "tier": "Q1"
+    },
+    {
+      "check_id": "native.ctest",
+      "measurements": [],
+      "reason": "",
+      "returncode": 0,
+      "severity": "required",
+      "status": "PASS",
+      "tier": "Q0"
+    },
+    {
+      "check_id": "dsp.digital_silence",
+      "measurements": [
+        {
+          "case_id": "silence-yang",
+          "value": 0.0
+        }
+      ],
+      "metric": "amplitude.peak",
+      "operator": "lte",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 1e-07,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "dsp.non_finite_containment",
+      "measurements": [
+        {
+          "case_id": "nonfinite-both",
+          "value": true
+        }
+      ],
+      "metric": "samples.finite",
+      "operator": "finite",
+      "severity": "required",
+      "status": "PASS",
+      "tier": "Q1"
+    },
+    {
+      "check_id": "dsp.output_safety",
+      "measurements": [
+        {
+          "case_id": "both-loud",
+          "value": 0.9749462008476257
+        }
+      ],
+      "metric": "amplitude.peak",
+      "operator": "lte",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 4.0,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.yin_odd_dominance",
+      "measurements": [
+        {
+          "case_id": "yin-only-375hz",
+          "value": 77.28985750469181
+        }
+      ],
+      "metric": "harmonics.h3_over_h2",
+      "operator": "gte",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 4.0,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.yang_even_dominance",
+      "measurements": [
+        {
+          "case_id": "yang-only-375hz",
+          "value": 436.8037757073534
+        }
+      ],
+      "metric": "harmonics.h2_over_h3",
+      "operator": "gte",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 2.0,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.harmonic_growth",
+      "measurements": [
+        {
+          "case_id": "both-quiet",
+          "value": 0.001826202665455889
+        },
+        {
+          "case_id": "both-medium",
+          "value": 0.012490498296156326
+        },
+        {
+          "case_id": "both-loud",
+          "value": 0.05736721330699641
+        }
+      ],
+      "metric": "harmonics.density_h2_h7",
+      "operator": "monotonic",
+      "severity": "required",
+      "status": "PASS",
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.harmonic_growth_bound",
+      "measurements": [
+        {
+          "case_id": "both-loud",
+          "value": 0.05736721330699641
+        }
+      ],
+      "metric": "harmonics.density_h2_h7",
+      "operator": "lt",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 4.0,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.transient_peak",
+      "measurements": [
+        {
+          "case_id": "transient-both",
+          "value": 0.9791394657604285
+        }
+      ],
+      "metric": "transient.attack_peak_ratio",
+      "operator": "gte",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 0.85,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.transient_protection",
+      "measurements": [
+        {
+          "case_id": "transient-both",
+          "value": 0.8627035947040252
+        }
+      ],
+      "metric": "transient.attack_density_over_sustain_density",
+      "operator": "lt",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 1.0,
+      "tier": "Q1"
+    },
+    {
+      "check_id": "yinyeng.low_bass_protection",
+      "measurements": [
+        {
+          "case_id": "low-bass-80hz",
+          "value": 0.1081970678159579
+        }
+      ],
+      "metric": "residual.rms",
+      "operator": "lt",
+      "severity": "required",
+      "status": "PASS",
+      "threshold": 0.15,
+      "tier": "Q1"
+    }
+  ],
+  "created_at": "2026-10-22T16:41:16.254338+00:00",
+  "environment": {
+    "machine": "arm64",
+    "platform": "macOS-15.7.9-arm64-arm-64bit-Mach-O",
+    "python": "3.15.0"
+  },
+  "metrics": {
+    "both-loud": {
+      "amplitude.dc": 0.00485251416315078,
+      "amplitude.peak": 0.9749462008476257,
+      "amplitude.rms": 0.7040030938173333,
+      "harmonics.density_h2_h7": 0.05736721330699641,
+      "harmonics.h1": 0.5074698621521351,
+      "harmonics.h2": 0.017202777360416557,
+      "harmonics.h2_over_h3": 1.2558384132214988,
+      "harmonics.h3": 0.013698241094797928,
+      "harmonics.h3_over_h2": 0.7962807869802154,
+      "harmonics.h4": 0.011270166707161673,
+      "harmonics.h5": 0.01521384647204703,
+      "harmonics.h6": 0.001272666511587254,
+      "harmonics.h7": 0.0019599488491164794,
+      "residual.rms": 1.2003139177269453,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "both-medium": {
+      "amplitude.dc": 0.0018004681137487309,
+      "amplitude.peak": 0.2909761071205139,
+      "amplitude.rms": 0.19442982403892492,
+      "harmonics.density_h2_h7": 0.012490498296156326,
+      "harmonics.h1": 0.13900361028837746,
+      "harmonics.h2": 0.001663219370777588,
+      "harmonics.h2_over_h3": 3.4356375240919514,
+      "harmonics.h3": 0.0004841079302209512,
+      "harmonics.h3_over_h2": 0.29106679415032377,
+      "harmonics.h4": 9.865204861502562e-05,
+      "harmonics.h5": 5.2082111347592544e-05,
+      "harmonics.h6": 8.635430883793605e-06,
+      "harmonics.h7": 3.600711516679753e-05,
+      "residual.rms": 0.3513659996505002,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "both-quiet": {
+      "amplitude.dc": 0.00024447700776323466,
+      "amplitude.peak": 0.0550650916993618,
+      "amplitude.rms": 0.037617348544894284,
+      "harmonics.density_h2_h7": 0.001826202665455889,
+      "harmonics.h1": 0.026812443546692443,
+      "harmonics.h2": 4.766284770950999e-05,
+      "harmonics.h2_over_h3": 5.417168572783199,
+      "harmonics.h3": 8.79847969822768e-06,
+      "harmonics.h3_over_h2": 0.1845982798143249,
+      "harmonics.h4": 1.3390795577080373e-06,
+      "harmonics.h5": 5.617593946181352e-06,
+      "harmonics.h6": 1.1448804397578278e-06,
+      "harmonics.h7": 3.7074735028385235e-06,
+      "residual.rms": 0.0690630949371661,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "low-bass-80hz": {
+      "amplitude.dc": 0.0069815903399515645,
+      "amplitude.peak": 0.31652480363845825,
+      "amplitude.rms": 0.21881046444065094,
+      "harmonics.density_h2_h7": 0.013083687542704232,
+      "harmonics.h1": 0.1561794323054449,
+      "harmonics.h2": 0.0012305757527094844,
+      "harmonics.h2_over_h3": 1.5452648875389394,
+      "harmonics.h3": 0.0007963526270692376,
+      "harmonics.h3_over_h2": 0.6471382402227792,
+      "harmonics.h4": 0.0007161893381651436,
+      "harmonics.h5": 0.0007901048290246239,
+      "harmonics.h6": 0.0006550756455277223,
+      "harmonics.h7": 0.000678737270618268,
+      "residual.rms": 0.1081970678159579,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "nonfinite-both": {
+      "amplitude.dc": 0.003978434866390455,
+      "amplitude.peak": 0.6417962908744812,
+      "amplitude.rms": 0.05956034562482001,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "silence-yang": {
+      "amplitude.dc": 0.0,
+      "amplitude.peak": 0.0,
+      "amplitude.rms": 0.0,
+      "residual.rms": 0.0,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "transient-both": {
+      "amplitude.dc": 0.010055163987619692,
+      "amplitude.peak": 0.9328975677490234,
+      "amplitude.rms": 0.29838576039923986,
+      "harmonics.density_h2_h7": 0.025127412528390614,
+      "harmonics.h1": 0.16463743175430282,
+      "harmonics.h2": 0.0036536943806423855,
+      "harmonics.h2_over_h3": 2.315589884878904,
+      "harmonics.h3": 0.001577867654588351,
+      "harmonics.h3_over_h2": 0.43185540174023346,
+      "harmonics.h4": 0.0009363861575250343,
+      "harmonics.h5": 0.0005719664720240969,
+      "harmonics.h6": 0.00022188652916570151,
+      "harmonics.h7": 0.00014730622824122444,
+      "residual.rms": 0.32044737973322746,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0,
+      "transient.attack_density": 0.9636572929001237,
+      "transient.attack_density_over_sustain_density": 0.8627035947040252,
+      "transient.attack_peak_ratio": 0.9791394657604285,
+      "transient.sustain_density": 1.1170201432054232
+    },
+    "yang-only-375hz": {
+      "amplitude.dc": 0.002361819900886123,
+      "amplitude.peak": 0.30641302466392517,
+      "amplitude.rms": 0.21171091355063787,
+      "harmonics.density_h2_h7": 0.017129214308360074,
+      "harmonics.h1": 0.15023337046492297,
+      "harmonics.h2": 0.002568846340324771,
+      "harmonics.h2_over_h3": 436.8037757073534,
+      "harmonics.h3": 5.881007635899713e-06,
+      "harmonics.h3_over_h2": 0.0022893575001283247,
+      "harmonics.h4": 0.0001502473860379129,
+      "harmonics.h5": 1.2745371383245393e-06,
+      "harmonics.h6": 2.6460668864419435e-05,
+      "harmonics.h7": 6.208418320656098e-07,
+      "residual.rms": 0.4015142319427244,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    },
+    "yin-only-375hz": {
+      "amplitude.dc": 0.0013891449232247498,
+      "amplitude.peak": 0.34980660676956177,
+      "amplitude.rms": 0.23531693859491806,
+      "harmonics.density_h2_h7": 0.005270830825241464,
+      "harmonics.h1": 0.1683768885619661,
+      "harmonics.h2": 1.1431611162011484e-05,
+      "harmonics.h2_over_h3": 0.012938308237135718,
+      "harmonics.h3": 0.000883547597760912,
+      "harmonics.h3_over_h2": 77.28985750469181,
+      "harmonics.h4": 3.674631555039165e-06,
+      "harmonics.h5": 6.63767730220086e-05,
+      "harmonics.h6": 2.002791469165044e-06,
+      "harmonics.h7": 4.920506664860307e-05,
+      "residual.rms": 0.42356885946806394,
+      "samples.channels": 1,
+      "samples.finite": true,
+      "samples.non_finite_count": 0
+    }
+  },
+  "overall_status": "PASSED",
+  "project": {
+    "config_sha256": "32c2b1cdcb738ea646a960114143d84f2a94b215d33a99aabe3bf4c0495cb6ee",
+    "dirty": true,
+    "id": "com.eonaudio.yinyeng",
+    "revision": "80272681733d"
+  },
+  "run_id": "2026-10-22T164116Z",
+  "schema_version": 1,
+  "suite": "core",
+  "tool": {
+    "name": "aqg",
+    "version": "0.1.0"
+  }
+}
