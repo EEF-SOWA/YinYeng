@@ -1231,6 +1231,69 @@ void testFluxStageContributesToLowBand() {
                 "re-enabling the flux stage spiked on stale charge");
 }
 
+// Regression (review 2026-10-23): the flux integrator is already a
+// unity-DC-gain leaky lowpass, so an extra 48000/fs depth factor made the
+// injected low band 6 dB quieter per oversampling doubling (Eco vs High at a
+// 48 kHz host differed by 12 dB). The contribution must not depend on the
+// internal processing rate of the quality path.
+void testFluxContributionIsProcessingRateInvariant() {
+    yinyeng::Parameters hot;
+    hot.yin = 1.0f;
+    hot.yang = 0.0f;
+    hot.inputDb = 12.0f;
+    hot.mix = 1.0f;
+    hot.autoGain = false;
+
+    const auto fluxRmsDb = [&](double rate) {
+        const auto numSamples = static_cast<std::size_t>(rate * 2.0);
+        const auto render = [&](bool fluxEnabled) {
+            yinyeng::Processor processor;
+            processor.prepare(rate, numSamples, 48000.0);
+            processor.setFluxStageEnabled(fluxEnabled);
+            processor.setParameters(hot);
+            std::vector<float> left(numSamples);
+            for (std::size_t index = 0; index < numSamples; ++index)
+                left[index] = 0.5f * static_cast<float>(
+                    std::sin(2.0 * M_PI * 40.0 * static_cast<double>(index) / rate));
+            auto right = left;
+            processor.processStereo(left.data(), right.data(), numSamples);
+            return left;
+        };
+        const auto on = render(true);
+        const auto off = render(false);
+        double power = 0.0;
+        const auto start = numSamples * 3 / 4;
+        for (std::size_t index = start; index < numSamples; ++index) {
+            const auto difference = static_cast<double>(on[index]) - off[index];
+            power += difference * difference;
+        }
+        return 10.0 * std::log10(power / static_cast<double>(numSamples - start) + 1.0e-30);
+    };
+
+    const auto eco = fluxRmsDb(96000.0);
+    const auto normal = fluxRmsDb(192000.0);
+    const auto high = fluxRmsDb(384000.0);
+    std::cout << "  flux rms eco=" << eco << " normal=" << normal << " high=" << high << " dB\n";
+    require(std::abs(eco - normal) < 1.0 && std::abs(normal - high) < 1.0,
+            "flux low-band contribution changes with the quality path's processing rate");
+}
+
+// Regression (review 2026-10-23): the thermal drift periods were fixed sample
+// counts tuned at 48 kHz, so a 4x/8x quality path ran the 7.3 s / 19.1 s
+// wander 4-8x faster. The drift must be a function of time, not samples.
+void testThermalDriftPeriodIsProcessingRateInvariant() {
+    for (const double rate : { 96000.0, 192000.0, 384000.0 }) {
+        for (const double seconds : { 0.37, 1.8, 4.1, 9.55 }) {
+            const auto reference = yinyeng::HarmonicEngine::evaluateDrift(
+                static_cast<std::uint64_t>(std::llround(seconds * 48000.0)), 48000.0);
+            const auto scaled = yinyeng::HarmonicEngine::evaluateDrift(
+                static_cast<std::uint64_t>(std::llround(seconds * rate)), rate);
+            require(std::abs(reference - scaled) < 1.0e-5f,
+                    "thermal drift advances at a rate-dependent speed");
+        }
+    }
+}
+
 void testAnalogFinishDefaultOffAndDeterministic() {
     const float sampleRateHz = 48000.0f;
     const std::size_t numSamples = 16384;
@@ -1584,6 +1647,8 @@ int main() {
     testFrequencyShapingPreservesBass();
     testFluxLowBandSaturationContract();
     testFluxStageContributesToLowBand();
+    testFluxContributionIsProcessingRateInvariant();
+    testThermalDriftPeriodIsProcessingRateInvariant();
     testAnalogFinishDefaultOffAndDeterministic();
     testHighSampleRateDrivePreservesAir();
     testTransientAndSustainPreserved();

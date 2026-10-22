@@ -353,6 +353,44 @@ void testUserPresetRecallPreservesAnalogFinish() {
             "user preset recall lost the analog finish toggle");
 }
 
+// Regression (review 2026-10-23): link reroutes the yin macro onto the yang
+// path, so a user preset saved with link on must recall link on, otherwise the
+// recalled preset sounds different from the one that was stored.
+void testUserPresetRecallPreservesLink() {
+    YinYengAudioProcessor source;
+    setParameter(source, "yin", 0.6f);
+    setParameter(source, "yang", 0.1f);
+    setParameter(source, "link", 1.0f);
+    source.saveUserPreset("Linked");
+    setParameter(source, "link", 0.0f);
+
+    juce::MemoryBlock stateData;
+    source.getStateInformation(stateData);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    require(restored.loadUserPreset("Linked"), "linked user preset did not load");
+    require(parameterWithId(restored, "link").getValue() > 0.5f,
+            "user preset recall lost the link toggle");
+
+    // A preset stored with link off must also switch an active link off.
+    setParameter(restored, "link", 0.0f);
+    restored.saveUserPreset("Unlinked");
+    setParameter(restored, "link", 1.0f);
+    require(restored.loadUserPreset("Unlinked"), "unlinked user preset did not load");
+    require(parameterWithId(restored, "link").getValue() < 0.5f,
+            "user preset recall left a stale link engaged");
+}
+
+// Regression (review 2026-10-23): factory presets store independent yin/yang
+// values; an engaged link would silently replace the preset's yang with yin.
+void testFactoryPresetDisengagesLink() {
+    YinYengAudioProcessor processor;
+    setParameter(processor, "link", 1.0f);
+    processor.setCurrentProgram(1);
+    require(parameterWithId(processor, "link").getValue() < 0.5f,
+            "factory preset recall left link engaged over the preset's yang value");
+}
+
 // pluginval issue #160: its state-restoration test randomises float
 // parameters and keeps the randomised leftovers in the live instance before
 // the restore, then compares every parameter with a generic tolerance. A bool
@@ -1277,6 +1315,8 @@ int main() {
     testCorrelatedBypassRampPreservesUnity();
     testUserPresetSurvivesStateRoundTrip();
     testUserPresetRecallPreservesAnalogFinish();
+    testUserPresetRecallPreservesLink();
+    testFactoryPresetDisengagesLink();
     testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue();
     testBoolParametersSnapFractionalHostValues();
     testCorruptStateValuesAreSanitized();

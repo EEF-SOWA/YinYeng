@@ -82,6 +82,8 @@ private:
     float hold = 0.0f;
 };
 
+struct EditorTestAccess;
+
 class YinYengAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                           private juce::Timer {
 public:
@@ -92,6 +94,7 @@ public:
     void resized() override;
 
 private:
+    friend struct EditorTestAccess;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -152,7 +155,11 @@ private:
     juce::Rectangle<int> stripArea;
     juce::StringArray userPresetNames;
     int presetItemCount = 0;
+    // Program the browser is showing, or userPresetSentinel while a user
+    // preset is the selected entry. The refresh timer only syncs the browser
+    // when this no longer matches the processor's factory index.
     int lastProgram = -1;
+    static constexpr int userPresetSentinel = -2;
     static constexpr int userPresetIdBase = 1000;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)

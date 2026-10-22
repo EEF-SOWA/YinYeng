@@ -1,0 +1,34 @@
+argv: ['ctest', '--test-dir', '/private/tmp/yinyeng-review', '--output-on-failure']
+status: PASS
+reason: 
+stdout:
+Test project /private/tmp/yinyeng-review
+      Start  1: YinYengQualityFixtureTests
+ 1/11 Test  #1: YinYengQualityFixtureTests .......   Passed    0.88 sec
+      Start  2: YinYengQualityOrdering
+ 2/11 Test  #2: YinYengQualityOrdering ...........   Passed    1.39 sec
+      Start  3: YinYengDSPTests
+ 3/11 Test  #3: YinYengDSPTests ..................   Passed    4.04 sec
+      Start  4: YinYengLevelMatcherTests
+ 4/11 Test  #4: YinYengLevelMatcherTests .........   Passed    0.01 sec
+      Start  5: YinYengFactoryPresetTests
+ 5/11 Test  #5: YinYengFactoryPresetTests ........   Passed    0.01 sec
+      Start  6: YinYengPresetRenderTests
+ 6/11 Test  #6: YinYengPresetRenderTests .........   Passed    4.58 sec
+      Start  7: YinYengEonCoreTests
+ 7/11 Test  #7: YinYengEonCoreTests ..............   Passed    0.01 sec
+      Start  8: YinYengPluginTests
+ 8/11 Test  #8: YinYengPluginTests ...............   Passed    1.30 sec
+      Start  9: YinYengEditorContractTests
+ 9/11 Test  #9: YinYengEditorContractTests .......   Passed    0.08 sec
+      Start 10: YinYengUIShot
+10/11 Test #10: YinYengUIShot ....................   Passed    1.84 sec
+      Start 11: YinYengVST3Manifest
+11/11 Test #11: YinYengVST3Manifest ..............   Passed    0.01 sec
+
+100% tests passed out of 11
+
+Total Test time (real) =  14.15 sec
+
+stderr:
+
