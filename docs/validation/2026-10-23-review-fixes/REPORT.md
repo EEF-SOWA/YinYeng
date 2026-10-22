@@ -83,7 +83,59 @@ Test: `testUserPresetSelectionSurvivesRefreshAndFactoryReapplies`
 - New tests shown red before the fix (PluginTests and EditorContractTests both
   failed on their new assertions; the DSP tests required the new
   `evaluateDrift` overload to compile).
-- Not covered here: DAW load, pluginval/auval, listening quality, Developer ID
-  signing and notarization. The two DSP changes alter Eco and High output, so
-  a listening pass and a fresh `quality/` run are required before a release
-  claim.
+
+## Post-fix verification round (same day)
+
+**AQG `core` suite — PASSED.** `report.md` / `report.json` in
+[`aqg/`](aqg/report.md); the rendered audio under `aqg/adapter/audio/` is
+git-ignored and rebuilt by `aqg run`.
+
+| check | measurement |
+|---|---|
+| `dsp.digital_silence` | 0 |
+| `dsp.output_safety` | 0.9749 |
+| `yinyeng.harmonic_growth` | 0.00183 / 0.0125 / 0.0574 (quiet/medium/loud) |
+| `yinyeng.transient_peak` | 0.979 |
+| `yinyeng.low_bass_protection` | 0.108 |
+
+**Eco/Normal/High alias ordering — PASS** (`quality/quality_order.py`,
+10 kHz @ 0.8, 48 kHz host): Eco −71.43 dB, Normal −74.19 dB, High −78.33 dB
+(required: Normal ≥ 2 dB below Eco, High no more than 1 dB above Normal).
+
+**Alias ordering at a 96 kHz host** — the open STATUS item. Same metric, 10 kHz
+@ 0.8, yin 1.0 / yang 0.5: Eco −56.0 dB, Normal −56.3 dB, High −57.9 dB. The
+tiers keep their order at 96 kHz; the spread narrows because each path already
+drops a stage at that host rate.
+
+**Low-band tier alignment after the flux fix** — 60 Hz decaying sine at +24 dB
+in, harmonic ratios now agree across tiers: H3/H1 −13.00 / −12.98 / −13.01 dB
+and H5/H1 −24.00 / −23.94 / −24.04 dB for Eco / Normal / High, against
+−12.66 / −12.56 / −12.59 before (a 0.1 dB spread, because the flux depth is a
+small part of the low-band colour at that drive).
+
+**What actually changed in the sound.** The pre-fix renderer was rebuilt from
+`75fd9ee` in a worktree and rendered side by side with the fixed build:
+
+| material (48 kHz) | old vs new difference |
+|---|---|
+| vocal, kick, snare, drumbus @ yin 0.6 / yang 0.4, all tiers | −101 to −125 dBFS (inaudible) |
+| 45 Hz tone, +18 dB in, yin 1.0, all tiers | Eco −50.9 dBFS, Normal null, High −57.1 dBFS |
+
+So the fix is a voicing correction on low-band drive, not a broad change: the
+Normal sound is bit-identical, and Eco and High move toward it. The 3.5%/2.0%
+drift correction is a timing fix; over a 15 s YANG-only render the H2 level
+modulation stayed within 0.02 dB in every tier, so it does not move steady-state
+colour.
+
+## Still open
+
+- Listening: the renders above are objective only. A human A/B pass on
+  low-band-heavy material (kick, bass, bus) is still the gate for the Eco/High
+  flux change.
+- DAW load, pluginval/auval, Developer ID signing and notarization.
+- The registered `quality/adapter/YinYengQualityRender` ignores unknown
+  `--name value` pairs, so a typo'd switch renders a different signal from the
+  one asked for (a `--flux-stage` probe silently produced two identical files).
+  Its `--antialias` guard shows the intended pattern; unknown keys should be
+  rejected the same way.
+
