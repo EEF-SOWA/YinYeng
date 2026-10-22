@@ -78,3 +78,32 @@ git이 추적하지 않는 렌더 자산 약 584 MB가 남아 있다:
 
 모두 `.gitignore` 대상이라 리포에는 안 들어가지만 디스크는 차지한다. 재생성 가능 여부는
 `quality/` 스크립트로 확인 후 삭제 권장.
+
+## 정리 라운드 (같은 날 오후, "정리하자" 요청)
+
+빌드 산출물에 이어 **재생성 가능한 렌더 자산의 중복**을 제거했다. zip과 디렉터리가
+같은 내용을 두 벌 갖고 있던 것만 손댔고, 원본이 하나뿐인 자료는 그대로 뒀다.
+
+| 제거 | 근거 | 절감 |
+|---|---|---|
+| `docs/sound-quality-review/*/real-listening/` 3개 | 각 디렉터리의 zip이 동일 파일을 그대로 포함(`unzip -l` 비교로 확인) | 184 MB |
+| `docs/ui-concepts/2026-09-03/` + `yinyeng-ui-concepts-2026-09-03.zip` | 두 zip 합집합이 디렉터리 전체(55개)를 덮음. 50.zip이 완전 포함 | 133 MB |
+| `docs/ui-concepts/__pycache__/` | 빌드 잔여물 | — |
+| `docs/sound-quality-review/**/*.reapeaks` | REAPER 캐시 | — |
+
+`docs/*`는 641 MB → 297 MB. 리포 전체 858 MB → 540 MB.
+
+### 남긴 것과 이유
+- **`docs/sound-quality-review/*.zip` 3개 (각 51 MB)**: 이제 이 zip들이 `real-listening/`의
+  유일한 원본이다. `REPORT.md`가 `real-listening/`을 증거로 인용하므로 삭제하면 근거가 사라진다.
+  필요하면 `unzip`으로 복원 가능.
+- **`docs/ui-concepts/yinyeng-ui-concepts-50-2026-09-03.zip` 95 MB**: 2026-09-03 콘셉트 55장의
+  유일한 원본.
+- **`docs/ui-concepts/yinyeng-ui-concepts-2026-10-17.zip` 5.2 MB**: `2026-10-17/` 디렉터리와
+  중복이지만 5 MB라 무시. 원하면 삭제해도 무방.
+- **`docs/ui-skins/yinyeng-ui-skins-2026-09-06.zip` 3.5 MB**: 현재 TRIGRAM 스킨 렌더 원본.
+
+### 추가 정리 후보 (미실행)
+`docs/ui-concepts/`에 2026-09-03 시절 콘셉트(50장)가 zip으로만 남아 있고, 현재 제품 스킨은
+JADE/CELADON/VERMILION/MOONLIGHT/TRIGRAM 5종이다. 옛 콘셉트가 필요 없다면 95 MB zip을 지워도
+빌드·테스트에는 영향이 없다.
