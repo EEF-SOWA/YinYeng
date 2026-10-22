@@ -750,9 +750,12 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
             const auto userIndex = selectedId - userPresetIdBase;
             if (userIndex < userPresetNames.size()
                 && processor.loadUserPreset(userPresetNames[userIndex])) {
-                // A user preset leaves the factory index stale; clearing it
-                // keeps any later factory selection re-applying.
-                lastProgram = -1;
+                // The browser now follows the user entry, not the stale factory
+                // index. It is updated to a sentinel (not left at the previous
+                // program) so the refresh timer sees no mismatch and leaves the
+                // user selection alone, and so a later factory pick is not
+                // skipped as "already selected".
+                lastProgram = userPresetSentinel;
             }
             return;
         }
@@ -863,6 +866,11 @@ void YinYengAudioProcessorEditor::applySkinFromSelector() {
 }
 
 void YinYengAudioProcessorEditor::refreshPresetSelection() {
+    // A user preset owns the browser entry. The factory index still points at
+    // whatever was loaded last, so syncing it here would overwrite the user
+    // selection on the next timer tick, right after the recall.
+    if (lastProgram == userPresetSentinel)
+        return;
     const auto program = processor.getCurrentProgram();
     if (program == lastProgram)
         return;
@@ -888,9 +896,10 @@ void YinYengAudioProcessorEditor::promptSaveUserPreset() {
                 return;
             safeEditor->processor.saveUserPreset(name);
             safeEditor->buildPresetBrowser();
-            // Recall of a user preset invalidates the factory index, exactly
-            // like the onChange path does.
-            safeEditor->lastProgram = -1;
+            // The new save becomes the browser's current entry, exactly like the
+            // onChange path: park the factory index on the sentinel so the
+            // refresh timer does not snap back to the stale factory entry.
+            safeEditor->lastProgram = userPresetSentinel;
             const auto userIndex = safeEditor->userPresetNames.indexOf(name);
             if (userIndex >= 0)
                 safeEditor->presetBrowser.setSelectedId(userPresetIdBase + userIndex,

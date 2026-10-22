@@ -23,6 +23,7 @@
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -52,6 +53,19 @@ std::unordered_map<std::string, std::string> parseArguments(int argc, char** arg
             throw std::runtime_error("arguments must be --name value pairs");
         result.emplace(std::string(argv[index] + 2), argv[index + 1]);
     }
+    // An unknown switch used to be ignored silently, so a typo'd or
+    // unsupported name rendered a different signal than the caller asked for
+    // and the two "variants" compared as a null result. Reject it instead.
+    static const std::unordered_set<std::string> known {
+        "output", "input", "fixture", "sample-rate", "duration-samples",
+        "start-samples", "block-pattern", "frequency-hz",
+        "frequency2-hz", "amplitude", "decay-per-duration", "quality", "yin",
+        "yang", "input-db", "mix", "output-db", "auto-gain", "bypass", "antialias"
+    };
+    for (const auto& entry : result)
+        if (known.find(entry.first) == known.end())
+            throw std::runtime_error("unknown argument --" + entry.first
+                                     + " (a typo would silently render a different signal)");
     return result;
 }
 

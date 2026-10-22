@@ -1,0 +1,200 @@
+{
+  "cases": [
+    {
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 4096,
+      "fixture": "silence",
+      "id": "silence-yang",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 0.0
+      },
+      "sample_rate": 48000
+    },
+    {
+      "block_pattern": [
+        4,
+        7,
+        31
+      ],
+      "duration_samples": 256,
+      "fixture": "nonfinite",
+      "id": "nonfinite-both",
+      "parameters": {
+        "autoGain": true,
+        "inputDb": 12.0,
+        "mix": 1.0,
+        "outputDb": 12.0,
+        "yang": 1.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000
+    },
+    {
+      "amplitude": 0.3,
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 8192,
+      "fixture": "sine",
+      "frequency_hz": 375.0,
+      "id": "yin-only-375hz",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 0.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000,
+      "warmup_samples": 1024
+    },
+    {
+      "amplitude": 0.3,
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 8192,
+      "fixture": "sine",
+      "frequency_hz": 375.0,
+      "id": "yang-only-375hz",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 0.0
+      },
+      "sample_rate": 48000,
+      "warmup_samples": 1024
+    },
+    {
+      "amplitude": 0.05,
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 8192,
+      "fixture": "sine",
+      "frequency_hz": 375.0,
+      "id": "both-quiet",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000,
+      "warmup_samples": 1024
+    },
+    {
+      "amplitude": 0.25,
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 8192,
+      "fixture": "sine",
+      "frequency_hz": 375.0,
+      "id": "both-medium",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000,
+      "warmup_samples": 1024
+    },
+    {
+      "amplitude": 0.8,
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 8192,
+      "fixture": "sine",
+      "frequency_hz": 375.0,
+      "id": "both-loud",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000,
+      "warmup_samples": 1024
+    },
+    {
+      "amplitude": 1.0,
+      "attack_samples": 256,
+      "block_pattern": [
+        256
+      ],
+      "decay_per_duration": 3.0,
+      "duration_samples": 4096,
+      "fixture": "decaying_sine",
+      "frequency_hz": 180.0,
+      "id": "transient-both",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000,
+      "sustain_samples": 2048,
+      "sustain_start": 2048
+    },
+    {
+      "amplitude": 0.3,
+      "block_pattern": [
+        256
+      ],
+      "duration_samples": 8192,
+      "fixture": "sine",
+      "frequency_hz": 80.0,
+      "id": "low-bass-80hz",
+      "parameters": {
+        "autoGain": false,
+        "mix": 1.0,
+        "yang": 1.0,
+        "yin": 1.0
+      },
+      "sample_rate": 48000,
+      "warmup_samples": 1024
+    }
+  ],
+  "checks": [
+    "dsp.digital_silence",
+    "dsp.non_finite_containment",
+    "dsp.output_safety",
+    "native.ctest",
+    "yinyeng.harmonic_growth",
+    "yinyeng.harmonic_growth_bound",
+    "yinyeng.low_bass_protection",
+    "yinyeng.transient_peak",
+    "yinyeng.transient_protection",
+    "yinyeng.yang_even_dominance",
+    "yinyeng.yin_odd_dominance"
+  ],
+  "project_id": "com.eonaudio.yinyeng",
+  "protocol_version": 1,
+  "run_id": "2026-10-22T164116Z",
+  "suite": {
+    "advisory": [],
+    "id": "core",
+    "required": [
+      "native.ctest",
+      "dsp.digital_silence",
+      "dsp.non_finite_containment",
+      "dsp.output_safety",
+      "yinyeng.yin_odd_dominance",
+      "yinyeng.yang_even_dominance",
+      "yinyeng.harmonic_growth",
+      "yinyeng.harmonic_growth_bound",
+      "yinyeng.transient_peak",
+      "yinyeng.transient_protection",
+      "yinyeng.low_bass_protection"
+    ]
+  }
+}
