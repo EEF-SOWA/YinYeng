@@ -235,10 +235,11 @@ inline float triodeLogCoshHalf(float t, float c) noexcept {
 
 // Thermal drift periods (seconds). Incommensurate so the combined wander
 // does not repeat audibly; deterministic so identical renders stay
-// bit-identical. Two-pi over period, scaled to 48 kHz, evaluated with the
-// running sample index and advanced once per processed sample.
-constexpr double kDriftOnePeriodSamples = 48000.0 * 7.3;
-constexpr double kDriftTwoPeriodSamples = 48000.0 * 19.1;
+// bit-identical. Kept in seconds and converted with the actual processing
+// rate: the drift is a physical warm-up, so an oversampled quality path must
+// not run it 4-8x faster than the host hears it.
+constexpr double kDriftOnePeriodSeconds = 7.3;
+constexpr double kDriftTwoPeriodSeconds = 19.1;
 constexpr float kDriftOneDepth = 0.035f;
 constexpr float kDriftTwoDepth = 0.02f;
 
@@ -301,13 +302,16 @@ void HarmonicEngine::advanceDrift() noexcept {
     ++driftSampleIndex;
 }
 
-float HarmonicEngine::evaluateDrift(std::uint64_t index) noexcept {
-    const auto sampleIndex = static_cast<double>(index);
+float HarmonicEngine::evaluateDrift(std::uint64_t index, double processingSampleRate) noexcept {
+    const auto rate = std::isfinite(processingSampleRate) && processingSampleRate > 0.0
+        ? processingSampleRate
+        : 48000.0;
+    const auto seconds = static_cast<double>(index) / rate;
     return 1.0f
         + kDriftOneDepth * static_cast<float>(
-            std::sin(2.0 * M_PI * sampleIndex / kDriftOnePeriodSamples))
+            std::sin(2.0 * M_PI * seconds / kDriftOnePeriodSeconds))
         + kDriftTwoDepth * static_cast<float>(
-            std::sin(2.0 * M_PI * sampleIndex / kDriftTwoPeriodSamples));
+            std::sin(2.0 * M_PI * seconds / kDriftTwoPeriodSeconds));
 }
 
 template <typename Antiderivative>
@@ -864,7 +868,7 @@ float HarmonicEngine::process(float input) noexcept {
     // detune.
     const auto drift = driftOverrideIndex == driftSampleIndex
         ? driftOverrideValue
-        : evaluateDrift(driftSampleIndex);
+        : evaluateDrift(driftSampleIndex, sampleRate);
     state.yangBias = biasGlideCoefficient * state.yangBias
                    + (1.0f - biasGlideCoefficient) * (targetBias * drift);
 

@@ -145,12 +145,12 @@ private:
     float envelopeReleaseCoefficient = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;
     // Wave 2-b flux integrator coefficients, precomputed in prepare(): leak
-    // (winding loss), DC block for the saturated flux waveform, and the
-    // per-sample integration step 1/fs which makes the response sample-rate
-    // and oversampling invariant.
+    // (winding loss) and DC block for the saturated flux waveform. The leaky
+    // lowpass carries unity DC gain at every rate, so no extra 1/fs depth
+    // factor is applied - that made the low band 6 dB quieter per
+    // oversampling doubling.
     float fluxLeakCoefficient = 0.0f;
     float fluxBlockCoefficient = 0.0f;
-    float fluxSampleScale = 0.0f;
     std::size_t smoothingSamples = 480;
     bool smoothersInitialized = false;
     // Power-supply sag: a slow stereo-linked one-pole of the input magnitude

@@ -60,10 +60,17 @@ public:
     // increments before the drift is evaluated).
     std::uint64_t nextDriftIndex() const noexcept { return driftSampleIndex + 1; }
 
-    // Deterministic thermal-drift value for one sample index. The processor
-    // evaluates it once per sample and shares it with both engines because
-    // stereo channels count from the same reset point.
-    static float evaluateDrift(std::uint64_t index) noexcept;
+    // Deterministic thermal-drift value for one sample index at sampleRate.
+    // The periods are physical times, so the value is a function of elapsed
+    // time, not of the sample count: a quality path that runs at 4x/8x the
+    // host rate must not drift 4-8x faster. The one-argument form keeps the
+    // 48 kHz reference used by pre-fix renders. The processor evaluates it
+    // once per sample and shares it with both engines because stereo channels
+    // count from the same reset point.
+    static float evaluateDrift(std::uint64_t index, double sampleRate) noexcept;
+    static float evaluateDrift(std::uint64_t index) noexcept {
+        return evaluateDrift(index, 48000.0);
+    }
 
     // Supply the shared drift value for a specific index. process() trusts it
     // only when it matches this engine's own next index, so a channel whose

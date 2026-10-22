@@ -133,13 +133,17 @@ constexpr double kParameterSmoothingSeconds = 0.010;
 // flux law plus winding loss, and tanh(x) - x supplies a 3rd-order-only
 // (odd-symmetric) saturation curve, so the low end thickens the same way the
 // odd YIN branch does instead of adding a second harmonic the YANG macro
-// does not own. The injected depth is scaled by 48000/sampleRate so the
-// integration step keeps the response sample-rate and oversampling
-// invariant, and engagement follows the YIN macro (silent when YIN = 0).
+// does not own. The integrator is already a unity-DC-gain leaky lowpass, so
+// the injected depth must NOT carry its own 1/fs factor: doing so made the
+// low band 6 dB quieter per oversampling doubling (Eco vs High differed by
+// 12 dB at a 48 kHz host). The depth is a plain voicing constant and the
+// engagement follows the YIN macro (silent when YIN = 0).
 constexpr float kFluxCutoffHz = 35.0f;
-constexpr float kFluxDrive = 0.25f;
+// Voiced against the Normal (2^activeStages) internal rate the earlier
+// 48000/sampleRate factor produced at 48 kHz, so the shipped Normal sound is
+// unchanged while Eco/High now match it.
+constexpr float kFluxDrive = 0.0625f;
 constexpr float kFluxBlockTimeMs = 120.0f;
-constexpr float kFluxReferenceRateHz = 48000.0f;
 // Wave 4 analog finish (off by default). The damping cutoff glides
 // geometrically from the open value toward the damped value as the program
 // envelope rises - the way tape and transformer shelves soften highs under
@@ -261,7 +265,6 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     sagCoefficient = onePoleLowpassCoefficient(sampleRate, 120.0f);
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
     fluxBlockCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxBlockTimeMs);
-    fluxSampleScale = kFluxReferenceRateHz / static_cast<float>(sampleRate);
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
@@ -431,7 +434,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         shaping.flux = fluxDry;
         if (!std::isfinite(shaping.flux))
             shaping.flux = 0.0f;
-        const auto fluxSaturated = kFluxDrive * fluxSampleScale * smoothed.yin
+        const auto fluxSaturated = kFluxDrive * smoothed.yin
                                  * (std::tanh(fluxDry) - fluxDry);
         shaping.fluxDcBlock = fluxBlockCoefficient * shaping.fluxDcBlock
                             + (1.0f - fluxBlockCoefficient) * fluxSaturated;
@@ -531,7 +534,7 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             auto& engine = harmonicEngines[channel];
             const auto index = engine.nextDriftIndex();
             if (index != driftCacheIndex) {
-                driftCacheValue = HarmonicEngine::evaluateDrift(index);
+                driftCacheValue = HarmonicEngine::evaluateDrift(index, sampleRate);
                 driftCacheIndex = index;
             }
             engine.supplyDrift(index, driftCacheValue);
