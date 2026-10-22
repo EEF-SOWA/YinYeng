@@ -10,6 +10,10 @@
 #include <set>
 #include <vector>
 
+struct EditorTestAccess {
+    static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
+};
+
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) {
@@ -270,6 +274,41 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
 
     editor.setCachedComponentImage(nullptr);
 }
+
+// Regression (review 2026-10-23): the 30 Hz refresh used to see the cleared
+// factory index after a user-preset recall and snap the browser back to the
+// stale factory entry, and the same factory entry could then not be re-applied.
+void testUserPresetSelectionSurvivesRefreshAndFactoryReapplies() {
+    YinYengAudioProcessor processor;
+    const auto factoryYin = yinyeng::presets::all()[static_cast<std::size_t>(processor.getCurrentProgram())].yin;
+    require(std::abs(factoryYin - 0.9f) > 0.05f, "setup: factory yin must differ from the user value");
+    auto& yinParameter = *processor.parameters.getParameter("yin");
+    yinParameter.setValueNotifyingHost(yinParameter.convertTo0to1(0.9f));
+    processor.saveUserPreset("Mine");
+
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(browser != nullptr, "presetBrowser is missing");
+
+    constexpr int firstUserId = 1000;
+    browser->setSelectedId(firstUserId, juce::sendNotificationSync);
+    EditorTestAccess::tick(editor);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == firstUserId,
+            "the refresh timer replaced the loaded user preset with a stale factory entry");
+
+    // Re-selecting the factory preset that was current before the user recall
+    // must apply it again, not be swallowed as "already selected".
+    const auto factoryId = processor.getCurrentProgram() + 1;
+    yinParameter.setValueNotifyingHost(yinParameter.convertTo0to1(0.9f));
+    browser->setSelectedId(factoryId, juce::sendNotificationSync);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == factoryId, "factory preset selection did not stick");
+    require(std::abs(processor.parameters.getRawParameterValue("yin")->load() - factoryYin) < 1.0e-3f,
+            "re-selecting the previous factory preset after a user recall did not re-apply it");
+}
 }
 
 int main() {
@@ -282,6 +321,7 @@ int main() {
     testPresetBrowserListsTheFactoryBank();
     testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
+    testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

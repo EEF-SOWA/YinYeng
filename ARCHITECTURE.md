@@ -57,7 +57,8 @@ flowchart LR
 ## Oversampling and quality tiers
 
 Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
-stages from the pinned eon-platform eon::Oversampler (v0.1.6-yinyeng1, LS taps;
+stages from the pinned eon-platform eon::Oversampler (v0.1.6-yinyeng2, 4-lane
+half-band FIR;
 eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
 QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
 (round(log2(SR/48k)), clamped to >=1) so the 2- and 3-stage paths keep an
@@ -68,6 +69,13 @@ maximum, equalised by per-path compensation delays: 51/47/35 samples at
 48/96/192 kHz. Switching between tiers runs a 15 ms equal-power
 crossfade, primed from a bounded input-history replay on the audio
 thread.
+
+Rate-invariant time constants: every voicing constant that models a physical
+time or a physical depth is expressed in hertz, milliseconds, or seconds and
+converted with the path's actual internal rate, so the three tiers voice the
+same at a given host rate. That covers the flux low band (a unity-DC-gain
+leaky lowpass with a plain voicing depth) and the YANG thermal bias drift
+(7.3 s / 19.1 s periods from elapsed time, not a fixed 48 kHz sample count).
 
 ## Real-time contract
 
@@ -82,7 +90,7 @@ parameter-level reroute that leaves stored values intact.
 
 ## Dependency contract
 
-- eon-platform is fetched at pinned tag v0.1.6-yinyeng1 (cmake/Platform.cmake,
+- eon-platform is fetched at pinned tag v0.1.6-yinyeng2 (cmake/Platform.cmake,
   EON_PLATFORM_REF) and supplies Dsp/Oversampling.h plus the shared DSP
   primitives under Dsp/.
 - chowdsp_wdf is fetched at pinned commit
