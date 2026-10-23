@@ -127,7 +127,7 @@ private:
     juce::Slider mix;
     juce::Slider outputTrim;
     juce::ComboBox quality;
-    juce::ToggleButton analogFinish;
+    juce::ToggleButton analogFinish { "ANALOG FINISH" };
     juce::ComboBox presetBrowser;
     juce::TextButton savePreset { "SAVE" };
     juce::ComboBox skinSelector;
@@ -153,6 +153,13 @@ private:
     juce::Rectangle<int> headerArea;
     juce::Rectangle<int> stageArea;
     juce::Rectangle<int> stripArea;
+    juce::Rectangle<int> yinModule;
+    juce::Rectangle<int> yangModule;
+    juce::Rectangle<int> centreColumn;
+    juce::Rectangle<int> emblemBox;
+    juce::Rectangle<int> trimModule;
+    juce::Rectangle<int> toggleModule;
+    juce::Rectangle<int> qualityModule;
     juce::StringArray userPresetNames;
     int presetItemCount = 0;
     // Program the browser is showing, or userPresetSentinel while a user
