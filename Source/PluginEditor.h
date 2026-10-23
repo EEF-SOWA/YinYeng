@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <array>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -47,6 +48,8 @@ public:
                           float sliderPosProportional, float rotaryStartAngle,
                           float rotaryEndAngle, juce::Slider&) override;
     void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
+    void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
+    juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     void drawComboBox(juce::Graphics&, int width, int height, bool,
                       int, int, int, int, juce::ComboBox&) override;
     void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
@@ -64,6 +67,10 @@ public:
 
 private:
     void applyPalette();
+    // Pre-rendered static knob layers (shadow, skirt, cap) keyed by role,
+    // radius and pixel scale. Cleared on skin change.
+    juce::Image knobBody(int role, float radius, float scale);
+    std::map<juce::String, juce::Image> knobBodyCache;
 
     Skin skin = Skin::jade;
     YinYengPalette palette;
@@ -107,6 +114,11 @@ private:
     };
 
     void timerCallback() override;
+    void paintStaticLayer(juce::Graphics&);
+    void syncKnobMotion();
+    void advanceKnobMotion(double elapsedSeconds);
+    bool isKnobMotionActive() const;
+    static float shownValue(juce::Slider&);
     void configureRotary(juce::Slider&, const juce::String& componentId, const juce::String& title,
                          const juce::String& tooltip, int macroRole);
     void buildPresetBrowser();
@@ -160,6 +172,20 @@ private:
     juce::Rectangle<int> trimModule;
     juce::Rectangle<int> toggleModule;
     juce::Rectangle<int> qualityModule;
+    juce::Rectangle<int> yinValueWell;
+    juce::Rectangle<int> yangValueWell;
+    juce::Image staticLayer;
+    float staticLayerScale = 0.0f;
+    juce::Point<int> staticLayerSize;
+
+    // Display-only easing of each rotary's drawn position.
+    struct KnobMotion {
+        juce::Slider* slider = nullptr;
+        float shown = 0.0f;
+    };
+    std::array<KnobMotion, 5> knobMotion {};
+    std::unique_ptr<juce::VBlankAttachment> vblank;
+    double lastVBlankTime = 0.0;
     juce::StringArray userPresetNames;
     int presetItemCount = 0;
     // Program the browser is showing, or userPresetSentinel while a user

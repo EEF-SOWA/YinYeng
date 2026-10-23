@@ -82,6 +82,33 @@ int main(int argc, char** argv) {
                         Shot { "default", 980, 640 }, static_cast<int>(index) + 1))
             return 1;
 
+    // Paint cost probe (informational): full-frame snapshot at 2x after the
+    // static layer is cached, and one macro knob on its own.
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditorAndMakeActive());
+        editor->setSize(980, 640);
+        auto* knob = findByIdRecursive(*editor, "yinMacro");
+        (void) editor->createComponentSnapshot(editor->getLocalBounds(), true, 2.0f);
+        constexpr int runs = 30;
+        auto start = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < runs; ++i)
+            (void) editor->createComponentSnapshot(editor->getLocalBounds(), true, 2.0f);
+        const auto frameMs = (juce::Time::getMillisecondCounterHiRes() - start) / runs;
+        start = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < runs; ++i)
+            (void) knob->createComponentSnapshot(knob->getLocalBounds(), true, 2.0f);
+        const auto knobMs = (juce::Time::getMillisecondCounterHiRes() - start) / runs;
+        juce::Component blank;
+        blank.setSize(knob->getWidth(), knob->getHeight());
+        start = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < runs; ++i)
+            (void) blank.createComponentSnapshot(blank.getLocalBounds(), true, 2.0f);
+        const auto blankMs = (juce::Time::getMillisecondCounterHiRes() - start) / runs;
+        std::cout << "paint-probe snapshot-overhead-2x-ms=" << blankMs << ' ';
+        std::cout << "full-frame-2x-ms=" << frameMs << " macro-knob-2x-ms=" << knobMs << '\n';
+        processor->editorBeingDeleted(editor.get());
+    }
+
     processor->releaseResources();
     return 0;
 }

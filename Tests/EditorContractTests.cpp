@@ -12,6 +12,20 @@
 
 struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
+    static void advance(YinYengAudioProcessorEditor& editor, double seconds) { editor.advanceKnobMotion(seconds); }
+    static bool motionActive(const YinYengAudioProcessorEditor& editor) { return editor.isKnobMotionActive(); }
+    static juce::Rectangle<int> emblem(const YinYengAudioProcessorEditor& editor) { return editor.emblemBox; }
+    static juce::Rectangle<int> trimModule(const YinYengAudioProcessorEditor& editor) { return editor.trimModule; }
+    static juce::Rectangle<int> toggleModule(const YinYengAudioProcessorEditor& editor) { return editor.toggleModule; }
+    static juce::Rectangle<int> qualityModule(const YinYengAudioProcessorEditor& editor) { return editor.qualityModule; }
+    static juce::Rectangle<int> yinModule(const YinYengAudioProcessorEditor& editor) { return editor.yinModule; }
+    static juce::Rectangle<int> yangModule(const YinYengAudioProcessorEditor& editor) { return editor.yangModule; }
+    static float smallestCaption(const YinYengAudioProcessorEditor& editor) {
+        auto smallest = 1000.0f;
+        for (const auto& caption : editor.captions)
+            smallest = juce::jmin(smallest, caption.size);
+        return smallest;
+    }
 };
 
 namespace {
@@ -309,6 +323,93 @@ void testUserPresetSelectionSurvivesRefreshAndFactoryReapplies() {
     require(std::abs(processor.parameters.getRawParameterValue("yin")->load() - factoryYin) < 1.0e-3f,
             "re-selecting the previous factory preset after a user recall did not re-apply it");
 }
+
+// Spacing contract (UI polish 2026-10-23): mirrored modules, equal strip
+// gaps, LINK clear of the emblem, one header row and a 10 pt caption floor.
+void testLayoutSpacingIsUniform() {
+    const std::vector<juce::Point<int>> sizes { { 820, 560 }, { 980, 640 }, { 1180, 760 } };
+    for (const auto& size : sizes) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        editor.resized();
+
+        const auto trim = EditorTestAccess::trimModule(editor);
+        const auto toggles = EditorTestAccess::toggleModule(editor);
+        const auto quality = EditorTestAccess::qualityModule(editor);
+        require(trim.getX() == size.x - quality.getRight(), "the utility strip is not mirrored");
+        require(trim.getWidth() == quality.getWidth(), "the outer strip modules differ in width");
+        require(std::abs(toggles.getWidth() - trim.getWidth()) <= 4, "the strip modules are not equal width");
+        require(toggles.getX() - trim.getRight() == quality.getX() - toggles.getRight(),
+                "the gaps between strip modules differ");
+
+        const auto yin = EditorTestAccess::yinModule(editor);
+        const auto yang = EditorTestAccess::yangModule(editor);
+        require(yin.getX() == size.x - yang.getRight(), "the macro modules are not mirrored");
+        require(yin.getY() - (trim.getBottom() - trim.getHeight()) != 0, "stage and strip collapsed");
+
+        auto* link = findByIdRecursive(editor, "link");
+        require(link != nullptr, "link is missing");
+        const auto emblem = EditorTestAccess::emblem(editor);
+        require(!link->getBounds().intersects(emblem) && link->getY() >= emblem.getBottom(),
+                "LINK is drawn over the taiji emblem");
+
+        auto* autoGain = findByIdRecursive(editor, "autoGain");
+        auto* analog = findByIdRecursive(editor, "analogFinish");
+        auto* bypass = findByIdRecursive(editor, "bypass");
+        require(autoGain->getWidth() == analog->getWidth() && analog->getWidth() == bypass->getWidth(),
+                "the switch row has unequal widths");
+        require(analog->getWidth() >= 120, "the ANALOG FINISH switch is too narrow to read");
+        require(dynamic_cast<juce::Button*>(analog)->getButtonText().isNotEmpty(), "ANALOG FINISH has no label");
+
+        auto* preset = findByIdRecursive(editor, "presetBrowser");
+        auto* skin = findByIdRecursive(editor, "skinSelector");
+        auto* save = findByIdRecursive(editor, "savePreset");
+        require(preset->getY() == skin->getY() && skin->getY() == save->getY(),
+                "header controls are not on one row");
+
+        auto* inMeter = findByIdRecursive(editor, "inputMeter");
+        auto* outMeter = findByIdRecursive(editor, "outputMeter");
+        require(inMeter->getBounds().getY() == outMeter->getBounds().getY()
+                    && inMeter->getHeight() == outMeter->getHeight(), "the meters are not aligned");
+        require(inMeter->getX() == size.x - outMeter->getRight(), "the meters are not mirrored");
+
+        require(EditorTestAccess::smallestCaption(editor) >= 10.0f, "a caption is below the 10 pt floor");
+    }
+}
+
+// Knob motion is display-only: it eases toward the value, lands on it
+// exactly, stops when settled and never writes back to the parameter.
+void testKnobMotionEasesSettlesAndLeavesParametersAlone() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    require(!EditorTestAccess::motionActive(editor), "knob motion runs while nothing changed");
+
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    require(yin != nullptr, "yinMacro is missing");
+    const auto shown = [yin] { return static_cast<float>(static_cast<double>(yin->getProperties()["yyDisplayPos"])); };
+    const auto start = shown();
+    yin->setValue(start < 0.5f ? 0.9 : 0.1, juce::sendNotificationSync);
+    const auto target = static_cast<float>(yin->valueToProportionOfLength(yin->getValue()));
+    require(EditorTestAccess::motionActive(editor), "a value change did not start the knob motion");
+    require(juce::exactlyEqual(shown(), start), "the drawn position jumped before easing");
+
+    EditorTestAccess::advance(editor, 1.0 / 60.0);
+    const auto first = shown();
+    require(std::abs(first - start) > 0.0f && std::abs(target - first) < std::abs(target - start),
+            "the drawn position did not ease toward the value");
+    require(std::abs(target - first) > 0.5f * std::abs(target - start),
+            "an automation-style change jumped instead of gliding");
+
+    for (int frame = 0; frame < 90; ++frame)
+        EditorTestAccess::advance(editor, 1.0 / 60.0);
+    require(juce::exactlyEqual(shown(), target), "the drawn position did not settle exactly on the value");
+    require(!EditorTestAccess::motionActive(editor), "knob motion kept running after settling");
+    require(std::abs(processor.parameters.getRawParameterValue("yin")->load() - static_cast<float>(yin->getValue())) < 1.0e-6f,
+            "knob motion altered the parameter");
+}
 }
 
 int main() {
@@ -322,6 +423,8 @@ int main() {
     testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
+    testLayoutSpacingIsUniform();
+    testKnobMotionEasesSettlesAndLeavesParametersAlone();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }
