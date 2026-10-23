@@ -69,6 +69,13 @@ target_compile_definitions(YinYengDSP PUBLIC YINYENG_CIRCUIT_BLEND=${YINYENG_CIR
 set(YINYENG_TRIODE_TRIM "0.55" CACHE STRING "Triode residual trim (0 = polynomial residual only)")
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_TRIODE_TRIM=${YINYENG_TRIODE_TRIM})
 
+# Drive-tanh antialiasing order. The drive tanh is itself a nonlinearity and the
+# source of the harmonic ladder the downstream residuals amplify, but the shipped
+# build only band-limits it to first order. 1 promotes it to the second-order
+# stencil. Diagnostic experiment knob: 0 keeps the shipped path bit-identical.
+set(YINYENG_DRIVE_ADAA2 "0" CACHE STRING "Second-order ADAA for the drive tanh (0 = shipped ADAA-1)")
+target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_ADAA2=${YINYENG_DRIVE_ADAA2})
+
 # Level-tracking harmonic density, exposed so a tuning sweep can be built
 # without a source edit. 0 keeps the original clamped weight; higher values let
 # harmonic density keep rising once the old clamp saturated. Changing it changes
@@ -154,6 +161,9 @@ yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
 if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
     message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")
 endif()
+if(NOT YINYENG_DRIVE_ADAA2 MATCHES "^[01]$")
+    message(FATAL_ERROR "YINYENG_DRIVE_ADAA2 must be 0 or 1")
+endif()
 message(STATUS "YANG circuit blend: ${YINYENG_CIRCUIT_BLEND}")
 if(YINYENG_ENABLE_WDF)
     target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)
@@ -188,6 +198,15 @@ if(YINYENG_BUILD_TESTS)
                     COMMAND "${Python3_EXECUTABLE}"
                             "${CMAKE_CURRENT_SOURCE_DIR}/quality/quality_order.py"
                             "--renderer=$<TARGET_FILE:YinYengQualityRender>")
+            # Same protocol at 96 kHz. yin-hot is the product floor and it moves
+            # with the host rate in the opposite direction to the six-case
+            # median, so a 48 kHz-only run cannot see it. Measured 2026-10-23:
+            # 48 kHz -57.29/-57.27/-59.92, 96 kHz -55.01/-55.61/-54.10.
+            add_test(NAME YinYengQualityOrdering96k
+                    COMMAND "${Python3_EXECUTABLE}"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/quality/quality_order.py"
+                            "--renderer=$<TARGET_FILE:YinYengQualityRender>"
+                            "--sample-rate=96000")
         endif()
     endif()
     add_executable(YinYengDSPTests Tests/DSPTests.cpp)
@@ -230,22 +249,22 @@ if(YINYENG_BUILD_PLUGIN)
         # Tarball beats a git clone on cold CI runners; hash pins the source.
         include(FetchContent)
         FetchContent_Declare(JUCE
-            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.14.tar.gz
-            URL_HASH SHA256=ceb18e4ac9ab5ea71f3f20240d5852707767a1789ab43d06656a296da9e62f3e
+            URL https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.2.tar.gz
+            URL_HASH SHA256=16d01c27e8327f3644306cc5c223aa6e21af1cc1ec62faa709fc0dced57d208a
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
 
     juce_add_plugin(YinYeng
-        COMPANY_NAME "EON Audio Systems"
+        COMPANY_NAME "EEF LABs"
         COMPANY_WEBSITE "https://eonaudio.systems"
         COMPANY_EMAIL "dev@eonaudio.systems"
-        COMPANY_COPYRIGHT "Copyright (c) 2026 EON Audio Systems"
-        PLUGIN_MANUFACTURER_CODE Eons
+        COMPANY_COPYRIGHT "Copyright (c) 2026 EEF LABs"
+        PLUGIN_MANUFACTURER_CODE EEFL
         PLUGIN_CODE Yy01
         FORMATS VST3 AU Standalone
         PRODUCT_NAME "YinYeng"
-        BUNDLE_ID com.eonaudio.yinyeng
+        BUNDLE_ID com.eeflabs.yinyeng
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
