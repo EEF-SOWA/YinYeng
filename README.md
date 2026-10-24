@@ -8,7 +8,7 @@ intact while protected nonlinear paths add the harmonic residual.
 
 - Yin odd-harmonic and Yang even-harmonic macros
 - Input, parallel mix, output, Auto Gain and bypass controls
-- Eco, Normal and High oversampling modes
+- Eco, Normal and High oversampling modes (default High, the highest-CPU tier; saved sessions keep their stored tier)
 - 24 factory presets plus state-backed user presets
 - JADE, CELADON, VERMILION, MOONLIGHT and TRIGRAM editor skins
 - VST3, Audio Unit and Standalone macOS targets
@@ -28,6 +28,18 @@ The VST3 manifest step fails when the checkout path contains a shell
 metacharacter such as `&` (CMake emits the bundle path unquoted). Build
 release artefacts through a clean path, e.g.
 `ln -s <repo> /tmp/yinyeng-src && cmake -S /tmp/yinyeng-src -B /tmp/yinyeng-rel`.
+
+## Code review
+
+All changes go through the tier-based review standard in
+[`CODE_REVIEW.md`](CODE_REVIEW.md): severity taxonomy, per-area checklists
+(DSP core, plug-in layer, editor, build/CI, quality tooling), required
+approvals per tier, and the evidence block every PR must fill in. Owners are
+listed in `.github/CODEOWNERS`; the PR template carries the checklists.
+
+Sound-affecting changes additionally answer to the gate ladder in
+[`docs/sound-quality/TOP-TIER-SOUND-PROGRAM.md`](docs/sound-quality/TOP-TIER-SOUND-PROGRAM.md),
+which defines the measurable conditions for a top-tier quality claim.
 
 ## Evidence
 

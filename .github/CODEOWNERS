@@ -1,0 +1,55 @@
+# YinYeng code ownership
+#
+# Mirrors the review tiers in CODE_REVIEW.md. A pull request needs an approval
+# from every owner of the highest tier it touches; Tier A needs two.
+#
+# NOTE: replace the placeholder owners below with the real GitHub handles of
+# the people who actually hold each seat. Until a second human owner exists for
+# Tier A, an AI reviewer may hold one of the two seats, but the human must hold
+# the sound-affecting seat.
+
+# ---------------------------------------------------------------------------
+# Tier A - DSP core. Sound-affecting. Two approvals required.
+# ---------------------------------------------------------------------------
+/Source/DSP/                    @seeeungha @eefsowa-source
+/Tests/DSPTests.cpp             @seeeungha @eefsowa-source
+
+# ---------------------------------------------------------------------------
+# Tier B - plug-in host layer, state, presets
+# ---------------------------------------------------------------------------
+/Source/PluginProcessor.cpp     @seeeungha
+/Source/PluginProcessor.h       @seeeungha
+/Source/Presets/                @seeeungha
+/Tests/PluginTests.cpp          @seeeungha
+
+# ---------------------------------------------------------------------------
+# Tier C - editor, UI, visual contracts
+# ---------------------------------------------------------------------------
+/Source/PluginEditor.cpp        @seeeungha
+/Source/PluginEditor.h          @seeeungha
+/Tests/UIShot.cpp               @seeeungha
+/Tests/EditorContractTests.cpp  @seeeungha
+
+# ---------------------------------------------------------------------------
+# Tier D - build, CI, packaging, signing
+# ---------------------------------------------------------------------------
+/CMakeLists.txt                 @seeeungha
+/cmake/                         @seeeungha
+/.github/                       @seeeungha
+/scripts/                       @seeeungha
+/THIRD_PARTY_NOTICES.md         @seeeungha
+
+# ---------------------------------------------------------------------------
+# Tier E - quality tooling and measurement gates
+# Threshold changes here need a second approval from this owner (CODE_REVIEW.md 6.4)
+# ---------------------------------------------------------------------------
+/quality/                       @seeeungha
+/tools/                         @seeeungha
+/Tests/QualityFixtureTests.cmake @seeeungha
+
+# ---------------------------------------------------------------------------
+# Evidence and contracts - always reviewed, never merged silently
+# ---------------------------------------------------------------------------
+/ARCHITECTURE.md                @seeeungha
+/TEST_REPORT.md                 @seeeungha
+/CODE_REVIEW.md                 @seeeungha
