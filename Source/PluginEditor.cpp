@@ -1348,9 +1348,11 @@ void YinYengAudioProcessorEditor::resized() {
     const auto balanceCaption = juce::Rectangle<int>(centreColumn.getX(), emblemBox.getBottom() + xs,
                                                      centreColumn.getWidth(), labelHeight);
     captions.push_back({ "BALANCE", balanceCaption, typescale::label, true });
-    const auto linkWidth = juce::jmin(centreColumn.getWidth(), 76);
+    // A dense-plugin control still needs a 32 pt target; the strip toggles keep
+    // the 24 pt token because they share the fixed-height utility row.
+    const auto linkWidth = juce::jmin(centreColumn.getWidth(), 88);
     linkKnob.setBounds(centreColumn.getCentreX() - linkWidth / 2, balanceCaption.getBottom() + md,
-                       linkWidth, toggleHeight);
+                       linkWidth, 32);
 
     // Meters share the module's label row and inner height.
     const auto meterTop = yinModule.getY() + modulePadding;
@@ -1545,8 +1547,8 @@ void YinYengAudioProcessorEditor::paintStaticLayer(juce::Graphics& g) {
             }
             const auto index = box.getCentre() + juce::Point<float>(0.0f, -outer);
             juce::Path indexMark;
-            indexMark.addTriangle(index.x - 2.5f, index.y - 4.0f, index.x + 2.5f, index.y - 4.0f,
-                                  index.x, index.y);
+            // Sits on the rim pointing in, so it never floats past the medallion.
+            indexMark.addTriangle(index.x - 2.5f, index.y, index.x + 2.5f, index.y, index.x, index.y + 4.0f);
             g.setColour(palette.porcelain.withAlpha(0.75f));
             g.fillPath(indexMark);
         }
