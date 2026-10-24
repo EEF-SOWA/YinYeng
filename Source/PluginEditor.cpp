@@ -614,8 +614,10 @@ juce::Image YinYengLookAndFeel::knobBody(int role, float radius, float scale) {
     } else if (role == macroYin) {
         skirtLight = palette.slate.brighter(0.30f);
         skirtDark = palette.ink.darker(0.50f);
-        capLight = palette.slate.brighter(0.22f);
-        capBase = palette.ink.brighter(0.06f);
+        // Keep yin dark, but give the cap enough separation from the module
+        // to read at the same distance as the porcelain yang cap.
+        capLight = palette.slate.brighter(0.38f);
+        capBase = palette.ink.interpolatedWith(palette.slate, 0.32f);
     } else {
         skirtLight = palette.slate.brighter(0.40f);
         skirtDark = palette.ink.darker(0.40f);
@@ -650,6 +652,10 @@ juce::Image YinYengLookAndFeel::knobBody(int role, float radius, float scale) {
     }
     g.setGradientFill(material::bevelGradient(capCircle, 0.24f, 0.32f));
     g.drawEllipse(capCircle.reduced(0.5f), 1.0f);
+    if (role == macroYin) {
+        g.setColour(palette.porcelain.withAlpha(0.24f));
+        g.drawEllipse(capCircle.reduced(1.0f), 1.0f);
+    }
 
     knobBodyCache[key] = image;
     return image;
@@ -1307,7 +1313,9 @@ void YinYengAudioProcessorEditor::resized() {
     // Stage: IN meter | YIN module | centre column | YANG module | OUT meter.
     // Both modules are mirrored from the outer edges so the pair stays
     // symmetric; any rounding slack lands in the centre column.
-    const auto centreWidth = juce::jlimit(104, 144, bounds.getWidth() / 8);
+    // The emblem is the fulcrum between the two macros, so it gets a wider
+    // column than a passive logo would need.
+    const auto centreWidth = juce::jlimit(120, 152, bounds.getWidth() / 7);
     const auto moduleWidth = snap((stageArea.getWidth() - 2 * (meterWidth + lg) - centreWidth - 2 * lg) / 2);
     yinModule = { stageArea.getX() + meterWidth + lg, stageArea.getY(), moduleWidth, stageArea.getHeight() };
     yangModule = yinModule.withX(stageArea.getRight() - meterWidth - lg - moduleWidth);
@@ -1335,12 +1343,12 @@ void YinYengAudioProcessorEditor::resized() {
     // Centre column: the taiji emblem sits on the knobs' axis, BALANCE under
     // it, LINK under that - nothing is drawn on top of the emblem.
     const auto knobCentreY = yinMacro.getY() + yinMacro.getWidth() / 2;
-    const auto boxSide = evenFloor(juce::jmin(centreColumn.getWidth() - sm, 112));
+    const auto boxSide = evenFloor(juce::jmin(centreColumn.getWidth() - xs, 140));
     emblemBox = juce::Rectangle<int>(boxSide, boxSide).withCentre({ centreColumn.getCentreX(), knobCentreY });
     const auto balanceCaption = juce::Rectangle<int>(centreColumn.getX(), emblemBox.getBottom() + xs,
                                                      centreColumn.getWidth(), labelHeight);
-    captions.push_back({ "BALANCE", balanceCaption, typescale::caption, true });
-    const auto linkWidth = juce::jmin(centreColumn.getWidth(), 80);
+    captions.push_back({ "BALANCE", balanceCaption, typescale::label, true });
+    const auto linkWidth = juce::jmin(centreColumn.getWidth(), 76);
     linkKnob.setBounds(centreColumn.getCentreX() - linkWidth / 2, balanceCaption.getBottom() + md,
                        linkWidth, toggleHeight);
 
@@ -1424,7 +1432,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     if (!emblemBox.isEmpty()) {
         const auto box = emblemBox.toFloat();
         const auto trigram = lookAndFeel.getSkin() == YinYengLookAndFeel::Skin::trigram;
-        const auto side = box.getWidth() * (trigram ? 0.64f : 0.80f);
+        const auto side = box.getWidth() * (trigram ? 0.64f : 0.78f);
         const auto emblem = juce::Rectangle<float>(side, side).withCentre(box.getCentre());
         drawTaiji(g, emblem, (yangShown - yinShown) * juce::MathConstants<float>::pi * 0.5f, palette,
                   yinShown, yangShown);
@@ -1493,8 +1501,8 @@ void YinYengAudioProcessorEditor::paintStaticLayer(juce::Graphics& g) {
     material::raised(g, yinModule.toFloat(), corner, palette.yinPanelTop, palette.yinPanelBottom,
                      juce::Colours::black.withAlpha(0.55f), 6.0f);
     material::raised(g, yangModule.toFloat(), corner,
-                     palette.slate.interpolatedWith(palette.yangPaper, 0.30f),
-                     palette.ink.interpolatedWith(palette.yangPaper, 0.16f),
+                     palette.slate.interpolatedWith(palette.yangPaper, 0.26f),
+                     palette.ink.interpolatedWith(palette.yangPaper, 0.13f),
                      juce::Colours::black.withAlpha(0.55f), 6.0f);
     for (const auto& area : { trimModule, toggleModule, qualityModule })
         material::raised(g, area.toFloat(), corner, palette.slate.brighter(0.06f), palette.ink.brighter(0.03f),
@@ -1512,25 +1520,50 @@ void YinYengAudioProcessorEditor::paintStaticLayer(juce::Graphics& g) {
         if (!well.isEmpty())
             material::recessed(g, well.toFloat(), 6.0f, palette.ink.darker(0.35f).withAlpha(0.85f));
     if (!emblemBox.isEmpty()) {
-        const auto trigram = lookAndFeel.getSkin() == YinYengLookAndFeel::Skin::trigram;
         const auto box = emblemBox.toFloat();
-        const auto side = box.getWidth() * (trigram ? 0.64f : 0.80f) + 10.0f;
+        const auto side = box.getWidth() * 0.92f + 4.0f;
         juce::Path medallion;
         medallion.addEllipse(juce::Rectangle<float>(side, side).withCentre(box.getCentre()));
         material::recessed(g, medallion, palette.ink.darker(0.35f).withAlpha(0.8f));
+
+        // Fixed scale around the rotating taiji. The two halves carry the
+        // yin and yang tints so the emblem reads as a balance dial, not a
+        // free-floating logo. The trigram skin already has its bagua ring in
+        // this band, so ticks there would double up on the same scale.
+        if (lookAndFeel.getSkin() != YinYengLookAndFeel::Skin::trigram) {
+            const auto outer = box.getWidth() * 0.47f;
+            const auto inner = box.getWidth() * 0.425f;
+            for (int i = 0; i < 24; ++i) {
+                const auto angle = static_cast<float>(i) * juce::MathConstants<float>::twoPi / 24.0f;
+                const auto direction = juce::Point<float>(std::sin(angle), -std::cos(angle));
+                const auto major = i % 3 == 0;
+                const auto from = box.getCentre() + direction * (major ? inner - 1.0f : inner);
+                const auto to = box.getCentre() + direction * (major ? outer : outer - 1.0f);
+                g.setColour((direction.x < 0.0f ? palette.yinTint : palette.yangTint)
+                                .withAlpha(major ? 0.55f : 0.28f));
+                g.drawLine({ from, to }, major ? 1.4f : 0.9f);
+            }
+            const auto index = box.getCentre() + juce::Point<float>(0.0f, -outer);
+            juce::Path indexMark;
+            indexMark.addTriangle(index.x - 2.5f, index.y - 4.0f, index.x + 2.5f, index.y - 4.0f,
+                                  index.x, index.y);
+            g.setColour(palette.porcelain.withAlpha(0.75f));
+            g.fillPath(indexMark);
+        }
     }
 
     // Header identity (static parts).
     const auto stamp = juce::Rectangle<float>(34.0f, 34.0f)
                            .withCentre({ headerArea.getX() + 17.0f, static_cast<float>(headerArea.getCentreY()) });
-    const auto seal = juce::Rectangle<float>(22.0f, 22.0f)
+    const auto seal = juce::Rectangle<float>(24.0f, 24.0f)
                           .withCentre(juce::Point<float>(stamp.getRight() + 20.0f,
                                                          static_cast<float>(headerArea.getCentreY())));
     g.setColour(palette.vermilion.withAlpha(0.92f));
     g.fillRoundedRectangle(seal, 3.0f);
-    g.setColour(juce::Colour(0xfff4dfb0).withAlpha(0.86f));
-    g.drawRect(seal.reduced(4.0f), 1.0f);
-    g.setFont(lookAndFeel.captionFont(typescale::caption, true));
+    g.setColour(juce::Colour(0xfff4dfb0).withAlpha(0.45f));
+    g.drawRoundedRectangle(seal.reduced(2.0f), 2.0f, 1.0f);
+    g.setColour(juce::Colour(0xfff4dfb0).withAlpha(0.92f));
+    g.setFont(lookAndFeel.captionFont(typescale::label, true).withExtraKerningFactor(0.14f));
     g.drawFittedText("YY", seal.toNearestInt(), juce::Justification::centred, 1);
 
     const auto wordmark = headerArea.withTrimmedLeft(static_cast<int>(seal.getRight()) - headerArea.getX() + layout::md);
