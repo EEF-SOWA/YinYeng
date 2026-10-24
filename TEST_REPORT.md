@@ -1,5 +1,51 @@
 # Yin & Yeng test report
 
+## 2026-10-24 — alias 주파수 스캔 추가 (측정 도구)
+
+공식 alias 게이트는 probe 주파수의 **단일 bin**만 보고 harmonic_limit이 32다. yin 계열 보이싱의
+alias 바닥은 입력 주파수에 따라 크게 흔들리는데, 이 조합은 그 흔들림을 구조적으로 볼 수 없다.
+이번 회차는 그 흔들림을 재는 **report-only** 스캔 도구를 추가했다. DSP·파라미터·프리셋·음색과
+`quality/aqg.toml` 임계값은 변경하지 않았고, 기본 코어 스위트도 그대로다.
+
+### 변경 (`quality/alias_scan.py`, `quality/tests/test_alias_scan.py`)
+
+- `alias_scan.py` (티어 E) — 4-term Blackman-Harris 창, harmonic_limit 128, guard ±60 Hz.
+  8.5 ~ 11.5 kHz를 0.5 kHz 간격으로, 44100/48000/96000 Hz × Eco/Normal/High ×
+  yin-hot(1.0/0.0)·balanced(0.7/0.5) × amp 0.8/0.4 조합에서 측정한다(252행). JSON과 Markdown을 낸다.
+- `alias_sum_dbc` — 예측 fold 성분의 에너지 합 `sum(m^2)`을 `H1^2`으로 나눈 dBc.
+- `max_spur_dbc` — 하모닉 그리드 밖 최대 단일 성분. 짝수 산물이 있는 balanced 행은 이 값으로 읽는다.
+- 제안 임계값 `PROPOSED_THRESHOLD_DBC = -50.7` — **강제 아님**, 품질 툴링 오너 승인 대상.
+- 테스트 31개 추가·수정. 그중 `test_sum_uses_magnitude_squared_not_magnitude`는 알려진
+  −40 dBc 스퍼를 **절대 레벨**로 검사해 분모 규약(magnitude² vs magnitude) 혼동을 막는다.
+
+### 검증
+
+| 항목 | 명령 | 결과 |
+|---|---|---|
+| alias 스캔 테스트 | `pytest tests/test_alias_scan.py -q` | 31 passed |
+| 품질 전체 스위트 | `pytest tests -q` | 107 passed, 18 subtests passed |
+| 주파수 스윕 실행 | `alias_scan.py --renderer /tmp/q-gate/YinYengQualityRender` | 252행 생성 |
+| 반복 결정성 (6점 × 3회) | 동일 렌더 3회 | 산포 0.00 dB |
+| 창 오프셋 민감도 (±4096 샘플, 5점) | 워밍업 기준 오프셋 이동 | alias_sum 산포 0.18 ~ 0.71 dB |
+| oracle 대조 (27점) | `alias_truth.analyse`와 에너지 비교 | 불일치 0건 (0.01 dB 이내) |
+
+측정 최악점: yin-hot / amp 0.8 / **11 kHz / 44100 Hz / Normal = −48.71 dBc**(max_spur −51.85 @10600 Hz).
+제안 임계값 −50.7 dBc 기준 위반 2건. 전체 252행 중앙값 −68.71 dBc.
+보이싱·주파수에 따라 같은 티어에서 스윙이 13.8 ~ 19.7 dB다.
+
+oracle(`/tmp/yinyeng-bins/alias_truth.py`)의 공개값이 이 스캔보다 깨끗하게 읽히는 이유를 확인했다.
+oracle은 에너지 합(크기 제곱)을 `h1`으로 나누는데, 분모가 `h1**2`이어야 한다. oracle 계산값을
+올바른 분모로 재계산하면 27개 지점 전부에서 이 스캔과 일치한다. 자세한 대조는
+[docs/validation/2026-10-24-alias-frequency-scan/REPORT.md](docs/validation/2026-10-24-alias-frequency-scan/REPORT.md).
+
+### 미수행
+
+- `quality/aqg.toml` 임계값 변경 — 오너 승인 대상이며 이번 범위 밖.
+- CTest 12개 재실행 — DSP 코드 변경 없음.
+- pluginval / auval — 플러그인 바이너리 변경 없음.
+- 192 kHz 및 yang-only 렌더 — 지정 범위 밖.
+- A/B 청취 판정 — 별도 청취 게이트.
+
 ## 2026-10-23 — yin-hot 최악값 게이트 추가 (측정 도구)
 
 `quality_order.py`는 6케이스 **중앙값**만 판정했다. 중앙값은 작업 범위의 가운데를 답하지만 제품의 바닥은 답하지 않는다.

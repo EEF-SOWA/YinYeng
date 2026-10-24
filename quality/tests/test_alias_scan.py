@@ -114,6 +114,50 @@ class FoldModelTests(unittest.TestCase):
             with self.assertRaises(AliasScanError):
                 predicted_alias_folds(rate, frequency)
 
+    def test_fold_frequencies_are_deduplicated(self):
+        # Several orders can land on the same hertz value; each hertz slot is
+        # scored once so the energy sum cannot double-count one peak.
+        for rate in (44_100.0, 48_000.0, 96_000.0):
+            for frequency in SCAN_FREQUENCIES_HZ:
+                folds = predicted_alias_folds(rate, float(frequency))
+                keys = [round(float(item["fold_hz"]), 3) for item in folds]
+                self.assertEqual(len(keys), len(set(keys)), f"duplicate fold at {rate} {frequency}")
+
+    def test_fold_count_matches_the_exploration_oracle(self):
+        # The oracle /tmp/yinyeng-bins/alias_truth.py applies the same
+        # exclusions (below 20 Hz, above min(20 kHz, Nyquist-1), within
+        # max(1 Hz, guard/2) of a harmonic) and the same per-hertz dedupe, so
+        # the two models score the SAME fold list. 38 is the measured value at
+        # 48 kHz / 9.5 kHz. Pin it: a change here means the cross-check table
+        # in the validation report no longer describes this code.
+        folds = predicted_alias_folds(48_000.0, 9500.0)
+        self.assertEqual(len(folds), 38)
+        # Even orders survive the filter only when they fold away from every
+        # harmonic of the probe, so the model is not odd-only.
+        self.assertIn(4, [int(item["order"]) for item in folds])
+
+    def test_sum_uses_magnitude_squared_not_magnitude(self):
+        # The accumulated energy is a sum of magnitude-squared terms, so dBc
+        # is 10*log10(sum(m^2) / h1^2) - NOT 10*log10(sum / h1). The
+        # exploration oracle computes the latter, which divides energy by a
+        # magnitude and therefore reads cleaner by exactly 20*log10(h1), i.e.
+        # the H1 level: 3.06 dB at these probes. This test builds a signal
+        # whose only alias is known exactly and checks the absolute level, so
+        # the two conventions cannot be confused silently.
+        rate, fundamental = 48_000.0, 9500.0
+        # Single folded component: order 3 (28500 Hz) folds to 19500 Hz.
+        spur_dbc = -40.0
+        signal = sine(fundamental, rate, 48_000, amplitude=0.8)
+        spur_hz = 19_500.0
+        spur_amp = 0.8 * 10 ** (spur_dbc / 20.0)
+        signal += spur_amp * np.sin(
+            2 * np.pi * spur_hz * np.arange(signal.size) / rate
+        )
+        result = alias_scan.analyse_scan_body(signal, rate, fundamental)
+        self.assertAlmostEqual(result["alias_sum_dbc"], spur_dbc, delta=0.5)
+        # The wrong convention would land 20*log10(0.8) = -1.94 dB away.
+        self.assertGreater(result["alias_sum_dbc"], spur_dbc - 1.0)
+
 
 class SpurMaskTests(unittest.TestCase):
     def test_mask_excludes_harmonics_and_out_of_band(self):
