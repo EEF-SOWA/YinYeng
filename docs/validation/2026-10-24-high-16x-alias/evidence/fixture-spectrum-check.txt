@@ -1,0 +1,9 @@
+fixture   rate      density(12-20k)   total RMS   band RMS   band-total
+snare      48000          -27.045    -23.972    -32.460      -8.488
+snare      96000          -27.071    -23.965    -34.961     -10.996
+snare     192000          -27.370    -23.854    -38.146     -14.292
+snare     spread  0.325 dB
+drumbus    48000          -26.823    -21.393    -32.190     -10.798
+drumbus    96000          -27.558    -21.485    -35.587     -14.102
+drumbus   192000          -27.678    -21.336    -38.556     -17.220
+drumbus   spread  0.855 dB

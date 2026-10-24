@@ -1,0 +1,827 @@
+{
+  "renderer": "/tmp/yinyeng-16x-build/YinYengQualityRender",
+  "renderer_sha256": "9835f70a0fb2d69780905e33677efac2909b298df14ff4d5cfb54064698e371d",
+  "repository_head": "3f7a9613209888143a56c0d48ff3b355e8130eae",
+  "repository_status_sha256": "2e172440443dc8518557216900cba813a0a9f8241d3785bf59bac9f461fdfe7c",
+  "sample_rate": 48000,
+  "block_size": 512,
+  "quality": 2,
+  "quality_label": "High",
+  "frequency_hz": 60.0,
+  "macros": {
+    "yin": 0.7,
+    "yang": 0.9,
+    "mix": 1.0,
+    "inputDb": 0.0,
+    "outputDb": 0.0
+  },
+  "render_seconds": 12.0,
+  "analysis": {
+    "start_s": 2.0,
+    "duration_s": 10.0,
+    "window_s": 0.1,
+    "window_type": "non-overlapping rectangular RMS",
+    "metric": "max dB minus min dB across 100 windows",
+    "threshold_db": 0.3,
+    "sensitivity_window_s": 0.05,
+    "step_windows_s": {
+      "100ms": 0.1,
+      "50ms": 0.05,
+      "10ms": 0.01
+    },
+    "step_plateau_fractions": [
+      0.01,
+      0.001
+    ]
+  },
+  "cases": {
+    "hot": {
+      "input_peak": 0.8,
+      "auto_gain_on_wav": "/tmp/yinyeng-t7-autogain-20261024/hot-ag-on.wav",
+      "auto_gain_off_wav": "/tmp/yinyeng-t7-autogain-20261024/hot-ag-off.wav",
+      "auto_gain_on_sha256": "efed4ca53ef9d523367b29c4f4b31f8b0cb425faf96349601b632a60b1e82f98",
+      "auto_gain_off_sha256": "6bca1e43a8269b5c445aba3bc1dc238c07c573a94e43ca0b8f22b0ce9873e979",
+      "on": {
+        "primary_100ms": {
+          "count": 100,
+          "min_db": -5.098854246320488,
+          "max_db": -5.0988525023581746,
+          "range_db": 1.7439623132275983e-06,
+          "median_db": -5.0988526038209,
+          "max_abs_deviation_db": 1.6424995878949744e-06
+        },
+        "sensitivity_50ms": {
+          "count": 200,
+          "min_db": -5.098854338053384,
+          "max_db": -5.09885244117018,
+          "range_db": 1.8968832034005345e-06,
+          "median_db": -5.098852617338384,
+          "max_abs_deviation_db": 1.7207149998199611e-06
+        }
+      },
+      "off": {
+        "primary_100ms": {
+          "count": 100,
+          "min_db": -5.016313473321419,
+          "max_db": -5.016311745308525,
+          "range_db": 1.7280128936647543e-06,
+          "median_db": -5.016311838305992,
+          "max_abs_deviation_db": 1.6350154270483586e-06
+        },
+        "sensitivity_50ms": {
+          "count": 200,
+          "min_db": -5.01631355255326,
+          "max_db": -5.0163116895666935,
+          "range_db": 1.8629865667918466e-06,
+          "median_db": -5.016311845758155,
+          "max_abs_deviation_db": 1.7067951052496255e-06
+        }
+      },
+      "gain_delta_on_minus_off": {
+        "count": 100,
+        "min_db": -0.08254078800591458,
+        "max_db": -0.08254075152937279,
+        "range_db": 3.647654178706716e-08,
+        "median_db": -0.0825407667051592,
+        "max_abs_deviation_db": 2.1300755381759018e-08
+      },
+      "pass": true,
+      "command_on": [
+        "/tmp/yinyeng-16x-build/YinYengQualityRender",
+        "--output",
+        "/tmp/yinyeng-t7-autogain-20261024/hot-ag-on.wav",
+        "--sample-rate",
+        "48000",
+        "--duration-samples",
+        "576000",
+        "--block-pattern",
+        "512",
+        "--frequency-hz",
+        "60",
+        "--amplitude",
+        "0.8",
+        "--yin",
+        "0.7",
+        "--yang",
+        "0.9",
+        "--input-db",
+        "0.0",
+        "--mix",
+        "1.0",
+        "--output-db",
+        "0.0",
+        "--auto-gain",
+        "true",
+        "--bypass",
+        "false",
+        "--quality",
+        "2",
+        "--fixture",
+        "sine"
+      ],
+      "command_off": [
+        "/tmp/yinyeng-16x-build/YinYengQualityRender",
+        "--output",
+        "/tmp/yinyeng-t7-autogain-20261024/hot-ag-off.wav",
+        "--sample-rate",
+        "48000",
+        "--duration-samples",
+        "576000",
+        "--block-pattern",
+        "512",
+        "--frequency-hz",
+        "60",
+        "--amplitude",
+        "0.8",
+        "--yin",
+        "0.7",
+        "--yang",
+        "0.9",
+        "--input-db",
+        "0.0",
+        "--mix",
+        "1.0",
+        "--output-db",
+        "0.0",
+        "--auto-gain",
+        "false",
+        "--bypass",
+        "false",
+        "--quality",
+        "2",
+        "--fixture",
+        "sine"
+      ]
+    },
+    "mid": {
+      "input_peak": 0.3,
+      "auto_gain_on_wav": "/tmp/yinyeng-t7-autogain-20261024/mid-ag-on.wav",
+      "auto_gain_off_wav": "/tmp/yinyeng-t7-autogain-20261024/mid-ag-off.wav",
+      "auto_gain_on_sha256": "9aa0f55be4fcfca07eb29ee931275512c330c2cdfd2db57e6ebe314254d41cf4",
+      "auto_gain_off_sha256": "697f558e450e9faea5ec4070055368fbb7dcae30c7fac464ff30d85dec37c81d",
+      "on": {
+        "primary_100ms": {
+          "count": 100,
+          "min_db": -13.565631209157619,
+          "max_db": -13.565629879833349,
+          "range_db": 1.3293242702161479e-06,
+          "median_db": -13.565630010558483,
+          "max_abs_deviation_db": 1.1985991363872017e-06
+        },
+        "sensitivity_50ms": {
+          "count": 200,
+          "min_db": -13.56563125493712,
+          "max_db": -13.565629842498213,
+          "range_db": 1.412438907166802e-06,
+          "median_db": -13.565630020658505,
+          "max_abs_deviation_db": 1.2342786153141105e-06
+        }
+      },
+      "off": {
+        "primary_100ms": {
+          "count": 100,
+          "min_db": -13.513563732013434,
+          "max_db": -13.51356240751349,
+          "range_db": 1.3244999443884353e-06,
+          "median_db": -13.513562539141686,
+          "max_abs_deviation_db": 1.1928717480458317e-06
+        },
+        "sensitivity_50ms": {
+          "count": 200,
+          "min_db": -13.513563774071084,
+          "max_db": -13.513562352224668,
+          "range_db": 1.4218464166049216e-06,
+          "median_db": -13.51356254668163,
+          "max_abs_deviation_db": 1.227389454072636e-06
+        }
+      },
+      "gain_delta_on_minus_off": {
+        "count": 100,
+        "min_db": -0.052067488775623616,
+        "max_db": -0.05206745206401919,
+        "range_db": 3.671160442308974e-08,
+        "median_db": -0.05206746868668333,
+        "max_abs_deviation_db": 2.0088940289042512e-08
+      },
+      "pass": true,
+      "command_on": [
+        "/tmp/yinyeng-16x-build/YinYengQualityRender",
+        "--output",
+        "/tmp/yinyeng-t7-autogain-20261024/mid-ag-on.wav",
+        "--sample-rate",
+        "48000",
+        "--duration-samples",
+        "576000",
+        "--block-pattern",
+        "512",
+        "--frequency-hz",
+        "60",
+        "--amplitude",
+        "0.3",
+        "--yin",
+        "0.7",
+        "--yang",
+        "0.9",
+        "--input-db",
+        "0.0",
+        "--mix",
+        "1.0",
+        "--output-db",
+        "0.0",
+        "--auto-gain",
+        "true",
+        "--bypass",
+        "false",
+        "--quality",
+        "2",
+        "--fixture",
+        "sine"
+      ],
+      "command_off": [
+        "/tmp/yinyeng-16x-build/YinYengQualityRender",
+        "--output",
+        "/tmp/yinyeng-t7-autogain-20261024/mid-ag-off.wav",
+        "--sample-rate",
+        "48000",
+        "--duration-samples",
+        "576000",
+        "--block-pattern",
+        "512",
+        "--frequency-hz",
+        "60",
+        "--amplitude",
+        "0.3",
+        "--yin",
+        "0.7",
+        "--yang",
+        "0.9",
+        "--input-db",
+        "0.0",
+        "--mix",
+        "1.0",
+        "--output-db",
+        "0.0",
+        "--auto-gain",
+        "false",
+        "--bypass",
+        "false",
+        "--quality",
+        "2",
+        "--fixture",
+        "sine"
+      ]
+    }
+  },
+  "dual_mono": {
+    "input_wav": {
+      "path": "/tmp/yinyeng-t7-autogain-20261024/dual-mono-hot.wav",
+      "sha256": "5502227616bb7fc728c95aecf2deb9e7e9e304edd242f5aa575a0b544d84c721",
+      "channels": 2,
+      "frames": 576000,
+      "peak": 0.8,
+      "left_right_max_abs_diff": 0.0
+    },
+    "auto_gain_on_wav": "/tmp/yinyeng-t7-autogain-20261024/dual-hot-ag-on.wav",
+    "auto_gain_off_wav": "/tmp/yinyeng-t7-autogain-20261024/dual-hot-ag-off.wav",
+    "auto_gain_on_sha256": "d93b83b2d260f2356f782d05d7f0be690bf776f42521c52897a03641c70cb0ce",
+    "auto_gain_off_sha256": "ab184421f253e9c823ba69449035da149cb2e52044ab767cea0e1fee2a4fad5c",
+    "on": {
+      "left_100ms": {
+        "count": 100,
+        "min_db": -5.098819536364059,
+        "max_db": -5.098817775169897,
+        "range_db": 1.7611941620643279e-06,
+        "median_db": -5.098817873025104,
+        "max_abs_deviation_db": 1.6633389545717137e-06
+      },
+      "right_100ms": {
+        "count": 100,
+        "min_db": -5.098819106951331,
+        "max_db": -5.098817467301457,
+        "range_db": 1.639649874540794e-06,
+        "median_db": -5.098817579135671,
+        "max_abs_deviation_db": 1.527815659763121e-06
+      },
+      "linked_100ms": {
+        "count": 100,
+        "min_db": -5.09881932165769,
+        "max_db": -5.098817621235673,
+        "range_db": 1.700422016526204e-06,
+        "median_db": -5.098817726229229,
+        "max_abs_deviation_db": 1.5954284604546842e-06
+      }
+    },
+    "off": {
+      "left_100ms": {
+        "count": 100,
+        "min_db": -5.016264652102558,
+        "max_db": -5.016262889271266,
+        "range_db": 1.762831292495548e-06,
+        "median_db": -5.016262993787599,
+        "max_abs_deviation_db": 1.6583149591298252e-06
+      },
+      "right_100ms": {
+        "count": 100,
+        "min_db": -5.016264216252905,
+        "max_db": -5.016262583123442,
+        "range_db": 1.6331294627747184e-06,
+        "median_db": -5.016262694656653,
+        "max_abs_deviation_db": 1.5215962516634818e-06
+      },
+      "linked_100ms": {
+        "count": 100,
+        "min_db": -5.016264434177726,
+        "max_db": -5.016262739415495,
+        "range_db": 1.6947622309970711e-06,
+        "median_db": -5.016262843873344,
+        "max_abs_deviation_db": 1.5903043824039287e-06
+      }
+    },
+    "gain_delta_on_minus_off": {
+      "left": {
+        "count": 100,
+        "min_db": -0.08255489551083262,
+        "max_db": -0.08255486459720451,
+        "range_db": 3.0913628101814083e-08,
+        "median_db": -0.08255488180128312,
+        "max_abs_deviation_db": 1.7204078606170015e-08
+      },
+      "right": {
+        "count": 100,
+        "min_db": -0.08255490291643852,
+        "max_db": -0.08255486566977588,
+        "range_db": 3.724666264304233e-08,
+        "median_db": -0.08255488275455436,
+        "max_abs_deviation_db": 2.0161884162206434e-08
+      },
+      "linked": {
+        "count": 100,
+        "min_db": -0.08255489543863614,
+        "max_db": -0.08255487041002496,
+        "range_db": 2.5028611183586236e-08,
+        "median_db": -0.08255488210134398,
+        "max_abs_deviation_db": 1.3337292159576464e-08
+      }
+    },
+    "pass": true,
+    "command_on": [
+      "/tmp/yinyeng-16x-build/YinYengQualityRender",
+      "--output",
+      "/tmp/yinyeng-t7-autogain-20261024/dual-hot-ag-on.wav",
+      "--sample-rate",
+      "48000",
+      "--duration-samples",
+      "576000",
+      "--block-pattern",
+      "512",
+      "--frequency-hz",
+      "60",
+      "--amplitude",
+      "1.0",
+      "--yin",
+      "0.7",
+      "--yang",
+      "0.9",
+      "--input-db",
+      "0.0",
+      "--mix",
+      "1.0",
+      "--output-db",
+      "0.0",
+      "--auto-gain",
+      "true",
+      "--bypass",
+      "false",
+      "--quality",
+      "2",
+      "--input",
+      "/tmp/yinyeng-t7-autogain-20261024/dual-mono-hot.wav"
+    ],
+    "command_off": [
+      "/tmp/yinyeng-16x-build/YinYengQualityRender",
+      "--output",
+      "/tmp/yinyeng-t7-autogain-20261024/dual-hot-ag-off.wav",
+      "--sample-rate",
+      "48000",
+      "--duration-samples",
+      "576000",
+      "--block-pattern",
+      "512",
+      "--frequency-hz",
+      "60",
+      "--amplitude",
+      "1.0",
+      "--yin",
+      "0.7",
+      "--yang",
+      "0.9",
+      "--input-db",
+      "0.0",
+      "--mix",
+      "1.0",
+      "--output-db",
+      "0.0",
+      "--auto-gain",
+      "false",
+      "--bypass",
+      "false",
+      "--quality",
+      "2",
+      "--input",
+      "/tmp/yinyeng-t7-autogain-20261024/dual-mono-hot.wav"
+    ]
+  },
+  "step_response": {
+    "input_wav": {
+      "path": "/tmp/yinyeng-t7-autogain-20261024/step-60hz-minus20db.wav",
+      "sha256": "ecc8c79fef577df81a07939b19de08dd0bef0bb2e1d95f52db33d717569f0b36",
+      "segments": [
+        [
+          0.0,
+          4.0,
+          0.8
+        ],
+        [
+          4.0,
+          8.0,
+          0.08
+        ],
+        [
+          8.0,
+          12.0,
+          0.8
+        ]
+      ],
+      "pre_peak": 0.8,
+      "low_peak": 0.08,
+      "post_peak": 0.8
+    },
+    "auto_gain_on_wav": "/tmp/yinyeng-t7-autogain-20261024/step-ag-on.wav",
+    "auto_gain_off_wav": "/tmp/yinyeng-t7-autogain-20261024/step-ag-off.wav",
+    "auto_gain_on_sha256": "f925df316439c9ee80d3cfde32c253db4f7df645cdc5f43abca6b92ff1a71936",
+    "auto_gain_off_sha256": "594d4d2b1949b4970026c7ade0501438a5eadfb608a5f4b1826e3cacd64d53b8",
+    "gain_delta_before_db": {
+      "start_s": 2.1,
+      "end_s": 4.0,
+      "count": 19,
+      "min_db": -0.08255489137628746,
+      "max_db": -0.08255487222578939,
+      "range_db": 1.9150498076214717e-08,
+      "median_db": -0.08255488242864395,
+      "max_abs_deviation_db": 1.020285456121428e-08
+    },
+    "gain_delta_after_down_db": {
+      "start_s": 6.0,
+      "end_s": 8.0,
+      "count": 20,
+      "min_db": -0.08255942746308875,
+      "max_db": -0.08255938563668863,
+      "range_db": 4.1826400121180995e-08,
+      "median_db": -0.08255940400309036,
+      "max_abs_deviation_db": 2.3459998388375425e-08
+    },
+    "gain_delta_after_up_db": {
+      "start_s": 10.0,
+      "end_s": 12.0,
+      "count": 20,
+      "min_db": -0.11739224976058882,
+      "max_db": -0.11739222808596228,
+      "range_db": 2.1674626538015218e-08,
+      "median_db": -0.11739224080627064,
+      "max_abs_deviation_db": 1.2720308362190735e-08
+    },
+    "correction_range_db": {
+      "count": 120,
+      "min_db": -0.11739226077397102,
+      "max_db": -0.009011296833314475,
+      "range_db": 0.10838096394065655,
+      "median_db": -0.08255940432455056,
+      "max_abs_deviation_db": 0.07354810749123608
+    },
+    "gain_delta_by_window": {
+      "100ms": {
+        "window_s": 0.1,
+        "gain_delta_before_db": {
+          "start_s": 2.1,
+          "end_s": 4.0,
+          "count": 19,
+          "min_db": -0.08255489137628746,
+          "max_db": -0.08255487222578939,
+          "range_db": 1.9150498076214717e-08,
+          "median_db": -0.08255488242864395,
+          "max_abs_deviation_db": 1.020285456121428e-08
+        },
+        "gain_delta_after_down_db": {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "count": 20,
+          "min_db": -0.08255942746308875,
+          "max_db": -0.08255938563668863,
+          "range_db": 4.1826400121180995e-08,
+          "median_db": -0.08255940400309036,
+          "max_abs_deviation_db": 2.3459998388375425e-08
+        },
+        "gain_delta_after_up_db": {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "count": 20,
+          "min_db": -0.11739224976058882,
+          "max_db": -0.11739222808596228,
+          "range_db": 2.1674626538015218e-08,
+          "median_db": -0.11739224080627064,
+          "max_abs_deviation_db": 1.2720308362190735e-08
+        },
+        "correction_range_db": {
+          "count": 120,
+          "min_db": -0.11739226077397102,
+          "max_db": -0.009011296833314475,
+          "range_db": 0.10838096394065655,
+          "median_db": -0.08255940432455056,
+          "max_abs_deviation_db": 0.07354810749123608
+        },
+        "down_change_db": -4.521574446414434e-06,
+        "up_change_db": -0.03483735837762669,
+        "band_entry_0p3db": {
+          "window_start_s": 0.0,
+          "window_end_s": 0.09999999999999964,
+          "center_offset_db": 0.03336697794965726,
+          "tolerance_db": 0.3
+        },
+        "plateau_reach": {
+          "1pct": {
+            "fraction": 0.01,
+            "tolerance_db": 0.00034837358377626693,
+            "reach_s": 0.1999999999999993
+          },
+          "0.1pct": {
+            "fraction": 0.001,
+            "tolerance_db": 3.483735837762669e-05,
+            "reach_s": 0.1999999999999993
+          }
+        }
+      },
+      "50ms": {
+        "window_s": 0.05,
+        "gain_delta_before_db": {
+          "start_s": 2.1,
+          "end_s": 4.0,
+          "count": 38,
+          "min_db": -0.08255490125560794,
+          "max_db": -0.08255486011145496,
+          "range_db": 4.11441529735157e-08,
+          "median_db": -0.08255488304507841,
+          "max_abs_deviation_db": 2.2933623444743034e-08
+        },
+        "gain_delta_after_down_db": {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "count": 40,
+          "min_db": -0.0825594331282673,
+          "max_db": -0.08255937439722061,
+          "range_db": 5.87310466926283e-08,
+          "median_db": -0.0825594064691817,
+          "max_abs_deviation_db": 3.207196108689914e-08
+        },
+        "gain_delta_after_up_db": {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "count": 40,
+          "min_db": -0.11739225881076454,
+          "max_db": -0.11739222139809424,
+          "range_db": 3.741267029511164e-08,
+          "median_db": -0.11739223981092062,
+          "max_abs_deviation_db": 1.8999843920397552e-08
+        },
+        "correction_range_db": {
+          "count": 240,
+          "min_db": -0.11739226888155763,
+          "max_db": -0.0012108126425216525,
+          "range_db": 0.11618145623903597,
+          "median_db": -0.08255940308739262,
+          "max_abs_deviation_db": 0.08134859044487097
+        },
+        "down_change_db": -4.523424103286544e-06,
+        "up_change_db": -0.03483735676584221,
+        "band_entry_0p3db": {
+          "window_start_s": 0.0,
+          "window_end_s": 0.05000000000000071,
+          "center_offset_db": 0.03493816211040501,
+          "tolerance_db": 0.3
+        },
+        "plateau_reach": {
+          "1pct": {
+            "fraction": 0.01,
+            "tolerance_db": 0.0003483735676584221,
+            "reach_s": 0.15000000000000036
+          },
+          "0.1pct": {
+            "fraction": 0.001,
+            "tolerance_db": 3.483735676584221e-05,
+            "reach_s": 0.20000000000000107
+          }
+        }
+      },
+      "10ms": {
+        "window_s": 0.01,
+        "gain_delta_before_db": {
+          "start_s": 2.1,
+          "end_s": 4.0,
+          "count": 190,
+          "min_db": -0.08255945904468298,
+          "max_db": -0.08255053528919731,
+          "range_db": 8.923755485668039e-06,
+          "median_db": -0.08255287512700482,
+          "max_abs_deviation_db": 6.583917678160134e-06
+        },
+        "gain_delta_after_down_db": {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "count": 200,
+          "min_db": -0.08255947309715239,
+          "max_db": -0.08255932575664104,
+          "range_db": 1.4734051134723813e-07,
+          "median_db": -0.08255940607126178,
+          "max_abs_deviation_db": 8.031462073176954e-08
+        },
+        "gain_delta_after_up_db": {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "count": 200,
+          "min_db": -0.11739682420166186,
+          "max_db": -0.11738786735185602,
+          "range_db": 8.956849805841216e-06,
+          "median_db": -0.117390233968663,
+          "max_abs_deviation_db": 6.59023299887096e-06
+        },
+        "correction_range_db": {
+          "count": 1200,
+          "min_db": -0.11739682558159092,
+          "max_db": 0.0,
+          "range_db": 0.11739682558159092,
+          "median_db": -0.08255941149610457,
+          "max_abs_deviation_db": 0.08255941149610457
+        },
+        "down_change_db": -6.530944256954996e-06,
+        "up_change_db": -0.03483735884165817,
+        "band_entry_0p3db": {
+          "window_start_s": 0.0,
+          "window_end_s": 0.009999999999999787,
+          "center_offset_db": 0.034837551192413496,
+          "tolerance_db": 0.3
+        },
+        "plateau_reach": {
+          "1pct": {
+            "fraction": 0.01,
+            "tolerance_db": 0.00034837358841658176,
+            "reach_s": 0.16000000000000014
+          },
+          "0.1pct": {
+            "fraction": 0.001,
+            "tolerance_db": 3.4837358841658176e-05,
+            "reach_s": 0.23000000000000043
+          }
+        }
+      }
+    },
+    "settling": {
+      "contract_band_db": 0.3,
+      "up_change_db": -0.03483735676584221,
+      "contract_band_to_change_ratio": 8.611445524309925,
+      "contract_band_exceeds_transition": true,
+      "note": "The 0.3 dB pumping contract band is wider than the entire measured up-step correction change, so its arrival time is not a meaningful settling time. Use the transition-relative plateau reaches instead.",
+      "by_window": {
+        "100ms": {
+          "band_entry_0p3db": {
+            "window_start_s": 0.0,
+            "window_end_s": 0.09999999999999964,
+            "center_offset_db": 0.03336697794965726,
+            "tolerance_db": 0.3
+          },
+          "plateau_reach": {
+            "1pct": {
+              "fraction": 0.01,
+              "tolerance_db": 0.00034837358377626693,
+              "reach_s": 0.1999999999999993
+            },
+            "0.1pct": {
+              "fraction": 0.001,
+              "tolerance_db": 3.483735837762669e-05,
+              "reach_s": 0.1999999999999993
+            }
+          }
+        },
+        "50ms": {
+          "band_entry_0p3db": {
+            "window_start_s": 0.0,
+            "window_end_s": 0.05000000000000071,
+            "center_offset_db": 0.03493816211040501,
+            "tolerance_db": 0.3
+          },
+          "plateau_reach": {
+            "1pct": {
+              "fraction": 0.01,
+              "tolerance_db": 0.0003483735676584221,
+              "reach_s": 0.15000000000000036
+            },
+            "0.1pct": {
+              "fraction": 0.001,
+              "tolerance_db": 3.483735676584221e-05,
+              "reach_s": 0.20000000000000107
+            }
+          }
+        },
+        "10ms": {
+          "band_entry_0p3db": {
+            "window_start_s": 0.0,
+            "window_end_s": 0.009999999999999787,
+            "center_offset_db": 0.034837551192413496,
+            "tolerance_db": 0.3
+          },
+          "plateau_reach": {
+            "1pct": {
+              "fraction": 0.01,
+              "tolerance_db": 0.00034837358841658176,
+              "reach_s": 0.16000000000000014
+            },
+            "0.1pct": {
+              "fraction": 0.001,
+              "tolerance_db": 3.4837358841658176e-05,
+              "reach_s": 0.23000000000000043
+            }
+          }
+        }
+      }
+    },
+    "on_output_rms_db": {
+      "before": -5.098818469986016,
+      "after_down": -25.091230120559423,
+      "after_up": -5.133655750921005
+    },
+    "command_on": [
+      "/tmp/yinyeng-16x-build/YinYengQualityRender",
+      "--output",
+      "/tmp/yinyeng-t7-autogain-20261024/step-ag-on.wav",
+      "--sample-rate",
+      "48000",
+      "--duration-samples",
+      "576000",
+      "--block-pattern",
+      "512",
+      "--frequency-hz",
+      "60",
+      "--amplitude",
+      "1.0",
+      "--yin",
+      "0.7",
+      "--yang",
+      "0.9",
+      "--input-db",
+      "0.0",
+      "--mix",
+      "1.0",
+      "--output-db",
+      "0.0",
+      "--auto-gain",
+      "true",
+      "--bypass",
+      "false",
+      "--quality",
+      "2",
+      "--input",
+      "/tmp/yinyeng-t7-autogain-20261024/step-60hz-minus20db.wav"
+    ],
+    "command_off": [
+      "/tmp/yinyeng-16x-build/YinYengQualityRender",
+      "--output",
+      "/tmp/yinyeng-t7-autogain-20261024/step-ag-off.wav",
+      "--sample-rate",
+      "48000",
+      "--duration-samples",
+      "576000",
+      "--block-pattern",
+      "512",
+      "--frequency-hz",
+      "60",
+      "--amplitude",
+      "1.0",
+      "--yin",
+      "0.7",
+      "--yang",
+      "0.9",
+      "--input-db",
+      "0.0",
+      "--mix",
+      "1.0",
+      "--output-db",
+      "0.0",
+      "--auto-gain",
+      "false",
+      "--bypass",
+      "false",
+      "--quality",
+      "2",
+      "--input",
+      "/tmp/yinyeng-t7-autogain-20261024/step-60hz-minus20db.wav"
+    ]
+  }
+}

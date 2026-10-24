@@ -1,0 +1,8 @@
+# Hot-macro CPU, 48 kHz High, 20 s audio
+# Binary: /tmp/yinyeng-repro-check/YinYengQualityRender  SHA256 a538288c58c91bdbaa7d240f7f70d3daa9c7989c380c94f55c7c878c68945c04
+# Command: ... --sample-rate 48000 --block-pattern 64 --duration-samples 960000 --fixture sine --frequency-hz 1000 --quality 2 --yin Y --yang A --auto-gain 0
+# Measured 2026-10-24; one run per condition.
+yin=0 yang=0 user=0.66
+yin=0.5 yang=0 user=5.29
+yin=0.7 yang=0.5 user=7.70
+yin=1 yang=1 user=7.78

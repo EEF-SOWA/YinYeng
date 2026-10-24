@@ -1,0 +1,4446 @@
+{
+ "meta": {
+  "harness": "/tmp/t9-click-harness",
+  "harness_sha256": "9cd686650199acbc6d67387e2f31827f1a1e0f6f61b0418fbe5a585d91cca919",
+  "library": "/tmp/yinyeng-16x-build/libYinYengDSP.a",
+  "library_sha256": "5985e20721af2c69bff6a44780f1b8c954d95149b5403d95c146e2abc14708fb",
+  "product_renderer": "/tmp/yinyeng-16x-build/YinYengQualityRender",
+  "product_renderer_sha256": "9835f70a0fb2d69780905e33677efac2909b298df14ff4d5cfb54064698e371d",
+  "sample_rate": 48000,
+  "samples": 65536,
+  "block": 64,
+  "switch_sample": 32768
+ },
+ "definitions": {
+  "sample_rate": 48000,
+  "block": 64,
+  "switch_sample": 32768,
+  "click_window_samples": 48,
+  "tier_fade_samples": 720,
+  "bypass_ramp_samples": 480,
+  "mix_ramp_samples": 480,
+  "dbfs_reference": 1.0,
+  "residual": "x - control; step over residual samples [switch, switch+window)",
+  "second_difference": "diff(residual, 2) over samples [switch, switch+window)",
+  "swell": "max 1 ms block RMS during transition + 8 ms, relative to 8 ms pre-switch RMS",
+  "alias_start": "switch + 21 ms",
+  "alias_window": "0.1 s"
+ },
+ "self_checks": {
+  "known_step_dbfs": -60.0,
+  "known_step_expected_dbfs": -60.0,
+  "known_step_pass": true,
+  "full_scale_10k_raw_step_dbfs": 1.635,
+  "full_scale_10k_raw_step_linear": 1.207107,
+  "absolute_minus_60_possible": false,
+  "quadratic_second_difference": 0.002,
+  "quadratic_second_difference_expected": 0.002,
+  "quadratic_pass": true
+ },
+ "tier": {
+  "mono-tier-q0-q1-10000": {
+   "frequency_hz": 10000,
+   "from_quality": 0,
+   "to_quality": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -82.867,
+   "source_1ms": {
+    "max_abs_dbfs": -21.56,
+    "max_step_dbfs": -19.438,
+    "max_second_difference_dbfs": -18.054
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -21.553,
+    "max_step_dbfs": -19.433,
+    "max_second_difference_dbfs": -18.045
+   },
+   "source_full": {
+    "max_abs_dbfs": -8.759,
+    "max_step_dbfs": -5.33,
+    "max_second_difference_dbfs": -5.331
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -0.028,
+    "max_step_sample": 32813,
+    "max_second_difference_dbfs": 1.519,
+    "control_max_step_dbfs": -1.012
+   },
+   "raw_full": {
+    "max_step_dbfs": 3.115,
+    "max_step_sample": 33173,
+    "source_control_max_step_dbfs": -1.011,
+    "target_control_max_step_dbfs": -1.012,
+    "max_endpoint_step_dbfs": -1.011,
+    "step_excess_over_endpoints_db": 4.126,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -33.54,
+    "max_step_dbfs": -32.204,
+    "max_second_difference_dbfs": -30.115,
+    "rms_dbfs": -41.026
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -15.054,
+    "max_step_dbfs": -13.278,
+    "max_second_difference_dbfs": -9.614,
+    "rms_dbfs": -22.274
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.716,
+    "max_1ms_rms_swell_db": 3.411,
+    "min_1ms_rms_swell_db": 0.531,
+    "max_over_endpoints_db": 3.411,
+    "linear_model_max_swell_db": 0.0,
+    "equal_power_model_max_swell_db": 3.006
+   },
+   "tail_residual_rms_dbfs": -61.108,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.18,
+     "h128_dbc": -57.32,
+     "burst_dbc": -57.32
+    },
+    {
+     "audible_dbc": -36.7,
+     "h128_dbc": -55.4,
+     "burst_dbc": -55.4
+    },
+    {
+     "audible_dbc": -45.62,
+     "h128_dbc": -55.48,
+     "burst_dbc": -55.48
+    },
+    {
+     "audible_dbc": -53.07,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.23,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.47,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    }
+   ]
+  },
+  "mono-tier-q0-q1-5000": {
+   "frequency_hz": 5000,
+   "from_quality": 0,
+   "to_quality": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -72.942,
+   "source_1ms": {
+    "max_abs_dbfs": -21.991,
+    "max_step_dbfs": -24.139,
+    "max_second_difference_dbfs": -27.465
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -22.037,
+    "max_step_dbfs": -24.132,
+    "max_second_difference_dbfs": -27.423
+   },
+   "source_full": {
+    "max_abs_dbfs": -8.608,
+    "max_step_dbfs": -10.08,
+    "max_second_difference_dbfs": -6.832
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.936,
+    "max_step_sample": 32809,
+    "max_second_difference_dbfs": -5.423,
+    "control_max_step_dbfs": -2.458
+   },
+   "raw_full": {
+    "max_step_dbfs": -0.232,
+    "max_step_sample": 33111,
+    "source_control_max_step_dbfs": -2.458,
+    "target_control_max_step_dbfs": -2.441,
+    "max_endpoint_step_dbfs": -2.441,
+    "step_excess_over_endpoints_db": 2.209,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -27.454,
+    "max_step_dbfs": -31.238,
+    "max_second_difference_dbfs": -29.92,
+    "rms_dbfs": -35.895
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -9.224,
+    "max_step_dbfs": -7.191,
+    "max_second_difference_dbfs": -7.327,
+    "rms_dbfs": -14.226
+   },
+   "swell": {
+    "pre_rms_dbfs": -3.101,
+    "max_1ms_rms_swell_db": 1.405,
+    "min_1ms_rms_swell_db": -0.24,
+    "max_over_endpoints_db": 1.403,
+    "linear_model_max_swell_db": 0.002,
+    "equal_power_model_max_swell_db": 3.007
+   },
+   "tail_residual_rms_dbfs": -60.508,
+   "alias_burst": [
+    {
+     "audible_dbc": -32.22,
+     "h128_dbc": -57.98,
+     "burst_dbc": -57.98
+    },
+    {
+     "audible_dbc": -42.29,
+     "h128_dbc": -59.76,
+     "burst_dbc": -59.76
+    },
+    {
+     "audible_dbc": -48.94,
+     "h128_dbc": -58.19,
+     "burst_dbc": -58.19
+    },
+    {
+     "audible_dbc": -55.37,
+     "h128_dbc": -57.57,
+     "burst_dbc": -57.57
+    },
+    {
+     "audible_dbc": -56.98,
+     "h128_dbc": -57.2,
+     "burst_dbc": -57.2
+    },
+    {
+     "audible_dbc": -57.06,
+     "h128_dbc": -57.09,
+     "burst_dbc": -57.09
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -57.01,
+     "h128_dbc": -57.0,
+     "burst_dbc": -57.01
+    },
+    {
+     "audible_dbc": -56.96,
+     "h128_dbc": -56.96,
+     "burst_dbc": -56.96
+    },
+    {
+     "audible_dbc": -56.97,
+     "h128_dbc": -56.96,
+     "burst_dbc": -56.97
+    },
+    {
+     "audible_dbc": -57.02,
+     "h128_dbc": -57.01,
+     "burst_dbc": -57.02
+    },
+    {
+     "audible_dbc": -57.04,
+     "h128_dbc": -57.04,
+     "burst_dbc": -57.04
+    },
+    {
+     "audible_dbc": -57.04,
+     "h128_dbc": -57.04,
+     "burst_dbc": -57.04
+    }
+   ]
+  },
+  "mono-tier-q0-q1-7400": {
+   "frequency_hz": 7400,
+   "from_quality": 0,
+   "to_quality": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -65.069,
+   "source_1ms": {
+    "max_abs_dbfs": -21.211,
+    "max_step_dbfs": -21.005,
+    "max_second_difference_dbfs": -23.641
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -21.181,
+    "max_step_dbfs": -21.067,
+    "max_second_difference_dbfs": -23.533
+   },
+   "source_full": {
+    "max_abs_dbfs": -7.011,
+    "max_step_dbfs": -6.845,
+    "max_second_difference_dbfs": -4.267
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -2.294,
+    "max_step_sample": 32810,
+    "max_second_difference_dbfs": -1.731,
+    "control_max_step_dbfs": -3.246
+   },
+   "raw_full": {
+    "max_step_dbfs": 1.044,
+    "max_step_sample": 33186,
+    "source_control_max_step_dbfs": -3.246,
+    "target_control_max_step_dbfs": -3.259,
+    "max_endpoint_step_dbfs": -3.246,
+    "step_excess_over_endpoints_db": 4.29,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -28.77,
+    "max_step_dbfs": -31.32,
+    "max_second_difference_dbfs": -27.362,
+    "rms_dbfs": -36.73
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -10.104,
+    "max_step_dbfs": -7.86,
+    "max_second_difference_dbfs": -5.444,
+    "rms_dbfs": -16.46
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.188,
+    "max_1ms_rms_swell_db": 2.966,
+    "min_1ms_rms_swell_db": 0.55,
+    "max_over_endpoints_db": 2.966,
+    "linear_model_max_swell_db": 0.066,
+    "equal_power_model_max_swell_db": 2.964
+   },
+   "tail_residual_rms_dbfs": -59.948,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.51,
+     "h128_dbc": -41.23,
+     "burst_dbc": -41.23
+    },
+    {
+     "audible_dbc": -37.26,
+     "h128_dbc": -45.06,
+     "burst_dbc": -45.06
+    },
+    {
+     "audible_dbc": -42.97,
+     "h128_dbc": -45.66,
+     "burst_dbc": -45.66
+    },
+    {
+     "audible_dbc": -45.44,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.71,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.72,
+     "h128_dbc": -45.72,
+     "burst_dbc": -45.72
+    },
+    {
+     "audible_dbc": -45.72,
+     "h128_dbc": -45.72,
+     "burst_dbc": -45.72
+    }
+   ]
+  },
+  "mono-tier-q0-q2-10000": {
+   "frequency_hz": 10000,
+   "from_quality": 0,
+   "to_quality": 2,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -15.589,
+   "source_1ms": {
+    "max_abs_dbfs": -20.855,
+    "max_step_dbfs": -19.103,
+    "max_second_difference_dbfs": -17.47
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -7.691,
+    "max_step_dbfs": -6.006,
+    "max_second_difference_dbfs": -4.341
+   },
+   "source_full": {
+    "max_abs_dbfs": -5.59,
+    "max_step_dbfs": -4.079,
+    "max_second_difference_dbfs": -2.128
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -0.149,
+    "max_step_sample": 32813,
+    "max_second_difference_dbfs": 1.395,
+    "control_max_step_dbfs": -1.012
+   },
+   "raw_full": {
+    "max_step_dbfs": 2.802,
+    "max_step_sample": 33178,
+    "source_control_max_step_dbfs": -1.011,
+    "target_control_max_step_dbfs": -1.247,
+    "max_endpoint_step_dbfs": -1.011,
+    "step_excess_over_endpoints_db": 3.813,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -32.664,
+    "max_step_dbfs": -31.683,
+    "max_second_difference_dbfs": -29.249,
+    "rms_dbfs": -40.292
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -14.336,
+    "max_step_dbfs": -12.626,
+    "max_second_difference_dbfs": -10.915,
+    "rms_dbfs": -21.218
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.716,
+    "max_1ms_rms_swell_db": 3.272,
+    "min_1ms_rms_swell_db": 0.458,
+    "max_over_endpoints_db": 3.272,
+    "linear_model_max_swell_db": -0.051,
+    "equal_power_model_max_swell_db": 2.505
+   },
+   "tail_residual_rms_dbfs": -59.962,
+   "alias_burst": [
+    {
+     "audible_dbc": -27.12,
+     "h128_dbc": -59.37,
+     "burst_dbc": -59.37
+    },
+    {
+     "audible_dbc": -35.72,
+     "h128_dbc": -66.8,
+     "burst_dbc": -66.8
+    },
+    {
+     "audible_dbc": -45.18,
+     "h128_dbc": -69.02,
+     "burst_dbc": -69.02
+    },
+    {
+     "audible_dbc": -55.71,
+     "h128_dbc": -68.94,
+     "burst_dbc": -68.94
+    },
+    {
+     "audible_dbc": -64.65,
+     "h128_dbc": -68.81,
+     "burst_dbc": -68.81
+    },
+    {
+     "audible_dbc": -68.23,
+     "h128_dbc": -68.8,
+     "burst_dbc": -68.8
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -68.73,
+     "h128_dbc": -68.75,
+     "burst_dbc": -68.75
+    },
+    {
+     "audible_dbc": -68.75,
+     "h128_dbc": -68.75,
+     "burst_dbc": -68.75
+    },
+    {
+     "audible_dbc": -68.77,
+     "h128_dbc": -68.77,
+     "burst_dbc": -68.77
+    },
+    {
+     "audible_dbc": -68.76,
+     "h128_dbc": -68.77,
+     "burst_dbc": -68.77
+    },
+    {
+     "audible_dbc": -68.75,
+     "h128_dbc": -68.75,
+     "burst_dbc": -68.75
+    },
+    {
+     "audible_dbc": -68.79,
+     "h128_dbc": -68.79,
+     "burst_dbc": -68.79
+    }
+   ]
+  },
+  "mono-tier-q0-q2-5000": {
+   "frequency_hz": 5000,
+   "from_quality": 0,
+   "to_quality": 2,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -47.854,
+   "source_1ms": {
+    "max_abs_dbfs": -22.03,
+    "max_step_dbfs": -24.759,
+    "max_second_difference_dbfs": -28.025
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -10.689,
+    "max_step_dbfs": -13.138,
+    "max_second_difference_dbfs": -13.362
+   },
+   "source_full": {
+    "max_abs_dbfs": -11.371,
+    "max_step_dbfs": -11.316,
+    "max_second_difference_dbfs": -7.672
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.859,
+    "max_step_sample": 32809,
+    "max_second_difference_dbfs": -5.369,
+    "control_max_step_dbfs": -2.458
+   },
+   "raw_full": {
+    "max_step_dbfs": 0.055,
+    "max_step_sample": 33116,
+    "source_control_max_step_dbfs": -2.458,
+    "target_control_max_step_dbfs": -2.098,
+    "max_endpoint_step_dbfs": -2.098,
+    "step_excess_over_endpoints_db": 2.153,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -27.303,
+    "max_step_dbfs": -30.396,
+    "max_second_difference_dbfs": -28.934,
+    "rms_dbfs": -36.178
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -9.401,
+    "max_step_dbfs": -7.18,
+    "max_second_difference_dbfs": -7.261,
+    "rms_dbfs": -14.528
+   },
+   "swell": {
+    "pre_rms_dbfs": -3.101,
+    "max_1ms_rms_swell_db": 1.465,
+    "min_1ms_rms_swell_db": -0.207,
+    "max_over_endpoints_db": 1.393,
+    "linear_model_max_swell_db": 0.061,
+    "equal_power_model_max_swell_db": 2.983
+   },
+   "tail_residual_rms_dbfs": -60.912,
+   "alias_burst": [
+    {
+     "audible_dbc": -32.7,
+     "h128_dbc": -59.7,
+     "burst_dbc": -59.7
+    },
+    {
+     "audible_dbc": -42.79,
+     "h128_dbc": -68.58,
+     "burst_dbc": -68.58
+    },
+    {
+     "audible_dbc": -49.84,
+     "h128_dbc": -74.35,
+     "burst_dbc": -74.35
+    },
+    {
+     "audible_dbc": -59.73,
+     "h128_dbc": -79.0,
+     "burst_dbc": -79.0
+    },
+    {
+     "audible_dbc": -70.1,
+     "h128_dbc": -81.24,
+     "burst_dbc": -81.24
+    },
+    {
+     "audible_dbc": -78.13,
+     "h128_dbc": -81.34,
+     "burst_dbc": -81.34
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -75.67,
+     "h128_dbc": -75.67,
+     "burst_dbc": -75.67
+    },
+    {
+     "audible_dbc": -75.68,
+     "h128_dbc": -75.68,
+     "burst_dbc": -75.68
+    },
+    {
+     "audible_dbc": -75.68,
+     "h128_dbc": -75.68,
+     "burst_dbc": -75.68
+    },
+    {
+     "audible_dbc": -78.92,
+     "h128_dbc": -79.9,
+     "burst_dbc": -79.9
+    },
+    {
+     "audible_dbc": -81.16,
+     "h128_dbc": -81.81,
+     "burst_dbc": -81.81
+    },
+    {
+     "audible_dbc": -80.97,
+     "h128_dbc": -81.43,
+     "burst_dbc": -81.43
+    }
+   ]
+  },
+  "mono-tier-q0-q2-7400": {
+   "frequency_hz": 7400,
+   "from_quality": 0,
+   "to_quality": 2,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -11.486,
+   "source_1ms": {
+    "max_abs_dbfs": -21.738,
+    "max_step_dbfs": -21.856,
+    "max_second_difference_dbfs": -23.529
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -9.224,
+    "max_step_dbfs": -8.627,
+    "max_second_difference_dbfs": -8.975
+   },
+   "source_full": {
+    "max_abs_dbfs": -8.856,
+    "max_step_dbfs": -6.842,
+    "max_second_difference_dbfs": -5.078
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -2.282,
+    "max_step_sample": 32810,
+    "max_second_difference_dbfs": -1.761,
+    "control_max_step_dbfs": -3.246
+   },
+   "raw_full": {
+    "max_step_dbfs": 1.079,
+    "max_step_sample": 33167,
+    "source_control_max_step_dbfs": -3.246,
+    "target_control_max_step_dbfs": -2.161,
+    "max_endpoint_step_dbfs": -2.161,
+    "step_excess_over_endpoints_db": 3.24,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -28.811,
+    "max_step_dbfs": -29.624,
+    "max_second_difference_dbfs": -28.627,
+    "rms_dbfs": -36.004
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -10.222,
+    "max_step_dbfs": -7.622,
+    "max_second_difference_dbfs": -5.841,
+    "rms_dbfs": -16.014
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.188,
+    "max_1ms_rms_swell_db": 3.023,
+    "min_1ms_rms_swell_db": 0.584,
+    "max_over_endpoints_db": 2.318,
+    "linear_model_max_swell_db": 0.719,
+    "equal_power_model_max_swell_db": 3.188
+   },
+   "tail_residual_rms_dbfs": -59.191,
+   "alias_burst": [
+    {
+     "audible_dbc": -29.27,
+     "h128_dbc": -42.04,
+     "burst_dbc": -42.04
+    },
+    {
+     "audible_dbc": -38.48,
+     "h128_dbc": -50.55,
+     "burst_dbc": -50.55
+    },
+    {
+     "audible_dbc": -46.4,
+     "h128_dbc": -58.15,
+     "burst_dbc": -58.15
+    },
+    {
+     "audible_dbc": -56.55,
+     "h128_dbc": -66.47,
+     "burst_dbc": -66.47
+    },
+    {
+     "audible_dbc": -65.85,
+     "h128_dbc": -70.26,
+     "burst_dbc": -70.26
+    },
+    {
+     "audible_dbc": -70.21,
+     "h128_dbc": -70.89,
+     "burst_dbc": -70.89
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -70.94,
+     "h128_dbc": -70.97,
+     "burst_dbc": -70.97
+    },
+    {
+     "audible_dbc": -70.93,
+     "h128_dbc": -70.94,
+     "burst_dbc": -70.94
+    },
+    {
+     "audible_dbc": -71.03,
+     "h128_dbc": -71.11,
+     "burst_dbc": -71.11
+    },
+    {
+     "audible_dbc": -71.13,
+     "h128_dbc": -71.14,
+     "burst_dbc": -71.14
+    },
+    {
+     "audible_dbc": -70.9,
+     "h128_dbc": -70.93,
+     "burst_dbc": -70.93
+    },
+    {
+     "audible_dbc": -71.04,
+     "h128_dbc": -71.04,
+     "burst_dbc": -71.04
+    }
+   ]
+  },
+  "mono-tier-q1-q0-10000": {
+   "frequency_hz": 10000,
+   "from_quality": 1,
+   "to_quality": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -82.867,
+   "source_1ms": {
+    "max_abs_dbfs": -21.559,
+    "max_step_dbfs": -19.437,
+    "max_second_difference_dbfs": -18.053
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -21.566,
+    "max_step_dbfs": -19.442,
+    "max_second_difference_dbfs": -18.061
+   },
+   "source_full": {
+    "max_abs_dbfs": -8.757,
+    "max_step_dbfs": -5.328,
+    "max_second_difference_dbfs": -5.329
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -0.029,
+    "max_step_sample": 32813,
+    "max_second_difference_dbfs": 1.519,
+    "control_max_step_dbfs": -1.012
+   },
+   "raw_full": {
+    "max_step_dbfs": 3.116,
+    "max_step_sample": 33173,
+    "source_control_max_step_dbfs": -1.012,
+    "target_control_max_step_dbfs": -1.011,
+    "max_endpoint_step_dbfs": -1.011,
+    "step_excess_over_endpoints_db": 4.127,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -33.538,
+    "max_step_dbfs": -32.202,
+    "max_second_difference_dbfs": -30.113,
+    "rms_dbfs": -41.025
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -15.053,
+    "max_step_dbfs": -13.276,
+    "max_second_difference_dbfs": -9.611,
+    "rms_dbfs": -22.272
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.717,
+    "max_1ms_rms_swell_db": 3.412,
+    "min_1ms_rms_swell_db": 0.531,
+    "max_over_endpoints_db": 3.412,
+    "linear_model_max_swell_db": 0.001,
+    "equal_power_model_max_swell_db": 3.007
+   },
+   "tail_residual_rms_dbfs": -61.205,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.18,
+     "h128_dbc": -57.32,
+     "burst_dbc": -57.32
+    },
+    {
+     "audible_dbc": -36.7,
+     "h128_dbc": -55.4,
+     "burst_dbc": -55.4
+    },
+    {
+     "audible_dbc": -45.61,
+     "h128_dbc": -55.48,
+     "burst_dbc": -55.48
+    },
+    {
+     "audible_dbc": -53.07,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.22,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.47,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    }
+   ]
+  },
+  "mono-tier-q1-q0-5000": {
+   "frequency_hz": 5000,
+   "from_quality": 1,
+   "to_quality": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -72.942,
+   "source_1ms": {
+    "max_abs_dbfs": -22.027,
+    "max_step_dbfs": -24.16,
+    "max_second_difference_dbfs": -27.373
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -21.981,
+    "max_step_dbfs": -24.167,
+    "max_second_difference_dbfs": -27.415
+   },
+   "source_full": {
+    "max_abs_dbfs": -8.611,
+    "max_step_dbfs": -10.086,
+    "max_second_difference_dbfs": -6.838
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.919,
+    "max_step_sample": 32809,
+    "max_second_difference_dbfs": -5.489,
+    "control_max_step_dbfs": -2.441
+   },
+   "raw_full": {
+    "max_step_dbfs": -0.218,
+    "max_step_sample": 33092,
+    "source_control_max_step_dbfs": -2.441,
+    "target_control_max_step_dbfs": -2.458,
+    "max_endpoint_step_dbfs": -2.441,
+    "step_excess_over_endpoints_db": 2.223,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -27.472,
+    "max_step_dbfs": -31.191,
+    "max_second_difference_dbfs": -29.995,
+    "rms_dbfs": -35.898
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -9.26,
+    "max_step_dbfs": -7.179,
+    "max_second_difference_dbfs": -7.312,
+    "rms_dbfs": -14.232
+   },
+   "swell": {
+    "pre_rms_dbfs": -3.099,
+    "max_1ms_rms_swell_db": 1.403,
+    "min_1ms_rms_swell_db": -0.244,
+    "max_over_endpoints_db": 1.403,
+    "linear_model_max_swell_db": -0.0,
+    "equal_power_model_max_swell_db": 3.005
+   },
+   "tail_residual_rms_dbfs": -60.706,
+   "alias_burst": [
+    {
+     "audible_dbc": -32.23,
+     "h128_dbc": -57.97,
+     "burst_dbc": -57.97
+    },
+    {
+     "audible_dbc": -42.29,
+     "h128_dbc": -59.79,
+     "burst_dbc": -59.79
+    },
+    {
+     "audible_dbc": -48.93,
+     "h128_dbc": -58.19,
+     "burst_dbc": -58.19
+    },
+    {
+     "audible_dbc": -55.36,
+     "h128_dbc": -57.57,
+     "burst_dbc": -57.57
+    },
+    {
+     "audible_dbc": -56.99,
+     "h128_dbc": -57.22,
+     "burst_dbc": -57.22
+    },
+    {
+     "audible_dbc": -57.04,
+     "h128_dbc": -57.06,
+     "burst_dbc": -57.06
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -56.97,
+     "h128_dbc": -56.97,
+     "burst_dbc": -56.97
+    },
+    {
+     "audible_dbc": -56.96,
+     "h128_dbc": -56.96,
+     "burst_dbc": -56.96
+    },
+    {
+     "audible_dbc": -56.97,
+     "h128_dbc": -56.97,
+     "burst_dbc": -56.97
+    },
+    {
+     "audible_dbc": -57.05,
+     "h128_dbc": -57.05,
+     "burst_dbc": -57.05
+    },
+    {
+     "audible_dbc": -57.05,
+     "h128_dbc": -57.05,
+     "burst_dbc": -57.05
+    },
+    {
+     "audible_dbc": -57.01,
+     "h128_dbc": -57.01,
+     "burst_dbc": -57.01
+    }
+   ]
+  },
+  "mono-tier-q1-q0-7400": {
+   "frequency_hz": 7400,
+   "from_quality": 1,
+   "to_quality": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -65.069,
+   "source_1ms": {
+    "max_abs_dbfs": -21.201,
+    "max_step_dbfs": -21.015,
+    "max_second_difference_dbfs": -23.599
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -21.231,
+    "max_step_dbfs": -20.95,
+    "max_second_difference_dbfs": -23.708
+   },
+   "source_full": {
+    "max_abs_dbfs": -6.999,
+    "max_step_dbfs": -6.855,
+    "max_second_difference_dbfs": -4.255
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -2.307,
+    "max_step_sample": 32810,
+    "max_second_difference_dbfs": -1.707,
+    "control_max_step_dbfs": -3.259
+   },
+   "raw_full": {
+    "max_step_dbfs": 1.037,
+    "max_step_sample": 33186,
+    "source_control_max_step_dbfs": -3.259,
+    "target_control_max_step_dbfs": -3.246,
+    "max_endpoint_step_dbfs": -3.246,
+    "step_excess_over_endpoints_db": 4.283,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -28.783,
+    "max_step_dbfs": -31.285,
+    "max_second_difference_dbfs": -27.437,
+    "rms_dbfs": -36.728
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -10.118,
+    "max_step_dbfs": -7.87,
+    "max_second_difference_dbfs": -5.475,
+    "rms_dbfs": -16.46
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.19,
+    "max_1ms_rms_swell_db": 2.967,
+    "min_1ms_rms_swell_db": 0.551,
+    "max_over_endpoints_db": 2.965,
+    "linear_model_max_swell_db": 0.067,
+    "equal_power_model_max_swell_db": 2.966
+   },
+   "tail_residual_rms_dbfs": -59.837,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.51,
+     "h128_dbc": -41.23,
+     "burst_dbc": -41.23
+    },
+    {
+     "audible_dbc": -37.26,
+     "h128_dbc": -45.06,
+     "burst_dbc": -45.06
+    },
+    {
+     "audible_dbc": -42.97,
+     "h128_dbc": -45.66,
+     "burst_dbc": -45.66
+    },
+    {
+     "audible_dbc": -45.44,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.71,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -45.71,
+     "h128_dbc": -45.71,
+     "burst_dbc": -45.71
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.72,
+     "h128_dbc": -45.71,
+     "burst_dbc": -45.72
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    }
+   ]
+  },
+  "mono-tier-q1-q2-10000": {
+   "frequency_hz": 10000,
+   "from_quality": 1,
+   "to_quality": 2,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -15.592,
+   "source_1ms": {
+    "max_abs_dbfs": -20.855,
+    "max_step_dbfs": -19.103,
+    "max_second_difference_dbfs": -17.47
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -7.692,
+    "max_step_dbfs": -6.007,
+    "max_second_difference_dbfs": -4.342
+   },
+   "source_full": {
+    "max_abs_dbfs": -5.589,
+    "max_step_dbfs": -4.078,
+    "max_second_difference_dbfs": -2.128
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -0.149,
+    "max_step_sample": 32813,
+    "max_second_difference_dbfs": 1.394,
+    "control_max_step_dbfs": -1.012
+   },
+   "raw_full": {
+    "max_step_dbfs": 2.802,
+    "max_step_sample": 33178,
+    "source_control_max_step_dbfs": -1.012,
+    "target_control_max_step_dbfs": -1.247,
+    "max_endpoint_step_dbfs": -1.012,
+    "step_excess_over_endpoints_db": 3.814,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -32.664,
+    "max_step_dbfs": -31.683,
+    "max_second_difference_dbfs": -29.249,
+    "rms_dbfs": -40.292
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -14.336,
+    "max_step_dbfs": -12.626,
+    "max_second_difference_dbfs": -10.915,
+    "rms_dbfs": -21.218
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.717,
+    "max_1ms_rms_swell_db": 3.273,
+    "min_1ms_rms_swell_db": 0.458,
+    "max_over_endpoints_db": 3.273,
+    "linear_model_max_swell_db": -0.051,
+    "equal_power_model_max_swell_db": 2.506
+   },
+   "tail_residual_rms_dbfs": -59.962,
+   "alias_burst": [
+    {
+     "audible_dbc": -27.12,
+     "h128_dbc": -59.37,
+     "burst_dbc": -59.37
+    },
+    {
+     "audible_dbc": -35.72,
+     "h128_dbc": -66.8,
+     "burst_dbc": -66.8
+    },
+    {
+     "audible_dbc": -45.18,
+     "h128_dbc": -69.02,
+     "burst_dbc": -69.02
+    },
+    {
+     "audible_dbc": -55.71,
+     "h128_dbc": -68.94,
+     "burst_dbc": -68.94
+    },
+    {
+     "audible_dbc": -64.65,
+     "h128_dbc": -68.81,
+     "burst_dbc": -68.81
+    },
+    {
+     "audible_dbc": -68.23,
+     "h128_dbc": -68.8,
+     "burst_dbc": -68.8
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -68.73,
+     "h128_dbc": -68.75,
+     "burst_dbc": -68.75
+    },
+    {
+     "audible_dbc": -68.75,
+     "h128_dbc": -68.75,
+     "burst_dbc": -68.75
+    },
+    {
+     "audible_dbc": -68.77,
+     "h128_dbc": -68.77,
+     "burst_dbc": -68.77
+    },
+    {
+     "audible_dbc": -68.76,
+     "h128_dbc": -68.77,
+     "burst_dbc": -68.77
+    },
+    {
+     "audible_dbc": -68.75,
+     "h128_dbc": -68.75,
+     "burst_dbc": -68.75
+    },
+    {
+     "audible_dbc": -68.79,
+     "h128_dbc": -68.79,
+     "burst_dbc": -68.79
+    }
+   ]
+  },
+  "mono-tier-q1-q2-5000": {
+   "frequency_hz": 5000,
+   "from_quality": 1,
+   "to_quality": 2,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -47.384,
+   "source_1ms": {
+    "max_abs_dbfs": -22.062,
+    "max_step_dbfs": -24.759,
+    "max_second_difference_dbfs": -27.962
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -10.659,
+    "max_step_dbfs": -13.224,
+    "max_second_difference_dbfs": -13.196
+   },
+   "source_full": {
+    "max_abs_dbfs": -11.371,
+    "max_step_dbfs": -11.329,
+    "max_second_difference_dbfs": -7.664
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.843,
+    "max_step_sample": 32809,
+    "max_second_difference_dbfs": -5.435,
+    "control_max_step_dbfs": -2.441
+   },
+   "raw_full": {
+    "max_step_dbfs": 0.07,
+    "max_step_sample": 33116,
+    "source_control_max_step_dbfs": -2.441,
+    "target_control_max_step_dbfs": -2.098,
+    "max_endpoint_step_dbfs": -2.098,
+    "step_excess_over_endpoints_db": 2.168,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -27.303,
+    "max_step_dbfs": -30.313,
+    "max_second_difference_dbfs": -28.934,
+    "rms_dbfs": -36.177
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -9.401,
+    "max_step_dbfs": -7.18,
+    "max_second_difference_dbfs": -7.246,
+    "rms_dbfs": -14.526
+   },
+   "swell": {
+    "pre_rms_dbfs": -3.099,
+    "max_1ms_rms_swell_db": 1.464,
+    "min_1ms_rms_swell_db": -0.209,
+    "max_over_endpoints_db": 1.394,
+    "linear_model_max_swell_db": 0.059,
+    "equal_power_model_max_swell_db": 2.982
+   },
+   "tail_residual_rms_dbfs": -60.912,
+   "alias_burst": [
+    {
+     "audible_dbc": -32.7,
+     "h128_dbc": -59.7,
+     "burst_dbc": -59.7
+    },
+    {
+     "audible_dbc": -42.79,
+     "h128_dbc": -68.58,
+     "burst_dbc": -68.58
+    },
+    {
+     "audible_dbc": -49.84,
+     "h128_dbc": -74.35,
+     "burst_dbc": -74.35
+    },
+    {
+     "audible_dbc": -59.73,
+     "h128_dbc": -79.0,
+     "burst_dbc": -79.0
+    },
+    {
+     "audible_dbc": -70.1,
+     "h128_dbc": -81.24,
+     "burst_dbc": -81.24
+    },
+    {
+     "audible_dbc": -78.13,
+     "h128_dbc": -81.34,
+     "burst_dbc": -81.34
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -75.67,
+     "h128_dbc": -75.67,
+     "burst_dbc": -75.67
+    },
+    {
+     "audible_dbc": -75.68,
+     "h128_dbc": -75.68,
+     "burst_dbc": -75.68
+    },
+    {
+     "audible_dbc": -75.68,
+     "h128_dbc": -75.68,
+     "burst_dbc": -75.68
+    },
+    {
+     "audible_dbc": -78.92,
+     "h128_dbc": -79.9,
+     "burst_dbc": -79.9
+    },
+    {
+     "audible_dbc": -81.16,
+     "h128_dbc": -81.81,
+     "burst_dbc": -81.81
+    },
+    {
+     "audible_dbc": -80.97,
+     "h128_dbc": -81.43,
+     "burst_dbc": -81.43
+    }
+   ]
+  },
+  "mono-tier-q1-q2-7400": {
+   "frequency_hz": 7400,
+   "from_quality": 1,
+   "to_quality": 2,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -11.505,
+   "source_1ms": {
+    "max_abs_dbfs": -21.738,
+    "max_step_dbfs": -21.856,
+    "max_second_difference_dbfs": -23.529
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -9.22,
+    "max_step_dbfs": -8.601,
+    "max_second_difference_dbfs": -8.91
+   },
+   "source_full": {
+    "max_abs_dbfs": -8.853,
+    "max_step_dbfs": -6.832,
+    "max_second_difference_dbfs": -5.062
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -2.294,
+    "max_step_sample": 32810,
+    "max_second_difference_dbfs": -1.738,
+    "control_max_step_dbfs": -3.259
+   },
+   "raw_full": {
+    "max_step_dbfs": 1.072,
+    "max_step_sample": 33167,
+    "source_control_max_step_dbfs": -3.259,
+    "target_control_max_step_dbfs": -2.161,
+    "max_endpoint_step_dbfs": -2.161,
+    "step_excess_over_endpoints_db": 3.233,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -28.811,
+    "max_step_dbfs": -29.624,
+    "max_second_difference_dbfs": -28.627,
+    "rms_dbfs": -36.004
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -10.222,
+    "max_step_dbfs": -7.617,
+    "max_second_difference_dbfs": -5.837,
+    "rms_dbfs": -16.013
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.19,
+    "max_1ms_rms_swell_db": 3.023,
+    "min_1ms_rms_swell_db": 0.584,
+    "max_over_endpoints_db": 2.317,
+    "linear_model_max_swell_db": 0.721,
+    "equal_power_model_max_swell_db": 3.189
+   },
+   "tail_residual_rms_dbfs": -59.191,
+   "alias_burst": [
+    {
+     "audible_dbc": -29.27,
+     "h128_dbc": -42.04,
+     "burst_dbc": -42.04
+    },
+    {
+     "audible_dbc": -38.48,
+     "h128_dbc": -50.55,
+     "burst_dbc": -50.55
+    },
+    {
+     "audible_dbc": -46.4,
+     "h128_dbc": -58.15,
+     "burst_dbc": -58.15
+    },
+    {
+     "audible_dbc": -56.55,
+     "h128_dbc": -66.47,
+     "burst_dbc": -66.47
+    },
+    {
+     "audible_dbc": -65.85,
+     "h128_dbc": -70.26,
+     "burst_dbc": -70.26
+    },
+    {
+     "audible_dbc": -70.21,
+     "h128_dbc": -70.89,
+     "burst_dbc": -70.89
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -70.94,
+     "h128_dbc": -70.97,
+     "burst_dbc": -70.97
+    },
+    {
+     "audible_dbc": -70.93,
+     "h128_dbc": -70.94,
+     "burst_dbc": -70.94
+    },
+    {
+     "audible_dbc": -71.03,
+     "h128_dbc": -71.11,
+     "burst_dbc": -71.11
+    },
+    {
+     "audible_dbc": -71.13,
+     "h128_dbc": -71.14,
+     "burst_dbc": -71.14
+    },
+    {
+     "audible_dbc": -70.9,
+     "h128_dbc": -70.93,
+     "burst_dbc": -70.93
+    },
+    {
+     "audible_dbc": -71.04,
+     "h128_dbc": -71.04,
+     "burst_dbc": -71.04
+    }
+   ]
+  },
+  "mono-tier-q2-q0-10000": {
+   "frequency_hz": 10000,
+   "from_quality": 2,
+   "to_quality": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -15.589,
+   "source_1ms": {
+    "max_abs_dbfs": -21.584,
+    "max_step_dbfs": -19.379,
+    "max_second_difference_dbfs": -18.065
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -7.74,
+    "max_step_dbfs": -5.96,
+    "max_second_difference_dbfs": -4.281
+   },
+   "source_full": {
+    "max_abs_dbfs": -5.74,
+    "max_step_dbfs": -4.089,
+    "max_second_difference_dbfs": -2.3
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -0.4,
+    "max_step_sample": 32811,
+    "max_second_difference_dbfs": 1.367,
+    "control_max_step_dbfs": -1.248
+   },
+   "raw_full": {
+    "max_step_dbfs": 2.735,
+    "max_step_sample": 33178,
+    "source_control_max_step_dbfs": -1.247,
+    "target_control_max_step_dbfs": -1.011,
+    "max_endpoint_step_dbfs": -1.011,
+    "step_excess_over_endpoints_db": 3.746,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -33.538,
+    "max_step_dbfs": -32.202,
+    "max_second_difference_dbfs": -30.113,
+    "rms_dbfs": -41.025
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -15.041,
+    "max_step_dbfs": -13.276,
+    "max_second_difference_dbfs": -11.615,
+    "rms_dbfs": -21.858
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.971,
+    "max_1ms_rms_swell_db": 3.512,
+    "min_1ms_rms_swell_db": 0.482,
+    "max_over_endpoints_db": 3.257,
+    "linear_model_max_swell_db": 0.2,
+    "equal_power_model_max_swell_db": 2.757
+   },
+   "tail_residual_rms_dbfs": -61.205,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.18,
+     "h128_dbc": -57.32,
+     "burst_dbc": -57.32
+    },
+    {
+     "audible_dbc": -36.7,
+     "h128_dbc": -55.4,
+     "burst_dbc": -55.4
+    },
+    {
+     "audible_dbc": -45.61,
+     "h128_dbc": -55.48,
+     "burst_dbc": -55.48
+    },
+    {
+     "audible_dbc": -53.07,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.22,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.47,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.49,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    }
+   ]
+  },
+  "mono-tier-q2-q0-5000": {
+   "frequency_hz": 5000,
+   "from_quality": 2,
+   "to_quality": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -47.854,
+   "source_1ms": {
+    "max_abs_dbfs": -21.159,
+    "max_step_dbfs": -24.059,
+    "max_second_difference_dbfs": -29.037
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -11.539,
+    "max_step_dbfs": -14.274,
+    "max_second_difference_dbfs": -13.771
+   },
+   "source_full": {
+    "max_abs_dbfs": -5.011,
+    "max_step_dbfs": -7.833,
+    "max_second_difference_dbfs": -6.416
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.61,
+    "max_step_sample": 32814,
+    "max_second_difference_dbfs": -5.011,
+    "control_max_step_dbfs": -2.098
+   },
+   "raw_full": {
+    "max_step_dbfs": -0.402,
+    "max_step_sample": 33073,
+    "source_control_max_step_dbfs": -2.098,
+    "target_control_max_step_dbfs": -2.458,
+    "max_endpoint_step_dbfs": -2.098,
+    "step_excess_over_endpoints_db": 1.696,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -27.472,
+    "max_step_dbfs": -31.19,
+    "max_second_difference_dbfs": -29.995,
+    "rms_dbfs": -35.921
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -9.26,
+    "max_step_dbfs": -7.939,
+    "max_second_difference_dbfs": -8.111,
+    "rms_dbfs": -14.361
+   },
+   "swell": {
+    "pre_rms_dbfs": -3.029,
+    "max_1ms_rms_swell_db": 1.261,
+    "min_1ms_rms_swell_db": -0.314,
+    "max_over_endpoints_db": 1.261,
+    "linear_model_max_swell_db": -0.008,
+    "equal_power_model_max_swell_db": 2.913
+   },
+   "tail_residual_rms_dbfs": -60.706,
+   "alias_burst": [
+    {
+     "audible_dbc": -32.23,
+     "h128_dbc": -57.97,
+     "burst_dbc": -57.97
+    },
+    {
+     "audible_dbc": -42.29,
+     "h128_dbc": -59.79,
+     "burst_dbc": -59.79
+    },
+    {
+     "audible_dbc": -48.93,
+     "h128_dbc": -58.19,
+     "burst_dbc": -58.19
+    },
+    {
+     "audible_dbc": -55.36,
+     "h128_dbc": -57.57,
+     "burst_dbc": -57.57
+    },
+    {
+     "audible_dbc": -56.99,
+     "h128_dbc": -57.22,
+     "burst_dbc": -57.22
+    },
+    {
+     "audible_dbc": -57.04,
+     "h128_dbc": -57.06,
+     "burst_dbc": -57.06
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -56.97,
+     "h128_dbc": -56.97,
+     "burst_dbc": -56.97
+    },
+    {
+     "audible_dbc": -56.96,
+     "h128_dbc": -56.96,
+     "burst_dbc": -56.96
+    },
+    {
+     "audible_dbc": -56.97,
+     "h128_dbc": -56.97,
+     "burst_dbc": -56.97
+    },
+    {
+     "audible_dbc": -57.05,
+     "h128_dbc": -57.05,
+     "burst_dbc": -57.05
+    },
+    {
+     "audible_dbc": -57.05,
+     "h128_dbc": -57.05,
+     "burst_dbc": -57.05
+    },
+    {
+     "audible_dbc": -57.01,
+     "h128_dbc": -57.01,
+     "burst_dbc": -57.01
+    }
+   ]
+  },
+  "mono-tier-q2-q0-7400": {
+   "frequency_hz": 7400,
+   "from_quality": 2,
+   "to_quality": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -11.486,
+   "source_1ms": {
+    "max_abs_dbfs": -21.115,
+    "max_step_dbfs": -20.898,
+    "max_second_difference_dbfs": -23.488
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -9.371,
+    "max_step_dbfs": -9.39,
+    "max_second_difference_dbfs": -8.341
+   },
+   "source_full": {
+    "max_abs_dbfs": -4.567,
+    "max_step_dbfs": -5.201,
+    "max_second_difference_dbfs": -3.804
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.634,
+    "max_step_sample": 32804,
+    "max_second_difference_dbfs": -1.959,
+    "control_max_step_dbfs": -2.161
+   },
+   "raw_full": {
+    "max_step_dbfs": 0.962,
+    "max_step_sample": 33183,
+    "source_control_max_step_dbfs": -2.161,
+    "target_control_max_step_dbfs": -3.246,
+    "max_endpoint_step_dbfs": -2.161,
+    "step_excess_over_endpoints_db": 3.123,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -28.783,
+    "max_step_dbfs": -31.285,
+    "max_second_difference_dbfs": -27.437,
+    "rms_dbfs": -36.728
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -10.118,
+    "max_step_dbfs": -8.186,
+    "max_second_difference_dbfs": -6.199,
+    "rms_dbfs": -16.239
+   },
+   "swell": {
+    "pre_rms_dbfs": -4.484,
+    "max_1ms_rms_swell_db": 2.23,
+    "min_1ms_rms_swell_db": 0.113,
+    "max_over_endpoints_db": 2.23,
+    "linear_model_max_swell_db": -0.041,
+    "equal_power_model_max_swell_db": 2.423
+   },
+   "tail_residual_rms_dbfs": -59.837,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.51,
+     "h128_dbc": -41.23,
+     "burst_dbc": -41.23
+    },
+    {
+     "audible_dbc": -37.26,
+     "h128_dbc": -45.06,
+     "burst_dbc": -45.06
+    },
+    {
+     "audible_dbc": -42.97,
+     "h128_dbc": -45.66,
+     "burst_dbc": -45.66
+    },
+    {
+     "audible_dbc": -45.44,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.71,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -45.71,
+     "h128_dbc": -45.71,
+     "burst_dbc": -45.71
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.72,
+     "h128_dbc": -45.71,
+     "burst_dbc": -45.72
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.74,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    }
+   ]
+  },
+  "mono-tier-q2-q1-10000": {
+   "frequency_hz": 10000,
+   "from_quality": 2,
+   "to_quality": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -15.592,
+   "source_1ms": {
+    "max_abs_dbfs": -21.586,
+    "max_step_dbfs": -19.38,
+    "max_second_difference_dbfs": -18.067
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -7.741,
+    "max_step_dbfs": -5.961,
+    "max_second_difference_dbfs": -4.282
+   },
+   "source_full": {
+    "max_abs_dbfs": -5.742,
+    "max_step_dbfs": -4.09,
+    "max_second_difference_dbfs": -2.302
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -0.401,
+    "max_step_sample": 32811,
+    "max_second_difference_dbfs": 1.367,
+    "control_max_step_dbfs": -1.248
+   },
+   "raw_full": {
+    "max_step_dbfs": 2.734,
+    "max_step_sample": 33178,
+    "source_control_max_step_dbfs": -1.247,
+    "target_control_max_step_dbfs": -1.012,
+    "max_endpoint_step_dbfs": -1.012,
+    "step_excess_over_endpoints_db": 3.746,
+    "equal_power_bound_pass": false
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -33.54,
+    "max_step_dbfs": -32.204,
+    "max_second_difference_dbfs": -30.114,
+    "rms_dbfs": -41.026
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -15.041,
+    "max_step_dbfs": -13.278,
+    "max_second_difference_dbfs": -11.615,
+    "rms_dbfs": -21.859
+   },
+   "swell": {
+    "pre_rms_dbfs": -5.971,
+    "max_1ms_rms_swell_db": 3.511,
+    "min_1ms_rms_swell_db": 0.482,
+    "max_over_endpoints_db": 3.258,
+    "linear_model_max_swell_db": 0.199,
+    "equal_power_model_max_swell_db": 2.756
+   },
+   "tail_residual_rms_dbfs": -61.108,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.18,
+     "h128_dbc": -57.32,
+     "burst_dbc": -57.32
+    },
+    {
+     "audible_dbc": -36.7,
+     "h128_dbc": -55.4,
+     "burst_dbc": -55.4
+    },
+    {
+     "audible_dbc": -45.62,
+     "h128_dbc": -55.48,
+     "burst_dbc": -55.48
+    },
+    {
+     "audible_dbc": -53.07,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.23,
+     "h128_dbc": -55.49,
+     "burst_dbc": -55.49
+    },
+    {
+     "audible_dbc": -55.47,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    },
+    {
+     "audible_dbc": -55.5,
+     "h128_dbc": -55.5,
+     "burst_dbc": -55.5
+    }
+   ]
+  },
+  "mono-tier-q2-q1-5000": {
+   "frequency_hz": 5000,
+   "from_quality": 2,
+   "to_quality": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -47.384,
+   "source_1ms": {
+    "max_abs_dbfs": -21.151,
+    "max_step_dbfs": -24.038,
+    "max_second_difference_dbfs": -29.087
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -11.522,
+    "max_step_dbfs": -14.23,
+    "max_second_difference_dbfs": -13.668
+   },
+   "source_full": {
+    "max_abs_dbfs": -4.998,
+    "max_step_dbfs": -7.839,
+    "max_second_difference_dbfs": -6.429
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.611,
+    "max_step_sample": 32814,
+    "max_second_difference_dbfs": -5.009,
+    "control_max_step_dbfs": -2.098
+   },
+   "raw_full": {
+    "max_step_dbfs": -0.406,
+    "max_step_sample": 33073,
+    "source_control_max_step_dbfs": -2.098,
+    "target_control_max_step_dbfs": -2.441,
+    "max_endpoint_step_dbfs": -2.098,
+    "step_excess_over_endpoints_db": 1.692,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -27.454,
+    "max_step_dbfs": -31.238,
+    "max_second_difference_dbfs": -29.92,
+    "rms_dbfs": -35.916
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -9.224,
+    "max_step_dbfs": -7.957,
+    "max_second_difference_dbfs": -8.098,
+    "rms_dbfs": -14.352
+   },
+   "swell": {
+    "pre_rms_dbfs": -3.029,
+    "max_1ms_rms_swell_db": 1.261,
+    "min_1ms_rms_swell_db": -0.312,
+    "max_over_endpoints_db": 1.261,
+    "linear_model_max_swell_db": -0.008,
+    "equal_power_model_max_swell_db": 2.914
+   },
+   "tail_residual_rms_dbfs": -60.508,
+   "alias_burst": [
+    {
+     "audible_dbc": -32.22,
+     "h128_dbc": -57.98,
+     "burst_dbc": -57.98
+    },
+    {
+     "audible_dbc": -42.29,
+     "h128_dbc": -59.76,
+     "burst_dbc": -59.76
+    },
+    {
+     "audible_dbc": -48.94,
+     "h128_dbc": -58.19,
+     "burst_dbc": -58.19
+    },
+    {
+     "audible_dbc": -55.37,
+     "h128_dbc": -57.57,
+     "burst_dbc": -57.57
+    },
+    {
+     "audible_dbc": -56.98,
+     "h128_dbc": -57.2,
+     "burst_dbc": -57.2
+    },
+    {
+     "audible_dbc": -57.06,
+     "h128_dbc": -57.09,
+     "burst_dbc": -57.09
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -57.01,
+     "h128_dbc": -57.0,
+     "burst_dbc": -57.01
+    },
+    {
+     "audible_dbc": -56.96,
+     "h128_dbc": -56.96,
+     "burst_dbc": -56.96
+    },
+    {
+     "audible_dbc": -56.97,
+     "h128_dbc": -56.96,
+     "burst_dbc": -56.97
+    },
+    {
+     "audible_dbc": -57.02,
+     "h128_dbc": -57.01,
+     "burst_dbc": -57.02
+    },
+    {
+     "audible_dbc": -57.04,
+     "h128_dbc": -57.04,
+     "burst_dbc": -57.04
+    },
+    {
+     "audible_dbc": -57.04,
+     "h128_dbc": -57.04,
+     "burst_dbc": -57.04
+    }
+   ]
+  },
+  "mono-tier-q2-q1-7400": {
+   "frequency_hz": 7400,
+   "from_quality": 2,
+   "to_quality": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -11.505,
+   "source_1ms": {
+    "max_abs_dbfs": -21.124,
+    "max_step_dbfs": -20.889,
+    "max_second_difference_dbfs": -23.529
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -9.353,
+    "max_step_dbfs": -9.366,
+    "max_second_difference_dbfs": -8.28
+   },
+   "source_full": {
+    "max_abs_dbfs": -4.567,
+    "max_step_dbfs": -5.205,
+    "max_second_difference_dbfs": -3.802
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -1.634,
+    "max_step_sample": 32804,
+    "max_second_difference_dbfs": -1.957,
+    "control_max_step_dbfs": -2.161
+   },
+   "raw_full": {
+    "max_step_dbfs": 0.965,
+    "max_step_sample": 33183,
+    "source_control_max_step_dbfs": -2.161,
+    "target_control_max_step_dbfs": -3.259,
+    "max_endpoint_step_dbfs": -2.161,
+    "step_excess_over_endpoints_db": 3.126,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -28.77,
+    "max_step_dbfs": -31.319,
+    "max_second_difference_dbfs": -27.362,
+    "rms_dbfs": -36.73
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -10.104,
+    "max_step_dbfs": -8.171,
+    "max_second_difference_dbfs": -6.164,
+    "rms_dbfs": -16.239
+   },
+   "swell": {
+    "pre_rms_dbfs": -4.484,
+    "max_1ms_rms_swell_db": 2.23,
+    "min_1ms_rms_swell_db": 0.11,
+    "max_over_endpoints_db": 2.23,
+    "linear_model_max_swell_db": -0.041,
+    "equal_power_model_max_swell_db": 2.421
+   },
+   "tail_residual_rms_dbfs": -59.948,
+   "alias_burst": [
+    {
+     "audible_dbc": -28.51,
+     "h128_dbc": -41.23,
+     "burst_dbc": -41.23
+    },
+    {
+     "audible_dbc": -37.26,
+     "h128_dbc": -45.06,
+     "burst_dbc": -45.06
+    },
+    {
+     "audible_dbc": -42.97,
+     "h128_dbc": -45.66,
+     "burst_dbc": -45.66
+    },
+    {
+     "audible_dbc": -45.44,
+     "h128_dbc": -45.74,
+     "burst_dbc": -45.74
+    },
+    {
+     "audible_dbc": -45.71,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.73,
+     "h128_dbc": -45.73,
+     "burst_dbc": -45.73
+    },
+    {
+     "audible_dbc": -45.72,
+     "h128_dbc": -45.72,
+     "burst_dbc": -45.72
+    },
+    {
+     "audible_dbc": -45.72,
+     "h128_dbc": -45.72,
+     "burst_dbc": -45.72
+    }
+   ]
+  }
+ },
+ "bypass": {
+  "mono-bypass-0-1-1000": {
+   "frequency_hz": 1000,
+   "from_bypass": 0,
+   "to_bypass": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -97.383,
+   "switch_sample_residual_to_dbfs": -43.777,
+   "source_1ms": {
+    "max_abs_dbfs": -53.252,
+    "max_step_dbfs": -62.548,
+    "max_second_difference_dbfs": -69.801
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -32.864,
+    "max_step_dbfs": -42.601,
+    "max_second_difference_dbfs": -49.115
+   },
+   "source_full": {
+    "max_abs_dbfs": -32.566,
+    "max_step_dbfs": -42.385,
+    "max_second_difference_dbfs": -49.248
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -24.107,
+    "max_step_sample": 32787,
+    "max_second_difference_dbfs": -38.428,
+    "control_max_step_dbfs": -24.093
+   },
+   "raw_full": {
+    "max_step_dbfs": -23.713,
+    "max_step_sample": 33246,
+    "source_control_max_step_dbfs": -24.093,
+    "target_control_max_step_dbfs": -23.707,
+    "max_endpoint_step_dbfs": -23.707,
+    "step_excess_over_endpoints_db": -0.006,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -150.389,
+    "max_step_dbfs": -145.79,
+    "max_second_difference_dbfs": -140.311,
+    "rms_dbfs": -159.033
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -136.718,
+    "max_step_dbfs": -141.901,
+    "max_second_difference_dbfs": -140.145,
+    "rms_dbfs": -148.682
+   },
+   "swell": {
+    "pre_rms_dbfs": -8.944,
+    "max_1ms_rms_swell_db": -0.004,
+    "min_1ms_rms_swell_db": -0.087,
+    "max_over_endpoints_db": -0.004,
+    "linear_model_max_swell_db": -0.004,
+    "equal_power_model_max_swell_db": 2.934
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -196.36,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -196.36,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -223.61,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ]
+  },
+  "mono-bypass-0-1-10000": {
+   "frequency_hz": 10000,
+   "from_bypass": 0,
+   "to_bypass": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -80.434,
+   "switch_sample_residual_to_dbfs": -26.829,
+   "source_1ms": {
+    "max_abs_dbfs": -42.508,
+    "max_step_dbfs": -41.192,
+    "max_second_difference_dbfs": -39.043
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -22.134,
+    "max_step_dbfs": -20.341,
+    "max_second_difference_dbfs": -18.716
+   },
+   "source_full": {
+    "max_abs_dbfs": -22.171,
+    "max_step_dbfs": -20.505,
+    "max_second_difference_dbfs": -18.748
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -4.439,
+    "max_step_sample": 32811,
+    "max_second_difference_dbfs": -2.784,
+    "control_max_step_dbfs": -4.443
+   },
+   "raw_full": {
+    "max_step_dbfs": -4.388,
+    "max_step_sample": 33243,
+    "source_control_max_step_dbfs": -4.443,
+    "target_control_max_step_dbfs": -4.386,
+    "max_endpoint_step_dbfs": -4.386,
+    "step_excess_over_endpoints_db": -0.002,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -151.675,
+    "max_step_dbfs": -150.108,
+    "max_second_difference_dbfs": -145.157,
+    "rms_dbfs": -160.144
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -126.286,
+    "max_step_dbfs": -124.916,
+    "max_second_difference_dbfs": -122.731,
+    "rms_dbfs": -137.178
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.16,
+    "max_1ms_rms_swell_db": 0.129,
+    "min_1ms_rms_swell_db": 0.003,
+    "max_over_endpoints_db": 0.0,
+    "linear_model_max_swell_db": 0.119,
+    "equal_power_model_max_swell_db": 3.02
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -155.9,
+     "h128_dbc": -158.97,
+     "burst_dbc": -158.97
+    },
+    {
+     "audible_dbc": -154.33,
+     "h128_dbc": -155.5,
+     "burst_dbc": -155.5
+    },
+    {
+     "audible_dbc": -154.34,
+     "h128_dbc": -154.94,
+     "burst_dbc": -154.94
+    },
+    {
+     "audible_dbc": -156.02,
+     "h128_dbc": -161.38,
+     "burst_dbc": -161.38
+    },
+    {
+     "audible_dbc": -157.1,
+     "h128_dbc": -158.01,
+     "burst_dbc": -158.01
+    },
+    {
+     "audible_dbc": -155.56,
+     "h128_dbc": -157.64,
+     "burst_dbc": -157.64
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -155.9,
+     "h128_dbc": -158.97,
+     "burst_dbc": -158.97
+    },
+    {
+     "audible_dbc": -154.33,
+     "h128_dbc": -155.5,
+     "burst_dbc": -155.5
+    },
+    {
+     "audible_dbc": -154.34,
+     "h128_dbc": -154.94,
+     "burst_dbc": -154.94
+    },
+    {
+     "audible_dbc": -156.02,
+     "h128_dbc": -161.38,
+     "burst_dbc": -161.38
+    },
+    {
+     "audible_dbc": -157.1,
+     "h128_dbc": -158.01,
+     "burst_dbc": -158.01
+    },
+    {
+     "audible_dbc": -155.56,
+     "h128_dbc": -157.64,
+     "burst_dbc": -157.64
+    }
+   ]
+  },
+  "mono-bypass-0-1-5000": {
+   "frequency_hz": 5000,
+   "from_bypass": 0,
+   "to_bypass": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -85.134,
+   "switch_sample_residual_to_dbfs": -31.527,
+   "source_1ms": {
+    "max_abs_dbfs": -49.134,
+    "max_step_dbfs": -48.854,
+    "max_second_difference_dbfs": -46.806
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -29.357,
+    "max_step_dbfs": -27.523,
+    "max_second_difference_dbfs": -26.211
+   },
+   "source_full": {
+    "max_abs_dbfs": -28.966,
+    "max_step_dbfs": -27.428,
+    "max_second_difference_dbfs": -26.49
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -9.446,
+    "max_step_sample": 32780,
+    "max_second_difference_dbfs": -13.415,
+    "control_max_step_dbfs": -9.433
+   },
+   "raw_full": {
+    "max_step_dbfs": -9.446,
+    "max_step_sample": 32780,
+    "source_control_max_step_dbfs": -9.433,
+    "target_control_max_step_dbfs": -9.877,
+    "max_endpoint_step_dbfs": -9.433,
+    "step_excess_over_endpoints_db": -0.013,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -151.927,
+    "max_step_dbfs": -149.557,
+    "max_second_difference_dbfs": -143.749,
+    "rms_dbfs": -159.871
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -133.353,
+    "max_step_dbfs": -131.954,
+    "max_second_difference_dbfs": -129.442,
+    "rms_dbfs": -144.723
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.046,
+    "max_1ms_rms_swell_db": 0.015,
+    "min_1ms_rms_swell_db": -0.001,
+    "max_over_endpoints_db": 0.0,
+    "linear_model_max_swell_db": 0.012,
+    "equal_power_model_max_swell_db": 2.978
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -156.08,
+     "h128_dbc": -156.68,
+     "burst_dbc": -156.68
+    },
+    {
+     "audible_dbc": -153.92,
+     "h128_dbc": -154.16,
+     "burst_dbc": -154.16
+    },
+    {
+     "audible_dbc": -153.9,
+     "h128_dbc": -154.53,
+     "burst_dbc": -154.53
+    },
+    {
+     "audible_dbc": -154.38,
+     "h128_dbc": -154.59,
+     "burst_dbc": -154.59
+    },
+    {
+     "audible_dbc": -154.09,
+     "h128_dbc": -155.23,
+     "burst_dbc": -155.23
+    },
+    {
+     "audible_dbc": -156.63,
+     "h128_dbc": -157.08,
+     "burst_dbc": -157.08
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -156.08,
+     "h128_dbc": -156.68,
+     "burst_dbc": -156.68
+    },
+    {
+     "audible_dbc": -153.92,
+     "h128_dbc": -154.16,
+     "burst_dbc": -154.16
+    },
+    {
+     "audible_dbc": -153.9,
+     "h128_dbc": -154.53,
+     "burst_dbc": -154.53
+    },
+    {
+     "audible_dbc": -154.38,
+     "h128_dbc": -154.59,
+     "burst_dbc": -154.59
+    },
+    {
+     "audible_dbc": -154.09,
+     "h128_dbc": -155.23,
+     "burst_dbc": -155.23
+    },
+    {
+     "audible_dbc": -156.63,
+     "h128_dbc": -157.08,
+     "burst_dbc": -157.08
+    }
+   ]
+  },
+  "mono-bypass-0-1-7400": {
+   "frequency_hz": 7400,
+   "from_bypass": 0,
+   "to_bypass": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -83.358,
+   "switch_sample_residual_to_dbfs": -29.753,
+   "source_1ms": {
+    "max_abs_dbfs": -46.577,
+    "max_step_dbfs": -45.198,
+    "max_second_difference_dbfs": -43.482
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -25.086,
+    "max_step_dbfs": -24.088,
+    "max_second_difference_dbfs": -21.916
+   },
+   "source_full": {
+    "max_abs_dbfs": -24.91,
+    "max_step_dbfs": -24.269,
+    "max_second_difference_dbfs": -21.925
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -7.119,
+    "max_step_sample": 32807,
+    "max_second_difference_dbfs": -6.582,
+    "control_max_step_dbfs": -7.142
+   },
+   "raw_full": {
+    "max_step_dbfs": -6.706,
+    "max_step_sample": 33206,
+    "source_control_max_step_dbfs": -7.141,
+    "target_control_max_step_dbfs": -6.64,
+    "max_endpoint_step_dbfs": -6.64,
+    "step_excess_over_endpoints_db": -0.066,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -148.752,
+    "max_step_dbfs": -148.548,
+    "max_second_difference_dbfs": -144.077,
+    "rms_dbfs": -158.626
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -128.974,
+    "max_step_dbfs": -128.473,
+    "max_second_difference_dbfs": -126.293,
+    "rms_dbfs": -140.849
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.117,
+    "max_1ms_rms_swell_db": 0.144,
+    "min_1ms_rms_swell_db": -0.055,
+    "max_over_endpoints_db": 0.06,
+    "linear_model_max_swell_db": 0.138,
+    "equal_power_model_max_swell_db": 3.061
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -153.77,
+     "h128_dbc": -154.72,
+     "burst_dbc": -154.72
+    },
+    {
+     "audible_dbc": -153.7,
+     "h128_dbc": -154.04,
+     "burst_dbc": -154.04
+    },
+    {
+     "audible_dbc": -153.95,
+     "h128_dbc": -154.75,
+     "burst_dbc": -154.75
+    },
+    {
+     "audible_dbc": -153.64,
+     "h128_dbc": -153.95,
+     "burst_dbc": -153.95
+    },
+    {
+     "audible_dbc": -153.89,
+     "h128_dbc": -154.76,
+     "burst_dbc": -154.76
+    },
+    {
+     "audible_dbc": -154.05,
+     "h128_dbc": -154.89,
+     "burst_dbc": -154.89
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -153.77,
+     "h128_dbc": -154.72,
+     "burst_dbc": -154.72
+    },
+    {
+     "audible_dbc": -153.7,
+     "h128_dbc": -154.04,
+     "burst_dbc": -154.04
+    },
+    {
+     "audible_dbc": -153.95,
+     "h128_dbc": -154.75,
+     "burst_dbc": -154.75
+    },
+    {
+     "audible_dbc": -153.64,
+     "h128_dbc": -153.95,
+     "burst_dbc": -153.95
+    },
+    {
+     "audible_dbc": -153.89,
+     "h128_dbc": -154.76,
+     "burst_dbc": -154.76
+    },
+    {
+     "audible_dbc": -154.05,
+     "h128_dbc": -154.89,
+     "burst_dbc": -154.89
+    }
+   ]
+  },
+  "mono-bypass-1-0-1000": {
+   "frequency_hz": 1000,
+   "from_bypass": 1,
+   "to_bypass": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -97.383,
+   "switch_sample_residual_to_dbfs": -43.777,
+   "source_1ms": {
+    "max_abs_dbfs": -53.252,
+    "max_step_dbfs": -62.548,
+    "max_second_difference_dbfs": -69.801
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -32.864,
+    "max_step_dbfs": -42.601,
+    "max_second_difference_dbfs": -49.115
+   },
+   "source_full": {
+    "max_abs_dbfs": -32.566,
+    "max_step_dbfs": -42.385,
+    "max_second_difference_dbfs": -49.248
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -23.737,
+    "max_step_sample": 32789,
+    "max_second_difference_dbfs": -41.177,
+    "control_max_step_dbfs": -23.707
+   },
+   "raw_full": {
+    "max_step_dbfs": -23.737,
+    "max_step_sample": 32789,
+    "source_control_max_step_dbfs": -23.707,
+    "target_control_max_step_dbfs": -24.093,
+    "max_endpoint_step_dbfs": -23.707,
+    "step_excess_over_endpoints_db": -0.03,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -149.099,
+    "max_step_dbfs": -150.606,
+    "max_second_difference_dbfs": -145.842,
+    "rms_dbfs": -157.003
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -135.941,
+    "max_step_dbfs": -140.457,
+    "max_second_difference_dbfs": -142.091,
+    "rms_dbfs": -142.701
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.031,
+    "max_1ms_rms_swell_db": 0.086,
+    "min_1ms_rms_swell_db": 0.003,
+    "max_over_endpoints_db": -0.001,
+    "linear_model_max_swell_db": 0.081,
+    "equal_power_model_max_swell_db": 3.026
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -102.81,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -119.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -125.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -130.71,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -102.81,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -119.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -125.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -130.71,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ]
+  },
+  "mono-bypass-1-0-10000": {
+   "frequency_hz": 10000,
+   "from_bypass": 1,
+   "to_bypass": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -80.436,
+   "switch_sample_residual_to_dbfs": -26.829,
+   "source_1ms": {
+    "max_abs_dbfs": -42.508,
+    "max_step_dbfs": -41.192,
+    "max_second_difference_dbfs": -39.043
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -22.134,
+    "max_step_dbfs": -20.341,
+    "max_second_difference_dbfs": -18.716
+   },
+   "source_full": {
+    "max_abs_dbfs": -22.171,
+    "max_step_dbfs": -20.505,
+    "max_second_difference_dbfs": -18.748
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -4.384,
+    "max_step_sample": 32768,
+    "max_second_difference_dbfs": -2.6,
+    "control_max_step_dbfs": -4.386
+   },
+   "raw_full": {
+    "max_step_dbfs": -4.384,
+    "max_step_sample": 32768,
+    "source_control_max_step_dbfs": -4.386,
+    "target_control_max_step_dbfs": -4.443,
+    "max_endpoint_step_dbfs": -4.386,
+    "step_excess_over_endpoints_db": 0.002,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -139.764,
+    "max_step_dbfs": -137.576,
+    "max_second_difference_dbfs": -136.536,
+    "rms_dbfs": -146.745
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -125.625,
+    "max_step_dbfs": -123.506,
+    "max_second_difference_dbfs": -121.675,
+    "rms_dbfs": -130.547
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.031,
+    "max_1ms_rms_swell_db": -0.013,
+    "min_1ms_rms_swell_db": -0.129,
+    "max_over_endpoints_db": -0.013,
+    "linear_model_max_swell_db": -0.013,
+    "equal_power_model_max_swell_db": 2.886
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -79.64,
+     "h128_dbc": -79.67,
+     "burst_dbc": -79.67
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.68,
+     "h128_dbc": -79.68,
+     "burst_dbc": -79.68
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.66,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -79.64,
+     "h128_dbc": -79.67,
+     "burst_dbc": -79.67
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.68,
+     "h128_dbc": -79.68,
+     "burst_dbc": -79.68
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.66,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    }
+   ]
+  },
+  "mono-bypass-1-0-5000": {
+   "frequency_hz": 5000,
+   "from_bypass": 1,
+   "to_bypass": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -85.134,
+   "switch_sample_residual_to_dbfs": -31.527,
+   "source_1ms": {
+    "max_abs_dbfs": -49.134,
+    "max_step_dbfs": -48.854,
+    "max_second_difference_dbfs": -46.806
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -29.357,
+    "max_step_dbfs": -27.523,
+    "max_second_difference_dbfs": -26.211
+   },
+   "source_full": {
+    "max_abs_dbfs": -28.966,
+    "max_step_dbfs": -27.428,
+    "max_second_difference_dbfs": -26.49
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -9.841,
+    "max_step_sample": 32804,
+    "max_second_difference_dbfs": -13.717,
+    "control_max_step_dbfs": -9.877
+   },
+   "raw_full": {
+    "max_step_dbfs": -9.443,
+    "max_step_sample": 33236,
+    "source_control_max_step_dbfs": -9.877,
+    "target_control_max_step_dbfs": -9.433,
+    "max_endpoint_step_dbfs": -9.433,
+    "step_excess_over_endpoints_db": -0.01,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -146.365,
+    "max_step_dbfs": -144.079,
+    "max_second_difference_dbfs": -142.413,
+    "rms_dbfs": -153.92
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -132.186,
+    "max_step_dbfs": -130.42,
+    "max_second_difference_dbfs": -128.465,
+    "rms_dbfs": -138.127
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.031,
+    "max_1ms_rms_swell_db": -0.0,
+    "min_1ms_rms_swell_db": -0.015,
+    "max_over_endpoints_db": -0.0,
+    "linear_model_max_swell_db": -0.0,
+    "equal_power_model_max_swell_db": 2.963
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -85.43,
+     "h128_dbc": -85.52,
+     "burst_dbc": -85.52
+    },
+    {
+     "audible_dbc": -85.55,
+     "h128_dbc": -85.55,
+     "burst_dbc": -85.55
+    },
+    {
+     "audible_dbc": -85.56,
+     "h128_dbc": -85.56,
+     "burst_dbc": -85.56
+    },
+    {
+     "audible_dbc": -85.53,
+     "h128_dbc": -85.63,
+     "burst_dbc": -85.63
+    },
+    {
+     "audible_dbc": -84.51,
+     "h128_dbc": -85.67,
+     "burst_dbc": -85.67
+    },
+    {
+     "audible_dbc": -84.43,
+     "h128_dbc": -85.21,
+     "burst_dbc": -85.21
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -85.43,
+     "h128_dbc": -85.52,
+     "burst_dbc": -85.52
+    },
+    {
+     "audible_dbc": -85.55,
+     "h128_dbc": -85.55,
+     "burst_dbc": -85.55
+    },
+    {
+     "audible_dbc": -85.56,
+     "h128_dbc": -85.56,
+     "burst_dbc": -85.56
+    },
+    {
+     "audible_dbc": -85.53,
+     "h128_dbc": -85.63,
+     "burst_dbc": -85.63
+    },
+    {
+     "audible_dbc": -84.51,
+     "h128_dbc": -85.67,
+     "burst_dbc": -85.67
+    },
+    {
+     "audible_dbc": -84.43,
+     "h128_dbc": -85.21,
+     "burst_dbc": -85.21
+    }
+   ]
+  },
+  "mono-bypass-1-0-7400": {
+   "frequency_hz": 7400,
+   "from_bypass": 1,
+   "to_bypass": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -83.36,
+   "switch_sample_residual_to_dbfs": -29.753,
+   "source_1ms": {
+    "max_abs_dbfs": -46.577,
+    "max_step_dbfs": -45.197,
+    "max_second_difference_dbfs": -43.482
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -25.086,
+    "max_step_dbfs": -24.088,
+    "max_second_difference_dbfs": -21.916
+   },
+   "source_full": {
+    "max_abs_dbfs": -24.91,
+    "max_step_dbfs": -24.269,
+    "max_second_difference_dbfs": -21.925
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -6.67,
+    "max_step_sample": 32781,
+    "max_second_difference_dbfs": -7.252,
+    "control_max_step_dbfs": -6.64
+   },
+   "raw_full": {
+    "max_step_dbfs": -6.67,
+    "max_step_sample": 32781,
+    "source_control_max_step_dbfs": -6.64,
+    "target_control_max_step_dbfs": -7.141,
+    "max_endpoint_step_dbfs": -6.64,
+    "step_excess_over_endpoints_db": -0.03,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -144.045,
+    "max_step_dbfs": -141.742,
+    "max_second_difference_dbfs": -140.189,
+    "rms_dbfs": -150.387
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -128.201,
+    "max_step_dbfs": -127.264,
+    "max_second_difference_dbfs": -124.591,
+    "rms_dbfs": -134.257
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.033,
+    "max_1ms_rms_swell_db": 0.039,
+    "min_1ms_rms_swell_db": -0.152,
+    "max_over_endpoints_db": 0.039,
+    "linear_model_max_swell_db": 0.04,
+    "equal_power_model_max_swell_db": 2.98
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -78.67,
+     "h128_dbc": -78.86,
+     "burst_dbc": -78.86
+    },
+    {
+     "audible_dbc": -78.72,
+     "h128_dbc": -78.76,
+     "burst_dbc": -78.76
+    },
+    {
+     "audible_dbc": -78.82,
+     "h128_dbc": -79.04,
+     "burst_dbc": -79.04
+    },
+    {
+     "audible_dbc": -78.96,
+     "h128_dbc": -78.95,
+     "burst_dbc": -78.96
+    },
+    {
+     "audible_dbc": -78.47,
+     "h128_dbc": -78.62,
+     "burst_dbc": -78.62
+    },
+    {
+     "audible_dbc": -78.36,
+     "h128_dbc": -78.66,
+     "burst_dbc": -78.66
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -78.67,
+     "h128_dbc": -78.86,
+     "burst_dbc": -78.86
+    },
+    {
+     "audible_dbc": -78.72,
+     "h128_dbc": -78.76,
+     "burst_dbc": -78.76
+    },
+    {
+     "audible_dbc": -78.82,
+     "h128_dbc": -79.04,
+     "burst_dbc": -79.04
+    },
+    {
+     "audible_dbc": -78.96,
+     "h128_dbc": -78.95,
+     "burst_dbc": -78.96
+    },
+    {
+     "audible_dbc": -78.47,
+     "h128_dbc": -78.62,
+     "burst_dbc": -78.62
+    },
+    {
+     "audible_dbc": -78.36,
+     "h128_dbc": -78.66,
+     "burst_dbc": -78.66
+    }
+   ]
+  }
+ },
+ "mix": {
+  "mono-mix-0-1-1000": {
+   "frequency_hz": 1000,
+   "from_mix": 0,
+   "to_mix": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -38.678,
+   "source_1ms": {
+    "max_abs_dbfs": -65.594,
+    "max_step_dbfs": -70.532,
+    "max_second_difference_dbfs": -78.106
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -31.35,
+    "max_step_dbfs": -42.606,
+    "max_second_difference_dbfs": -48.623
+   },
+   "source_full": {
+    "max_abs_dbfs": -32.13,
+    "max_step_dbfs": -43.237,
+    "max_second_difference_dbfs": -49.774
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -23.803,
+    "max_step_sample": 32789,
+    "max_second_difference_dbfs": -41.456,
+    "control_max_step_dbfs": -23.803
+   },
+   "raw_full": {
+    "max_step_dbfs": -23.803,
+    "max_step_sample": 32789,
+    "source_control_max_step_dbfs": -23.803,
+    "target_control_max_step_dbfs": -24.093,
+    "max_endpoint_step_dbfs": -23.803,
+    "step_excess_over_endpoints_db": 0.0,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -56.558,
+    "max_step_dbfs": -67.783,
+    "max_second_difference_dbfs": -74.168,
+    "rms_dbfs": -64.011
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -56.53,
+    "max_step_dbfs": -67.782,
+    "max_second_difference_dbfs": -73.753,
+    "rms_dbfs": -62.018
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.135,
+    "max_1ms_rms_swell_db": 0.19,
+    "min_1ms_rms_swell_db": 0.002,
+    "max_over_endpoints_db": -0.001,
+    "linear_model_max_swell_db": 0.18,
+    "equal_power_model_max_swell_db": 3.084
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -102.81,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -119.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -125.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -130.71,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -102.81,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -119.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -125.5,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -130.71,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -90.6,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ]
+  },
+  "mono-mix-0-1-10000": {
+   "frequency_hz": 10000,
+   "from_mix": 0,
+   "to_mix": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -40.435,
+   "source_1ms": {
+    "max_abs_dbfs": -67.008,
+    "max_step_dbfs": -65.664,
+    "max_second_difference_dbfs": -63.524
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -39.646,
+    "max_step_dbfs": -38.042,
+    "max_second_difference_dbfs": -36.22
+   },
+   "source_full": {
+    "max_abs_dbfs": -40.164,
+    "max_step_dbfs": -38.732,
+    "max_second_difference_dbfs": -36.734
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -4.267,
+    "max_step_sample": 32775,
+    "max_second_difference_dbfs": -2.595,
+    "control_max_step_dbfs": -4.267
+   },
+   "raw_full": {
+    "max_step_dbfs": -4.267,
+    "max_step_sample": 32775,
+    "source_control_max_step_dbfs": -4.267,
+    "target_control_max_step_dbfs": -4.443,
+    "max_endpoint_step_dbfs": -4.267,
+    "step_excess_over_endpoints_db": 0.0,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -64.825,
+    "max_step_dbfs": -63.225,
+    "max_second_difference_dbfs": -61.396,
+    "rms_dbfs": -69.815
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -64.825,
+    "max_step_dbfs": -63.224,
+    "max_second_difference_dbfs": -61.396,
+    "rms_dbfs": -68.006
+   },
+   "swell": {
+    "pre_rms_dbfs": -8.982,
+    "max_1ms_rms_swell_db": -0.002,
+    "min_1ms_rms_swell_db": -0.178,
+    "max_over_endpoints_db": -0.002,
+    "linear_model_max_swell_db": -0.008,
+    "equal_power_model_max_swell_db": 2.892
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -79.64,
+     "h128_dbc": -79.67,
+     "burst_dbc": -79.67
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.68,
+     "h128_dbc": -79.68,
+     "burst_dbc": -79.68
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.66,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -79.64,
+     "h128_dbc": -79.67,
+     "burst_dbc": -79.67
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.68,
+     "h128_dbc": -79.68,
+     "burst_dbc": -79.68
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.65,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    },
+    {
+     "audible_dbc": -79.66,
+     "h128_dbc": -79.66,
+     "burst_dbc": -79.66
+    }
+   ]
+  },
+  "mono-mix-0-1-5000": {
+   "frequency_hz": 5000,
+   "from_mix": 0,
+   "to_mix": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -44.2,
+   "source_1ms": {
+    "max_abs_dbfs": -61.099,
+    "max_step_dbfs": -58.601,
+    "max_second_difference_dbfs": -56.768
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -31.796,
+    "max_step_dbfs": -30.996,
+    "max_second_difference_dbfs": -27.185
+   },
+   "source_full": {
+    "max_abs_dbfs": -32.525,
+    "max_step_dbfs": -31.518,
+    "max_second_difference_dbfs": -27.911
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -9.92,
+    "max_step_sample": 32799,
+    "max_second_difference_dbfs": -13.769,
+    "control_max_step_dbfs": -9.923
+   },
+   "raw_full": {
+    "max_step_dbfs": -9.479,
+    "max_step_sample": 33236,
+    "source_control_max_step_dbfs": -9.923,
+    "target_control_max_step_dbfs": -9.433,
+    "max_endpoint_step_dbfs": -9.433,
+    "step_excess_over_endpoints_db": -0.046,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -56.986,
+    "max_step_dbfs": -56.24,
+    "max_second_difference_dbfs": -52.388,
+    "rms_dbfs": -64.789
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -56.985,
+    "max_step_dbfs": -56.24,
+    "max_second_difference_dbfs": -52.385,
+    "rms_dbfs": -62.98
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.094,
+    "max_1ms_rms_swell_db": 0.048,
+    "min_1ms_rms_swell_db": 0.0,
+    "max_over_endpoints_db": -0.0,
+    "linear_model_max_swell_db": 0.045,
+    "equal_power_model_max_swell_db": 3.0
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -85.43,
+     "h128_dbc": -85.52,
+     "burst_dbc": -85.52
+    },
+    {
+     "audible_dbc": -85.55,
+     "h128_dbc": -85.55,
+     "burst_dbc": -85.55
+    },
+    {
+     "audible_dbc": -85.56,
+     "h128_dbc": -85.56,
+     "burst_dbc": -85.56
+    },
+    {
+     "audible_dbc": -85.53,
+     "h128_dbc": -85.63,
+     "burst_dbc": -85.63
+    },
+    {
+     "audible_dbc": -84.51,
+     "h128_dbc": -85.67,
+     "burst_dbc": -85.67
+    },
+    {
+     "audible_dbc": -84.43,
+     "h128_dbc": -85.21,
+     "burst_dbc": -85.21
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -85.43,
+     "h128_dbc": -85.52,
+     "burst_dbc": -85.52
+    },
+    {
+     "audible_dbc": -85.55,
+     "h128_dbc": -85.55,
+     "burst_dbc": -85.55
+    },
+    {
+     "audible_dbc": -85.56,
+     "h128_dbc": -85.56,
+     "burst_dbc": -85.56
+    },
+    {
+     "audible_dbc": -85.53,
+     "h128_dbc": -85.63,
+     "burst_dbc": -85.63
+    },
+    {
+     "audible_dbc": -84.51,
+     "h128_dbc": -85.67,
+     "burst_dbc": -85.67
+    },
+    {
+     "audible_dbc": -84.43,
+     "h128_dbc": -85.21,
+     "burst_dbc": -85.21
+    }
+   ]
+  },
+  "mono-mix-0-1-7400": {
+   "frequency_hz": 7400,
+   "from_mix": 0,
+   "to_mix": 1,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -33.11,
+   "source_1ms": {
+    "max_abs_dbfs": -62.918,
+    "max_step_dbfs": -60.869,
+    "max_second_difference_dbfs": -55.719
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -33.106,
+    "max_step_dbfs": -31.383,
+    "max_second_difference_dbfs": -25.541
+   },
+   "source_full": {
+    "max_abs_dbfs": -33.866,
+    "max_step_dbfs": -31.999,
+    "max_second_difference_dbfs": -26.345
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -6.632,
+    "max_step_sample": 32768,
+    "max_second_difference_dbfs": -7.225,
+    "control_max_step_dbfs": -6.632
+   },
+   "raw_full": {
+    "max_step_dbfs": -6.632,
+    "max_step_sample": 32768,
+    "source_control_max_step_dbfs": -6.628,
+    "target_control_max_step_dbfs": -7.141,
+    "max_endpoint_step_dbfs": -6.628,
+    "step_excess_over_endpoints_db": -0.004,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -58.35,
+    "max_step_dbfs": -56.472,
+    "max_second_difference_dbfs": -50.777,
+    "rms_dbfs": -66.341
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -58.27,
+    "max_step_dbfs": -56.4,
+    "max_second_difference_dbfs": -50.719,
+    "rms_dbfs": -64.473
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.025,
+    "max_1ms_rms_swell_db": 0.058,
+    "min_1ms_rms_swell_db": -0.16,
+    "max_over_endpoints_db": 0.058,
+    "linear_model_max_swell_db": 0.054,
+    "equal_power_model_max_swell_db": 2.985
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -78.67,
+     "h128_dbc": -78.86,
+     "burst_dbc": -78.86
+    },
+    {
+     "audible_dbc": -78.72,
+     "h128_dbc": -78.76,
+     "burst_dbc": -78.76
+    },
+    {
+     "audible_dbc": -78.82,
+     "h128_dbc": -79.04,
+     "burst_dbc": -79.04
+    },
+    {
+     "audible_dbc": -78.96,
+     "h128_dbc": -78.95,
+     "burst_dbc": -78.96
+    },
+    {
+     "audible_dbc": -78.47,
+     "h128_dbc": -78.62,
+     "burst_dbc": -78.62
+    },
+    {
+     "audible_dbc": -78.36,
+     "h128_dbc": -78.66,
+     "burst_dbc": -78.66
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -78.67,
+     "h128_dbc": -78.86,
+     "burst_dbc": -78.86
+    },
+    {
+     "audible_dbc": -78.72,
+     "h128_dbc": -78.76,
+     "burst_dbc": -78.76
+    },
+    {
+     "audible_dbc": -78.82,
+     "h128_dbc": -79.04,
+     "burst_dbc": -79.04
+    },
+    {
+     "audible_dbc": -78.96,
+     "h128_dbc": -78.95,
+     "burst_dbc": -78.96
+    },
+    {
+     "audible_dbc": -78.47,
+     "h128_dbc": -78.62,
+     "burst_dbc": -78.62
+    },
+    {
+     "audible_dbc": -78.36,
+     "h128_dbc": -78.66,
+     "burst_dbc": -78.66
+    }
+   ]
+  },
+  "mono-mix-1-0-1000": {
+   "frequency_hz": 1000,
+   "from_mix": 1,
+   "to_mix": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -38.678,
+   "source_1ms": {
+    "max_abs_dbfs": -65.592,
+    "max_step_dbfs": -70.53,
+    "max_second_difference_dbfs": -78.106
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -31.35,
+    "max_step_dbfs": -42.606,
+    "max_second_difference_dbfs": -48.623
+   },
+   "source_full": {
+    "max_abs_dbfs": -32.13,
+    "max_step_dbfs": -43.237,
+    "max_second_difference_dbfs": -49.774
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -24.094,
+    "max_step_sample": 32786,
+    "max_second_difference_dbfs": -38.368,
+    "control_max_step_dbfs": -24.093
+   },
+   "raw_full": {
+    "max_step_dbfs": -23.847,
+    "max_step_sample": 33245,
+    "source_control_max_step_dbfs": -24.093,
+    "target_control_max_step_dbfs": -23.803,
+    "max_endpoint_step_dbfs": -23.803,
+    "step_excess_over_endpoints_db": -0.044,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -56.559,
+    "max_step_dbfs": -67.784,
+    "max_second_difference_dbfs": -74.166,
+    "rms_dbfs": -64.012
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -56.532,
+    "max_step_dbfs": -67.784,
+    "max_second_difference_dbfs": -73.754,
+    "rms_dbfs": -62.027
+   },
+   "swell": {
+    "pre_rms_dbfs": -8.944,
+    "max_1ms_rms_swell_db": -0.002,
+    "min_1ms_rms_swell_db": -0.191,
+    "max_over_endpoints_db": -0.002,
+    "linear_model_max_swell_db": -0.009,
+    "equal_power_model_max_swell_db": 2.881
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -200.85,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -187.55,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -200.85,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -187.55,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    },
+    {
+     "audible_dbc": -240.0,
+     "h128_dbc": -300.0,
+     "burst_dbc": -300.0
+    }
+   ]
+  },
+  "mono-mix-1-0-10000": {
+   "frequency_hz": 10000,
+   "from_mix": 1,
+   "to_mix": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -40.435,
+   "source_1ms": {
+    "max_abs_dbfs": -67.007,
+    "max_step_dbfs": -65.662,
+    "max_second_difference_dbfs": -63.523
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -39.646,
+    "max_step_dbfs": -38.042,
+    "max_second_difference_dbfs": -36.22
+   },
+   "source_full": {
+    "max_abs_dbfs": -40.164,
+    "max_step_dbfs": -38.732,
+    "max_second_difference_dbfs": -36.734
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -4.436,
+    "max_step_sample": 32811,
+    "max_second_difference_dbfs": -2.769,
+    "control_max_step_dbfs": -4.443
+   },
+   "raw_full": {
+    "max_step_dbfs": -4.278,
+    "max_step_sample": 33243,
+    "source_control_max_step_dbfs": -4.443,
+    "target_control_max_step_dbfs": -4.267,
+    "max_endpoint_step_dbfs": -4.267,
+    "step_excess_over_endpoints_db": -0.011,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -64.825,
+    "max_step_dbfs": -63.226,
+    "max_second_difference_dbfs": -61.397,
+    "rms_dbfs": -69.815
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -64.825,
+    "max_step_dbfs": -63.226,
+    "max_second_difference_dbfs": -61.397,
+    "rms_dbfs": -68.016
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.16,
+    "max_1ms_rms_swell_db": 0.178,
+    "min_1ms_rms_swell_db": 0.002,
+    "max_over_endpoints_db": 0.0,
+    "linear_model_max_swell_db": 0.169,
+    "equal_power_model_max_swell_db": 3.073
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -147.86,
+     "h128_dbc": -150.79,
+     "burst_dbc": -150.79
+    },
+    {
+     "audible_dbc": -149.42,
+     "h128_dbc": -150.41,
+     "burst_dbc": -150.41
+    },
+    {
+     "audible_dbc": -150.18,
+     "h128_dbc": -150.52,
+     "burst_dbc": -150.52
+    },
+    {
+     "audible_dbc": -146.81,
+     "h128_dbc": -149.59,
+     "burst_dbc": -149.59
+    },
+    {
+     "audible_dbc": -149.56,
+     "h128_dbc": -150.92,
+     "burst_dbc": -150.92
+    },
+    {
+     "audible_dbc": -149.71,
+     "h128_dbc": -151.23,
+     "burst_dbc": -151.23
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -147.86,
+     "h128_dbc": -150.79,
+     "burst_dbc": -150.79
+    },
+    {
+     "audible_dbc": -149.42,
+     "h128_dbc": -150.41,
+     "burst_dbc": -150.41
+    },
+    {
+     "audible_dbc": -150.18,
+     "h128_dbc": -150.52,
+     "burst_dbc": -150.52
+    },
+    {
+     "audible_dbc": -146.81,
+     "h128_dbc": -149.59,
+     "burst_dbc": -149.59
+    },
+    {
+     "audible_dbc": -149.56,
+     "h128_dbc": -150.92,
+     "burst_dbc": -150.92
+    },
+    {
+     "audible_dbc": -149.71,
+     "h128_dbc": -151.23,
+     "burst_dbc": -151.23
+    }
+   ]
+  },
+  "mono-mix-1-0-5000": {
+   "frequency_hz": 5000,
+   "from_mix": 1,
+   "to_mix": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -44.2,
+   "source_1ms": {
+    "max_abs_dbfs": -61.097,
+    "max_step_dbfs": -58.599,
+    "max_second_difference_dbfs": -56.767
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -31.796,
+    "max_step_dbfs": -30.996,
+    "max_second_difference_dbfs": -27.185
+   },
+   "source_full": {
+    "max_abs_dbfs": -32.525,
+    "max_step_dbfs": -31.518,
+    "max_second_difference_dbfs": -27.91
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -9.433,
+    "max_step_sample": 32780,
+    "max_second_difference_dbfs": -13.368,
+    "control_max_step_dbfs": -9.433
+   },
+   "raw_full": {
+    "max_step_dbfs": -9.433,
+    "max_step_sample": 32780,
+    "source_control_max_step_dbfs": -9.433,
+    "target_control_max_step_dbfs": -9.923,
+    "max_endpoint_step_dbfs": -9.433,
+    "step_excess_over_endpoints_db": 0.0,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -56.986,
+    "max_step_dbfs": -56.241,
+    "max_second_difference_dbfs": -52.389,
+    "rms_dbfs": -64.79
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -56.986,
+    "max_step_dbfs": -56.241,
+    "max_second_difference_dbfs": -52.388,
+    "rms_dbfs": -62.989
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.046,
+    "max_1ms_rms_swell_db": -0.001,
+    "min_1ms_rms_swell_db": -0.048,
+    "max_over_endpoints_db": -0.001,
+    "linear_model_max_swell_db": -0.003,
+    "equal_power_model_max_swell_db": 2.95
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -150.7,
+     "h128_dbc": -151.19,
+     "burst_dbc": -151.19
+    },
+    {
+     "audible_dbc": -150.63,
+     "h128_dbc": -151.33,
+     "burst_dbc": -151.33
+    },
+    {
+     "audible_dbc": -150.01,
+     "h128_dbc": -150.56,
+     "burst_dbc": -150.56
+    },
+    {
+     "audible_dbc": -148.65,
+     "h128_dbc": -148.97,
+     "burst_dbc": -148.97
+    },
+    {
+     "audible_dbc": -148.67,
+     "h128_dbc": -150.28,
+     "burst_dbc": -150.28
+    },
+    {
+     "audible_dbc": -149.25,
+     "h128_dbc": -149.82,
+     "burst_dbc": -149.82
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -150.7,
+     "h128_dbc": -151.19,
+     "burst_dbc": -151.19
+    },
+    {
+     "audible_dbc": -150.63,
+     "h128_dbc": -151.33,
+     "burst_dbc": -151.33
+    },
+    {
+     "audible_dbc": -150.01,
+     "h128_dbc": -150.56,
+     "burst_dbc": -150.56
+    },
+    {
+     "audible_dbc": -148.65,
+     "h128_dbc": -148.97,
+     "burst_dbc": -148.97
+    },
+    {
+     "audible_dbc": -148.67,
+     "h128_dbc": -150.28,
+     "burst_dbc": -150.28
+    },
+    {
+     "audible_dbc": -149.25,
+     "h128_dbc": -149.82,
+     "burst_dbc": -149.82
+    }
+   ]
+  },
+  "mono-mix-1-0-7400": {
+   "frequency_hz": 7400,
+   "from_mix": 1,
+   "to_mix": 0,
+   "pre_switch_identity_max_abs": 0.0,
+   "switch_sample_residual_from_dbfs": -300.0,
+   "switch_sample_residual_to_dbfs": -33.11,
+   "source_1ms": {
+    "max_abs_dbfs": -62.916,
+    "max_step_dbfs": -60.867,
+    "max_second_difference_dbfs": -55.717
+   },
+   "target_1ms": {
+    "max_abs_dbfs": -33.106,
+    "max_step_dbfs": -31.383,
+    "max_second_difference_dbfs": -25.541
+   },
+   "source_full": {
+    "max_abs_dbfs": -33.866,
+    "max_step_dbfs": -31.999,
+    "max_second_difference_dbfs": -26.345
+   },
+   "raw_1ms": {
+    "max_step_dbfs": -7.142,
+    "max_step_sample": 32768,
+    "max_second_difference_dbfs": -6.535,
+    "control_max_step_dbfs": -7.142
+   },
+   "raw_full": {
+    "max_step_dbfs": -6.669,
+    "max_step_sample": 33235,
+    "source_control_max_step_dbfs": -7.141,
+    "target_control_max_step_dbfs": -6.628,
+    "max_endpoint_step_dbfs": -6.628,
+    "step_excess_over_endpoints_db": -0.041,
+    "equal_power_bound_pass": true
+   },
+   "intended_model_1ms": {
+    "max_abs_dbfs": -58.351,
+    "max_step_dbfs": -56.472,
+    "max_second_difference_dbfs": -50.777,
+    "rms_dbfs": -66.341
+   },
+   "intended_model_full": {
+    "max_abs_dbfs": -58.279,
+    "max_step_dbfs": -56.402,
+    "max_second_difference_dbfs": -50.728,
+    "rms_dbfs": -64.482
+   },
+   "swell": {
+    "pre_rms_dbfs": -9.117,
+    "max_1ms_rms_swell_db": 0.151,
+    "min_1ms_rms_swell_db": -0.048,
+    "max_over_endpoints_db": 0.059,
+    "linear_model_max_swell_db": 0.142,
+    "equal_power_model_max_swell_db": 3.082
+   },
+   "tail_residual_rms_dbfs": -300.0,
+   "alias_burst": [
+    {
+     "audible_dbc": -148.44,
+     "h128_dbc": -149.39,
+     "burst_dbc": -149.39
+    },
+    {
+     "audible_dbc": -147.91,
+     "h128_dbc": -148.43,
+     "burst_dbc": -148.43
+    },
+    {
+     "audible_dbc": -148.44,
+     "h128_dbc": -149.64,
+     "burst_dbc": -149.64
+    },
+    {
+     "audible_dbc": -148.68,
+     "h128_dbc": -149.03,
+     "burst_dbc": -149.03
+    },
+    {
+     "audible_dbc": -148.87,
+     "h128_dbc": -149.86,
+     "burst_dbc": -149.86
+    },
+    {
+     "audible_dbc": -149.23,
+     "h128_dbc": -150.25,
+     "burst_dbc": -150.25
+    }
+   ],
+   "alias_target_burst": [
+    {
+     "audible_dbc": -148.44,
+     "h128_dbc": -149.39,
+     "burst_dbc": -149.39
+    },
+    {
+     "audible_dbc": -147.91,
+     "h128_dbc": -148.43,
+     "burst_dbc": -148.43
+    },
+    {
+     "audible_dbc": -148.44,
+     "h128_dbc": -149.64,
+     "burst_dbc": -149.64
+    },
+    {
+     "audible_dbc": -148.68,
+     "h128_dbc": -149.03,
+     "burst_dbc": -149.03
+    },
+    {
+     "audible_dbc": -148.87,
+     "h128_dbc": -149.86,
+     "burst_dbc": -149.86
+    },
+    {
+     "audible_dbc": -149.23,
+     "h128_dbc": -150.25,
+     "burst_dbc": -150.25
+    }
+   ]
+  }
+ },
+ "stereo_parity": {
+  "pairs": [
+   {
+    "case": "stereo-bypass-0-1-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-bypass-1-0-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-bypass-ctl-0-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-bypass-ctl-1-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-mix-0-1-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-mix-1-0-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-mix-ctl-0-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-mix-ctl-1-1000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q0-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q0-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q0-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q1-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q1-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q1-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q2-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q2-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-ctl-q2-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q0-q1-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q0-q1-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q0-q1-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q0-q2-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q0-q2-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q0-q2-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q1-q0-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q1-q0-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q1-q0-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q1-q2-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q1-q2-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q1-q2-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q2-q0-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q2-q0-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q2-q0-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q2-q1-10000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q2-q1-5000",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   },
+   {
+    "case": "stereo-tier-q2-q1-7400",
+    "bit_identical": true,
+    "max_abs_difference": 0.0
+   }
+  ],
+  "all_bit_identical": true,
+  "note": "yin=1, yang=0 leaves the right-channel 1.045x YANG tolerance inactive; L/R identity is expected."
+ },
+ "summary": {
+  "tier_cases": 18,
+  "bypass_cases": 8,
+  "mix_cases": 8,
+  "stereo_pairs": 35,
+  "worst_tier_swell": [
+   "mono-tier-q2-q0-10000",
+   3.512
+  ],
+  "worst_bypass_swell": [
+   "mono-bypass-0-1-7400",
+   0.144
+  ],
+  "worst_mix_swell": [
+   "mono-mix-0-1-1000",
+   0.19
+  ],
+  "worst_tier_source_residual_step_1ms_dbfs": -19.103,
+  "worst_bypass_source_residual_step_1ms_dbfs": -41.192,
+  "worst_mix_source_residual_step_1ms_dbfs": -58.599,
+  "tier_equal_power_bound_failures": [
+   "mono-tier-q0-q1-10000",
+   "mono-tier-q0-q1-7400",
+   "mono-tier-q0-q2-10000",
+   "mono-tier-q1-q0-10000",
+   "mono-tier-q1-q0-7400",
+   "mono-tier-q1-q2-10000",
+   "mono-tier-q2-q0-10000",
+   "mono-tier-q2-q1-10000"
+  ],
+  "literal_minus_60_dbfs_failures": 18,
+  "literal_minus_60_dbfs_pass": false,
+  "tier_swell_over_0p1_db": true,
+  "bypass_swell_over_0p1_db": true,
+  "mix_swell_over_0p1_db": true,
+  "literal_step_criterion_valid": false
+ }
+}

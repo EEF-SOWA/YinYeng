@@ -1,0 +1,24 @@
+{
+  "frequency_hz": 10000.0,
+  "harmonic_limit": 256,
+  "max_alias_hz": 20000.0,
+  "medians_db": {
+    "0": -71.66437446356096,
+    "1": -71.64260203836255,
+    "2": -85.05315733465848
+  },
+  "sample_rate": 96000,
+  "settle_seconds": 2.0,
+  "worst": {
+    "alias_db": -56.28743992307182,
+    "case": "yin-hot",
+    "quality": 0
+  },
+  "yin_hot_db": {
+    "0": -56.28743992307182,
+    "1": -56.28921486946216,
+    "2": -69.69525707783407
+  },
+  "yin_hot_target_db": -60.0,
+  "yin_hot_target_met": false
+}

@@ -1,0 +1,36 @@
+--- quality/adapter/YinYengQualityRender.cpp	2026-10-23 02:00:59
++++ /tmp/t8-mono-harness/YinYengQualityRender.cpp	2026-10-24 15:27:58
+@@ -395,6 +395,13 @@
+             throw std::runtime_error(std::string("missing plug-in parameter: ") + id);
+         parameter->setValueNotifyingHost(parameter->convertTo0to1(plainValue));
+     };
++    juce::AudioProcessor::BusesLayout busLayout;
++    const auto channelSet = audio.outputChannels == 1
++        ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
++    busLayout.inputBuses.add(channelSet);
++    busLayout.outputBuses.add(channelSet);
++    if (!processor.setBusesLayout(busLayout))
++        throw std::runtime_error("renderer could not set the requested bus layout");
+     setParameter("yin", options.parameters.yin);
+     setParameter("yang", options.parameters.yang);
+     setParameter("input", options.parameters.inputDb);
+@@ -416,13 +423,16 @@
+         const auto requested = options.blockPattern[blockIndex % options.blockPattern.size()];
+         const auto count = std::min(requested, left.size() - offset);
+ #if YINYENG_RENDER_PLUGIN
+-        juce::AudioBuffer<float> block(2, static_cast<int>(count));
++        const auto renderChannels = static_cast<int>(audio.outputChannels);
++        juce::AudioBuffer<float> block(renderChannels, static_cast<int>(count));
+         block.copyFrom(0, 0, left.data() + offset, static_cast<int>(count));
+-        block.copyFrom(1, 0, right.data() + offset, static_cast<int>(count));
++        if (renderChannels > 1)
++            block.copyFrom(1, 0, right.data() + offset, static_cast<int>(count));
+         juce::MidiBuffer midi;
+         processor.processBlock(block, midi);
+         std::copy_n(block.getReadPointer(0), count, left.data() + offset);
+-        std::copy_n(block.getReadPointer(1), count, right.data() + offset);
++        if (renderChannels > 1)
++            std::copy_n(block.getReadPointer(1), count, right.data() + offset);
+ #else
+         processor.processStereo(left.data() + offset, right.data() + offset, count);
+ #endif

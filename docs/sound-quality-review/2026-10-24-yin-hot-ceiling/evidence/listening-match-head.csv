@@ -1,0 +1,13 @@
+fixture,character,match_gain_db,post_match_difference_db,safety_scale
+vocal,yin,-0.815466,-0.0,1.0
+vocal,yang,-0.001387,0.0,1.0
+vocal,balanced,-0.674642,0.0,1.0
+kick,yin,-0.117788,0.0,1.0
+kick,yang,-0.001096,0.0,1.0
+kick,balanced,-0.098043,0.0,1.0
+snare,yin,-0.121958,0.0,1.0
+snare,yang,-0.000937,0.0,1.0
+snare,balanced,-0.10097,0.0,1.0
+drumbus,yin,-0.132061,0.0,1.0
+drumbus,yang,-0.001139,0.0,1.0
+drumbus,balanced,-0.109499,0.0,1.0

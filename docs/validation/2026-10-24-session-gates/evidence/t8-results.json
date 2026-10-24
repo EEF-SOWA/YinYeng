@@ -1,0 +1,190 @@
+[
+  {
+    "case": "yin0.8_yang0.3",
+    "window_s": [
+      1.0,
+      3.0
+    ],
+    "product_renderer": {
+      "path": "/private/tmp/yinyeng-t8/fidelity-product.wav",
+      "sample_rate": 48000,
+      "channels": 2,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -7.251984842350506,
+      "r_rms_dbfs": -7.2519856510246195,
+      "peak_dbfs": -1.7704533534050015,
+      "l_peak_dbfs": -1.7705752302924092,
+      "r_peak_dbfs": -1.7704533534050015,
+      "downmix_rms_dbfs": -7.251985246798113,
+      "downmix_peak_dbfs": -1.7705142916349392,
+      "downmix_loss_db_rel_l": -4.0444760696090043e-07,
+      "mono_bus_loss_db_rel_l": -6.210943572781957e-07,
+      "mono_bus_peak_delta_db": -6.347799317296676e-07,
+      "l_r_diff_rms_dbfs": -107.17292179743686,
+      "l_r_max_abs_diff": 1.6987323760986328e-05,
+      "l_r_correlation": 0.9999999999491269,
+      "one_ch_input_vs_stereo_left_max_abs_diff": 0.0,
+      "one_ch_input_vs_stereo_left_rms_diff_dbfs": -600.0
+    },
+    "mono_bus_renderer": {
+      "path": "/private/tmp/yinyeng-t8/A_mono.wav",
+      "sample_rate": 48000,
+      "channels": 1,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -7.251985463444863,
+      "r_rms_dbfs": -7.251985463444863,
+      "peak_dbfs": -1.7705758650723409,
+      "l_peak_dbfs": -1.7705758650723409,
+      "r_peak_dbfs": -1.7705758650723409
+    },
+    "product_one_ch_input": {
+      "path": "/private/tmp/yinyeng-t8/A_product.wav",
+      "sample_rate": 48000,
+      "channels": 1,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -7.251984842350506,
+      "r_rms_dbfs": -7.251984842350506,
+      "peak_dbfs": -1.7705752302924092,
+      "l_peak_dbfs": -1.7705752302924092,
+      "r_peak_dbfs": -1.7705752302924092
+    },
+    "pass_downmix_le_1db": true,
+    "pass_mono_bus_le_1db": true,
+    "pass": true
+  },
+  {
+    "case": "yin0.3_yang0.8",
+    "window_s": [
+      1.0,
+      3.0
+    ],
+    "product_renderer": {
+      "path": "/private/tmp/yinyeng-t8/B_stereo.wav",
+      "sample_rate": 48000,
+      "channels": 2,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -7.28273965934811,
+      "r_rms_dbfs": -7.282736999538959,
+      "peak_dbfs": -1.6142296022909286,
+      "l_peak_dbfs": -1.6143623994592449,
+      "r_peak_dbfs": -1.6142296022909286,
+      "downmix_rms_dbfs": -7.282738330590028,
+      "downmix_peak_dbfs": -1.614296312351745,
+      "downmix_loss_db_rel_l": 1.3287580813425848e-06,
+      "mono_bus_loss_db_rel_l": 1.3236469347255309e-05,
+      "mono_bus_peak_delta_db": 1.1222374452835027e-05,
+      "l_r_diff_rms_dbfs": -97.04549293776418,
+      "l_r_max_abs_diff": 4.6372413635253906e-05,
+      "l_r_correlation": 0.9999999994800225,
+      "one_ch_input_vs_stereo_left_max_abs_diff": 0.0,
+      "one_ch_input_vs_stereo_left_rms_diff_dbfs": -600.0
+    },
+    "mono_bus_renderer": {
+      "path": "/private/tmp/yinyeng-t8/B_mono.wav",
+      "sample_rate": 48000,
+      "channels": 1,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -7.2827264228787625,
+      "r_rms_dbfs": -7.2827264228787625,
+      "peak_dbfs": -1.614351177084792,
+      "l_peak_dbfs": -1.614351177084792,
+      "r_peak_dbfs": -1.614351177084792
+    },
+    "product_one_ch_input": {
+      "path": "/private/tmp/yinyeng-t8/B_product.wav",
+      "sample_rate": 48000,
+      "channels": 1,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -7.28273965934811,
+      "r_rms_dbfs": -7.28273965934811,
+      "peak_dbfs": -1.6143623994592449,
+      "l_peak_dbfs": -1.6143623994592449,
+      "r_peak_dbfs": -1.6143623994592449
+    },
+    "pass_downmix_le_1db": true,
+    "pass_mono_bus_le_1db": true,
+    "pass": true
+  },
+  {
+    "case": "supplemental_yang1_1k",
+    "window_s": [
+      1.0,
+      3.0
+    ],
+    "product_renderer": {
+      "path": "/private/tmp/yinyeng-t8/in1k-out.wav",
+      "sample_rate": 48000,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -6.060135042192675,
+      "r_rms_dbfs": -6.060125238050473,
+      "peak_dbfs": -2.306403981952503,
+      "l_peak_dbfs": -2.306586280383897,
+      "r_peak_dbfs": -2.306403981952503,
+      "downmix_rms_dbfs": -6.060130140555091,
+      "downmix_peak_dbfs": -2.3064951306899424,
+      "downmix_loss_db_rel_l": 4.901637583820673e-06,
+      "l_r_diff_rms_dbfs": -100.01968409712768,
+      "l_r_max_abs_diff": 4.38690185546875e-05,
+      "l_r_correlation": 0.9999999998000222
+    },
+    "pass_downmix_le_1db": true,
+    "note": "downmix only; mono-bus render not measured for this case"
+  },
+  {
+    "case": "supplemental_yang1_10k",
+    "window_s": [
+      1.0,
+      3.0
+    ],
+    "product_renderer": {
+      "path": "/private/tmp/yinyeng-t8/in10k-out.wav",
+      "sample_rate": 48000,
+      "window_s": [
+        1.0,
+        3.0
+      ],
+      "frames": 96000,
+      "l_rms_dbfs": -5.935562230379009,
+      "r_rms_dbfs": -5.935571397185758,
+      "peak_dbfs": -2.5209600489927,
+      "l_peak_dbfs": -2.5209600489927,
+      "r_peak_dbfs": -2.5212493340007973,
+      "downmix_rms_dbfs": -5.935566817727608,
+      "downmix_peak_dbfs": -2.521104690292413,
+      "downmix_loss_db_rel_l": -4.587348598761309e-06,
+      "l_r_diff_rms_dbfs": -90.32943152132077,
+      "l_r_max_abs_diff": 4.437565803527832e-05,
+      "l_r_correlation": 0.9999999981801299
+    },
+    "pass_downmix_le_1db": true,
+    "note": "downmix only; mono-bus render not measured for this case"
+  }
+]

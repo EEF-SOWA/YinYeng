@@ -1,0 +1,141 @@
+{
+ "harness_sha256": "9cd686650199acbc6d67387e2f31827f1a1e0f6f61b0418fbe5a585d91cca919",
+ "frequency_hz": 10000,
+ "fade_ms": 15.0,
+ "rates": {
+  "44100-q2q0": {
+   "swell_db": 3.47,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.961,
+   "fade_samples": 662,
+   "switch_sample": 44096,
+   "block": 64
+  },
+  "44100-q0q2": {
+   "swell_db": 3.205,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.671,
+   "fade_samples": 662,
+   "switch_sample": 44096,
+   "block": 64
+  },
+  "44100-q1q2": {
+   "swell_db": 3.207,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.672,
+   "fade_samples": 662,
+   "switch_sample": 44096,
+   "block": 64
+  },
+  "48000-q2q0": {
+   "swell_db": 3.509,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.968,
+   "fade_samples": 720,
+   "switch_sample": 48000,
+   "block": 64
+  },
+  "48000-q0q2": {
+   "swell_db": 3.27,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.713,
+   "fade_samples": 720,
+   "switch_sample": 48000,
+   "block": 64
+  },
+  "48000-q1q2": {
+   "swell_db": 3.27,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.714,
+   "fade_samples": 720,
+   "switch_sample": 48000,
+   "block": 64
+  },
+  "96000-q2q0": {
+   "swell_db": 3.734,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.998,
+   "fade_samples": 1440,
+   "switch_sample": 96000,
+   "block": 64
+  },
+  "96000-q0q2": {
+   "swell_db": 3.489,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.707,
+   "fade_samples": 1440,
+   "switch_sample": 96000,
+   "block": 64
+  },
+  "96000-q1q2": {
+   "swell_db": 3.488,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.706,
+   "fade_samples": 1440,
+   "switch_sample": 96000,
+   "block": 64
+  },
+  "192000-q2q0": {
+   "swell_db": 3.725,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.99,
+   "fade_samples": 2880,
+   "switch_sample": 192000,
+   "block": 64
+  },
+  "192000-q0q2": {
+   "swell_db": 3.677,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.942,
+   "fade_samples": 2880,
+   "switch_sample": 192000,
+   "block": 64
+  },
+  "192000-q1q2": {
+   "swell_db": 3.676,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.941,
+   "fade_samples": 2880,
+   "switch_sample": 192000,
+   "block": 64
+  }
+ },
+ "blocks": {
+  "block32-q2q0": {
+   "swell_db": 3.514,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.968,
+   "fade_samples": 720,
+   "switch_sample": 48128,
+   "block": 32,
+   "slack_samples": 64
+  },
+  "block128-q2q0": {
+   "swell_db": 3.499,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.968,
+   "fade_samples": 720,
+   "switch_sample": 48128,
+   "block": 128,
+   "slack_samples": 256
+  },
+  "block512-q2q0": {
+   "swell_db": 3.376,
+   "peak_dbfs": -0.175,
+   "pre_rms_dbfs": -5.968,
+   "fade_samples": 720,
+   "switch_sample": 48128,
+   "block": 512,
+   "slack_samples": 1024
+  },
+  "block1024-q2q0": {
+   "swell_db": 3.018,
+   "peak_dbfs": -0.177,
+   "pre_rms_dbfs": -5.968,
+   "fade_samples": 720,
+   "switch_sample": 48128,
+   "block": 1024,
+   "slack_samples": 2048
+  }
+ }
+}

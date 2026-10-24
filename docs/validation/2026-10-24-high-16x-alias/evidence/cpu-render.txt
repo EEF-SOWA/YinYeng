@@ -1,0 +1,42 @@
+# 16x tier CPU cost, product renderer (YinYengQualityRender, Release, WDF ON)
+
+Binary: /tmp/yinyeng-16x-build/YinYengQualityRender
+SHA256: 9835f70a0fb2d69780905e33677efac2909b298df14ff4d5cfb54064698e371d
+Machine: Apple M1 Ultra, macOS 15.7.9
+Signal: 1 kHz sine, yin 0.7 / yang 0.5, mix 1.0, auto-gain off
+Renderer is single-threaded; "user" time below is one core's CPU time.
+
+## 48 kHz, fixed 64-sample blocks, 960000 samples (20.0 s audio)
+
+command: /usr/bin/time -p YinYengQualityRender --sample-rate 48000 --block-pattern 64 \
+         --duration-samples 960000 --fixture sine --frequency-hz 1000 --quality <tier>
+
+| tier   | user s | realtime factor | one-core CPU |
+|--------|-------:|----------------:|-------------:|
+| Eco    |   1.99 |           10.05 |        9.95 % |
+| Normal |   2.01 |            9.95 |       10.05 % |
+| High   |   7.81 |            2.56 |       39.0  % |
+
+High / Normal CPU ratio: 3.89x
+
+## 48 kHz / 96 kHz, block pattern 64,127,256, 20.0 s audio
+
+| rate  | tier   | user s | realtime factor | one-core CPU |
+|------:|--------|-------:|----------------:|-------------:|
+| 48000 | Eco    |   2.00 |           10.00 |       10.0 % |
+| 48000 | Normal |   2.00 |           10.00 |       10.0 % |
+| 48000 | High   |   7.76 |            2.58 |       38.8 % |
+| 96000 | Eco    |   2.05 |            9.75 |       10.3 % |
+| 96000 | Normal |   2.06 |            9.70 |       10.3 % |
+| 96000 | High   |   7.85 |            2.55 |       39.2 % |
+
+## 192 kHz, fixed 64-sample blocks, 960000 samples (5.0 s audio)
+
+| tier   | user s | realtime factor | one-core CPU |
+|--------|-------:|----------------:|-------------:|
+| Eco    |   1.02 |            4.90 |       20.4 % |
+| Normal |   1.02 |            4.90 |       20.4 % |
+| High   |   1.99 |            2.51 |       39.9 % |
+
+High holds a fixed internal rate (768 kHz: 48 kHz x16, 96 kHz x8, 192 kHz x4), so its
+cost is flat across host rates, while Eco/Normal scale with the host rate.

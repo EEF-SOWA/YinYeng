@@ -1,0 +1,290 @@
+[
+ {
+  "case": "yang-stereo-ctl-q0-5000",
+  "identical": false,
+  "max_abs_diff": 0.00015693902969360352,
+  "rms_diff": 3.5128194165019356e-05,
+  "left_rms": 0.6674840868721647,
+  "right_rms": 0.6674825950586358
+ },
+ {
+  "case": "yang-stereo-ctl-q1-5000",
+  "identical": false,
+  "max_abs_diff": 0.0001563429832458496,
+  "rms_diff": 3.497357191522642e-05,
+  "left_rms": 0.667655457716387,
+  "right_rms": 0.6676541059419187
+ },
+ {
+  "case": "yang-stereo-ctl-q2-5000",
+  "identical": false,
+  "max_abs_diff": 0.0001831650733947754,
+  "rms_diff": 3.759211037448501e-05,
+  "left_rms": 0.66388713426983,
+  "right_rms": 0.6638843528598992
+ },
+ {
+  "case": "yang-stereo-q0-q1-5000",
+  "identical": false,
+  "max_abs_diff": 0.00015693902969360352,
+  "rms_diff": 4.545171414259065e-05,
+  "left_rms": 0.669460768275655,
+  "right_rms": 0.669458432971522
+ },
+ {
+  "case": "yang-stereo-q0-q2-5000",
+  "identical": false,
+  "max_abs_diff": 0.00018268823623657227,
+  "rms_diff": 4.726614570654823e-05,
+  "left_rms": 0.6675807558760386,
+  "right_rms": 0.6675775065870941
+ },
+ {
+  "case": "yang-stereo-q1-q0-5000",
+  "identical": false,
+  "max_abs_diff": 0.00015676021575927734,
+  "rms_diff": 4.544561897823201e-05,
+  "left_rms": 0.6694624495726902,
+  "right_rms": 0.6694601102489961
+ },
+ {
+  "case": "yang-stereo-q1-q2-5000",
+  "identical": false,
+  "max_abs_diff": 0.00018268823623657227,
+  "rms_diff": 4.72364080196864e-05,
+  "left_rms": 0.66766687399149,
+  "right_rms": 0.6676636136086352
+ },
+ {
+  "case": "yang-stereo-q2-q0-5000",
+  "identical": false,
+  "max_abs_diff": 0.0001831650733947754,
+  "rms_diff": 4.7262076988327005e-05,
+  "left_rms": 0.6675506604324789,
+  "right_rms": 0.6675474122859353
+ },
+ {
+  "case": "yang-stereo-q2-q1-5000",
+  "identical": false,
+  "max_abs_diff": 0.0001831650733947754,
+  "rms_diff": 4.723832411551131e-05,
+  "left_rms": 0.6676351056595137,
+  "right_rms": 0.667631850437958
+ },
+ {
+  "case": "yang-stereo-ctl-q0-7400",
+  "identical": false,
+  "max_abs_diff": 0.0001023411750793457,
+  "rms_diff": 2.993415859560542e-05,
+  "left_rms": 0.6682435846946739,
+  "right_rms": 0.6682436604856613
+ },
+ {
+  "case": "yang-stereo-ctl-q1-7400",
+  "identical": false,
+  "max_abs_diff": 0.0001023709774017334,
+  "rms_diff": 2.9818187858526808e-05,
+  "left_rms": 0.6681097352569701,
+  "right_rms": 0.6681098023623385
+ },
+ {
+  "case": "yang-stereo-ctl-q2-7400",
+  "identical": false,
+  "max_abs_diff": 0.00010976195335388184,
+  "rms_diff": 3.221541116168603e-05,
+  "left_rms": 0.6677245672833368,
+  "right_rms": 0.6677238866377292
+ },
+ {
+  "case": "yang-stereo-q0-q1-7400",
+  "identical": false,
+  "max_abs_diff": 0.0001023411750793457,
+  "rms_diff": 3.659619325027776e-05,
+  "left_rms": 0.6696302720405378,
+  "right_rms": 0.6696292954349117
+ },
+ {
+  "case": "yang-stereo-q0-q2-7400",
+  "identical": false,
+  "max_abs_diff": 0.00010949373245239258,
+  "rms_diff": 3.833194775850785e-05,
+  "left_rms": 0.6694409946197225,
+  "right_rms": 0.6694395310329987
+ },
+ {
+  "case": "yang-stereo-q1-q0-7400",
+  "identical": false,
+  "max_abs_diff": 0.00010246038436889648,
+  "rms_diff": 3.665265060669228e-05,
+  "left_rms": 0.6696289022254621,
+  "right_rms": 0.6696279274868385
+ },
+ {
+  "case": "yang-stereo-q1-q2-7400",
+  "identical": false,
+  "max_abs_diff": 0.00010949373245239258,
+  "rms_diff": 3.841303768670124e-05,
+  "left_rms": 0.6693755549997542,
+  "right_rms": 0.6693740946975832
+ },
+ {
+  "case": "yang-stereo-q2-q0-7400",
+  "identical": false,
+  "max_abs_diff": 0.00010976195335388184,
+  "rms_diff": 3.838255932630366e-05,
+  "left_rms": 0.669439474578646,
+  "right_rms": 0.6694380124057375
+ },
+ {
+  "case": "yang-stereo-q2-q1-7400",
+  "identical": false,
+  "max_abs_diff": 0.00010976195335388184,
+  "rms_diff": 3.840977266999271e-05,
+  "left_rms": 0.6693753336732595,
+  "right_rms": 0.6693738729433376
+ },
+ {
+  "case": "yang-stereo-ctl-q0-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016963481903076172,
+  "rms_diff": 4.779301240276052e-05,
+  "left_rms": 0.6688228600926234,
+  "right_rms": 0.668821854821753
+ },
+ {
+  "case": "yang-stereo-ctl-q1-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016936659812927246,
+  "rms_diff": 4.771080637061581e-05,
+  "left_rms": 0.6687468440757875,
+  "right_rms": 0.6687459240612359
+ },
+ {
+  "case": "yang-stereo-ctl-q2-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016775727272033691,
+  "rms_diff": 4.8737204297265544e-05,
+  "left_rms": 0.6714324081913008,
+  "right_rms": 0.6714320737880937
+ },
+ {
+  "case": "yang-stereo-q0-q1-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016963481903076172,
+  "rms_diff": 5.716929538689622e-05,
+  "left_rms": 0.6697429477620902,
+  "right_rms": 0.6697412926746121
+ },
+ {
+  "case": "yang-stereo-q0-q2-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016963481903076172,
+  "rms_diff": 5.792654360575426e-05,
+  "left_rms": 0.6709680500836763,
+  "right_rms": 0.6709664469960028
+ },
+ {
+  "case": "yang-stereo-q1-q0-10000",
+  "identical": false,
+  "max_abs_diff": 0.0001697838306427002,
+  "rms_diff": 5.7182598917516305e-05,
+  "left_rms": 0.6697422098037349,
+  "right_rms": 0.6697405547035294
+ },
+ {
+  "case": "yang-stereo-q1-q2-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016936659812927246,
+  "rms_diff": 5.791506730180162e-05,
+  "left_rms": 0.6709300078020644,
+  "right_rms": 0.6709284119748173
+ },
+ {
+  "case": "yang-stereo-q2-q0-10000",
+  "identical": false,
+  "max_abs_diff": 0.0001697838306427002,
+  "rms_diff": 5.794108208258621e-05,
+  "left_rms": 0.6709951088408297,
+  "right_rms": 0.670993506003037
+ },
+ {
+  "case": "yang-stereo-q2-q1-10000",
+  "identical": false,
+  "max_abs_diff": 0.00016945600509643555,
+  "rms_diff": 5.791659125876989e-05,
+  "left_rms": 0.670957805152021,
+  "right_rms": 0.6709562096298527
+ },
+ {
+  "case": "yang-stereo-ctl-q0-1000",
+  "identical": false,
+  "max_abs_diff": 0.0002814849722199142,
+  "rms_diff": 3.861944824659617e-05,
+  "left_rms": 0.6696959568729864,
+  "right_rms": 0.6696944803486333
+ },
+ {
+  "case": "yang-stereo-ctl-q1-1000",
+  "identical": false,
+  "max_abs_diff": 0.00028161899535916746,
+  "rms_diff": 3.8649996081473355e-05,
+  "left_rms": 0.6696949566679882,
+  "right_rms": 0.6696934871147264
+ },
+ {
+  "case": "yang-stereo-ctl-q2-1000",
+  "identical": false,
+  "max_abs_diff": 0.00028129667043685913,
+  "rms_diff": 3.88596256187178e-05,
+  "left_rms": 0.6628834307004555,
+  "right_rms": 0.662881957310827
+ },
+ {
+  "case": "yang-stereo-q0-q1-1000",
+  "identical": false,
+  "max_abs_diff": 0.0002814849722199142,
+  "rms_diff": 5.391727918528473e-05,
+  "left_rms": 0.6705448452243391,
+  "right_rms": 0.6705427499182852
+ },
+ {
+  "case": "yang-stereo-q0-q2-1000",
+  "identical": false,
+  "max_abs_diff": 0.0002814849722199142,
+  "rms_diff": 5.4023109771860846e-05,
+  "left_rms": 0.6671985481888065,
+  "right_rms": 0.6671963346703386
+ },
+ {
+  "case": "yang-stereo-q1-q0-1000",
+  "identical": false,
+  "max_abs_diff": 0.00028161899535916746,
+  "rms_diff": 5.392833373980238e-05,
+  "left_rms": 0.6705448223059884,
+  "right_rms": 0.6705427263956304
+ },
+ {
+  "case": "yang-stereo-q1-q2-1000",
+  "identical": false,
+  "max_abs_diff": 0.00028161899535916746,
+  "rms_diff": 5.4043990042584336e-05,
+  "left_rms": 0.6671980157196412,
+  "right_rms": 0.6671958012406408
+ },
+ {
+  "case": "yang-stereo-q2-q0-1000",
+  "identical": false,
+  "max_abs_diff": 0.00028129667043685913,
+  "rms_diff": 5.4027324545496695e-05,
+  "left_rms": 0.667130006639282,
+  "right_rms": 0.6671278043052339
+ },
+ {
+  "case": "yang-stereo-q2-q1-1000",
+  "identical": false,
+  "max_abs_diff": 0.0002814151666825637,
+  "rms_diff": 5.403717426290334e-05,
+  "left_rms": 0.6671294962500184,
+  "right_rms": 0.667127293583864
+ }
+]
