@@ -1,0 +1,97 @@
+diff --git a/Dsp/Oversampling.h b/Dsp/Oversampling.h
+index aa3743f..3d33116 100644
+--- a/Dsp/Oversampling.h
++++ b/Dsp/Oversampling.h
+@@ -19,6 +19,7 @@ namespace eon {
+ //   stage 0 (fs <-> 2fs):  N=71  -> -65 dB stopband
+ //   stage 1 (2fs <-> 4fs): N=47  -> -42 dB
+ //   stage 2 (4fs <-> 8fs): N=35  -> -31 dB
++//   stage 3 (8fs <-> 16fs): N=35 -> -31 dB
+ //
+ // The strongest filter sits at the lowest rate where aliasing would fold
+ // straight back into the audio band. Polyphase decomposition (verified to
+@@ -167,13 +168,14 @@ struct HalfBand2x
+     }
+ };
+ 
+-// Cascaded 2x stages -> 2x / 4x / 8x. Stage order matters: index 0 is the
++// Cascaded 2x stages -> 2x / 4x / 8x / 16x. Stage order matters: index 0 is the
+ // strongest filter (lowest rate). Upsample applies 0->N, downsample N->0.
+ struct Oversampler
+ {
+     HalfBand2x<HbTaps71> s0;
+     HalfBand2x<HbTaps47> s1;
+     HalfBand2x<HbTaps35> s2;
++    HalfBand2x<HbTaps35> s3;
+     HalfBand2x<HbTaps51> s0e;              // used when ecoStage0 is set
+     int stages = 2;                        // default 4x
+     int capacity = 0;                      // largest host-rate block accepted
+@@ -181,13 +183,14 @@ struct Oversampler
+     HalfBand2x<HbTaps71> down0;
+     HalfBand2x<HbTaps47> down1;
+     HalfBand2x<HbTaps35> down2;
++    HalfBand2x<HbTaps35> down3;
+     HalfBand2x<HbTaps51> down0e;
+ 
+     // Swap stage 0 (the strongest, most expensive filter) for the 51-tap eco
+     // set in both directions. Leave false for the full -65 dB stage.
+     bool ecoStage0 = false;
+ 
+-    void setStages (int s) { stages = std::clamp (s, 1, 3); }
++    void setStages (int s) { stages = std::clamp (s, 1, 4); }
+     int  factor() const { return 1 << stages; }
+ 
+     void prepare (int maxBlock)
+@@ -196,6 +199,7 @@ struct Oversampler
+         s0e.init(); down0e.init();
+         s1.init(); down1.init();
+         s2.init(); down2.init();
++        s3.init(); down3.init();
+         capacity = std::max (0, maxBlock);
+         tmp.assign  ((size_t) capacity * 8u + 8u, 0.0f);
+         tmp2.assign ((size_t) capacity * 8u + 8u, 0.0f);
+@@ -206,6 +210,7 @@ struct Oversampler
+         s0e.reset(); down0e.reset();
+         s1.reset(); down1.reset();
+         s2.reset(); down2.reset();
++        s3.reset(); down3.reset();
+     }
+ 
+     // in[n] -> out[n * factor()]; `out` must hold n * factor() floats and
+@@ -220,12 +225,13 @@ struct Oversampler
+             return;
+         }
+         upStage (in, n, tmp.data(), 0);
+-        const float* src = tmp.data();      // only used when stages == 3
++        const float* src = tmp.data();
+         for (int s = 1; s < stages; ++s)
+         {
+             const bool last = (s == stages - 1);
+-            upStage (src, n << s, last ? out : tmp2.data(), s);
+-            src = tmp2.data();
++            float* dst = last ? out : ((s & 1) ? tmp2.data() : tmp.data());
++            upStage (src, n << s, dst, s);
++            src = dst;
+         }
+     }
+ 
+@@ -236,7 +242,8 @@ struct Oversampler
+             double e, o;
+             if (stage == 0)      { if (ecoStage0) s0e.up (in[i], e, o); else s0.up (in[i], e, o); }
+             else if (stage == 1) s1.up (in[i], e, o);
+-            else                 s2.up (in[i], e, o);
++            else if (stage == 2) s2.up (in[i], e, o);
++            else                 s3.up (in[i], e, o);
+             out[2 * i] = (float) e; out[2 * i + 1] = (float) o;
+         }
+     }
+@@ -267,7 +274,8 @@ struct Oversampler
+             const double y = stage == 0 ? (ecoStage0 ? down0e.down (in[2 * i], in[2 * i + 1])
+                                                      : down0.down  (in[2 * i], in[2 * i + 1]))
+                            : stage == 1 ? down1.down (in[2 * i], in[2 * i + 1])
+-                                        : down2.down (in[2 * i], in[2 * i + 1]);
++                           : stage == 2 ? down2.down (in[2 * i], in[2 * i + 1])
++                                        : down3.down (in[2 * i], in[2 * i + 1]);
+             out[i] = (float) y;
+         }
+     }

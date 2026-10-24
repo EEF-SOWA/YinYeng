@@ -92,6 +92,59 @@ float adaaLogCosh(float t) noexcept {
     return a - 0.69314718055994531f + std::log1p(std::exp(-2.0f * a));
 }
 
+// Same in double, for the second-order drive-domain stencil: the three-point
+// divided difference divides by the squared step, so the float antiderivative
+// loses too many significant digits before the subtraction that cancels.
+double adaaLogCoshD(double t) noexcept {
+    const auto a = std::abs(t);
+    return a - 0.69314718055994531 + std::log1p(std::exp(-2.0 * a));
+}
+
+// Second antiderivative of tanh: G(t) = integral_0^t ln cosh(s) ds. It has no
+// closed form (dilogarithm family), so the operating range is covered by the
+// odd expansion G(t) = sign(t) * a^3 * P(a^2), a = |t|, fitted to the numeric
+// integral over a in [0, 2] (degree 11, max abs error 2.9e-9, which is -110 dB
+// through the divided difference). Past the fit range the curve is already
+// within 0.009 of the asymptotic 0.5 a^2 - a ln 2 + pi^2/24, and the dropped
+// tail is smooth enough that the second divided difference cancels it, so the
+// asymptotic branch is used there instead of extrapolating a polynomial.
+//
+// This is only needed for the drive-tanh ADAA-2 experiment (see the
+// YINYENG_DRIVE_ADAA2 knob); the shipped build compiles it away.
+#if YINYENG_DRIVE_ADAA2
+constexpr double kTanhAsymLn2 = 0.69314718055994531;
+constexpr double kTanhAsymPi2Over24 = 0.4112335167120566; // pi^2/24
+constexpr double kTanhFitSplit = 2.0;
+double adaaTanhSecondAntiderivative(double t) noexcept {
+    const auto a = std::abs(t);
+    const auto sign = t < 0.0 ? -1.0 : 1.0;
+    if (a > kTanhFitSplit) {
+        const auto ah = a;
+        return sign * (0.5 * ah * ah - ah * kTanhAsymLn2 + kTanhAsymPi2Over24);
+    }
+    const auto u = a * a;
+    // Horner in u = a^2, highest order first.
+    double q = -2.653635009237191e-10;
+    q = 7.030512053014213e-09 + u * q;
+    q = -8.542151818084404e-08 + u * q;
+    q = 6.416597071894384e-07 + u * q;
+    q = -3.433946430143726e-06 + u * q;
+    q = 1.458087090236079e-05 + u * q;
+    q = -5.447818208317888e-05 + u * q;
+    q = 1.973812319201097e-04 + u * q;
+    q = -7.490253798645520e-04 + u * q;
+    q = 3.174498232696279e-03 + u * q;
+    q = -1.666665988859020e-02 + u * q;
+    q = 1.666666717391461e-01 + u * q;
+    return sign * (a * a * a) * q;
+}
+// The residual the drive tanh is antialiasing, in the callable shape the
+// second-order stencil expects.
+double adaaTanhResidual(double x) noexcept {
+    return std::tanh(x);
+}
+#endif
+
 // Wave 3 grid-conduction bias memory. When a triode's grid is driven
 // positive relative to the cathode it conducts, charging the coupling
 // capacitor and shifting the stage's operating point negative; the charge
@@ -128,6 +181,17 @@ constexpr float kTriodeSatDrive = 1.2f;
 #define YINYENG_TRIODE_TRIM 0.55
 #endif
 constexpr float kTriodeSatTrim = static_cast<float>(YINYENG_TRIODE_TRIM);
+
+// Drive-tanh antialiasing order. The drive tanh is itself a nonlinearity and
+// the SOURCE of the harmonic ladder the downstream residuals amplify, but the
+// shipped build only band-limits it to first order (ln cosh divided
+// difference). 1 promotes it to the same second-order stencil the polynomial
+// residuals use. Diagnostic experiment knob: the default 0 keeps the shipped
+// first-order path bit-identical. Measured in
+// docs/validation/2026-10-23-yin-hot-experiments/REPORT.md.
+#ifndef YINYENG_DRIVE_ADAA2
+#define YINYENG_DRIVE_ADAA2 0
+#endif
 
 // Fundamental compensation for the YIN branch. The odd polynomial residual
 // 0.75x^3 + 0.25x^5 carries a fundamental term of 0.5625 A^2 + 0.15625 A^4
@@ -535,6 +599,26 @@ float HarmonicEngine::process(float input) noexcept {
     // measurably lowers the folded floor under every downstream stage.
     // When antialiasing is off the states still track the drive argument so
     // re-enabling never starts from stale history.
+    //
+    // The drive tanh is also the source of the high-order ladder the
+    // downstream residuals amplify, so first order is not automatically
+    // enough. YINYENG_DRIVE_ADAA2 promotes it to the second-order stencil;
+    // the default keeps the shipped first-order path bit-identical.
+#if YINYENG_DRIVE_ADAA2
+    const auto driveTanh = [this](float t, Adaa2State& adaaState, bool enabled) noexcept {
+        const auto direct = std::tanh(t);
+        if (!enabled) {
+            adaaState.x0 = adaaState.x1;
+            adaaState.x1 = static_cast<double>(t);
+            adaaState.antiderivativesValid = false;
+            return direct;
+        }
+        return antialiasResidual(adaaState, t, direct,
+                                 adaaTanhResidual,
+                                 adaaLogCoshD,
+                                 adaaTanhSecondAntiderivative);
+    };
+#else
     const auto driveTanh = [this](float t, AdaaState& adaaState, bool enabled) noexcept {
         const auto direct = std::tanh(t);
         if (!enabled) {
@@ -544,6 +628,7 @@ float HarmonicEngine::process(float input) noexcept {
         }
         return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
     };
+#endif
     // The YANG branch is driven separately so the odd-side experiment can be
     // swept without deepening the even stage. 0 applies the density gain to
     // both drives, 1 applies it to the YIN drive only.

@@ -105,11 +105,13 @@ private:
 
     struct ShapingState {
         float lowpass = 0.0f;
-        // Second-order Butterworth drive pre-filter state (transposed
-        // direct-form II): 12 dB/oct of ultrasonic rejection into the
-        // nonlinear branch, twice the former one-pole slope.
+        // Fourth-order Butterworth drive pre-filter state: two cascaded
+        // transposed direct-form II biquads, 24 dB/oct of ultrasonic
+        // rejection into the nonlinear branch.
         float driveLpZ1 = 0.0f;
         float driveLpZ2 = 0.0f;
+        float driveLpZ3 = 0.0f;
+        float driveLpZ4 = 0.0f;
         // Output-stage bandwidth limit (plate/transformer rolloff) applied
         // to the generated residual only; the dry path stays full-band.
         float plateLowpass = 0.0f;
@@ -133,13 +135,18 @@ private:
     LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
     float lowpassCoefficient = 0.0f;
-    // Second-order Butterworth drive pre-filter coefficients, computed in
-    // prepare() from the same adaptive cutoff law the one-pole used.
-    float driveLpB0 = 0.0f;
-    float driveLpB1 = 0.0f;
-    float driveLpB2 = 0.0f;
-    float driveLpA1 = 0.0f;
-    float driveLpA2 = 0.0f;
+    // Fourth-order Butterworth drive pre-filter coefficients (two cascaded
+    // biquads), computed in prepare() from the adaptive cutoff law.
+    float driveLp1B0 = 0.0f;
+    float driveLp1B1 = 0.0f;
+    float driveLp1B2 = 0.0f;
+    float driveLp1A1 = 0.0f;
+    float driveLp1A2 = 0.0f;
+    float driveLp2B0 = 0.0f;
+    float driveLp2B1 = 0.0f;
+    float driveLp2B2 = 0.0f;
+    float driveLp2A1 = 0.0f;
+    float driveLp2A2 = 0.0f;
     float plateLowpassCoefficient = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;

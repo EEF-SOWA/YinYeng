@@ -179,12 +179,23 @@ private:
         // Wave 3 triode push-pull saturation residual shares the same
         // first-order antialiasing treatment.
         AdaaState triode;
+#if YINYENG_DRIVE_ADAA2
+        // Second-order antialiasing state for the drive-domain tanh: the tanh
+        // is a nonlinearity whose own high-order harmonics fold at the
+        // oversampled Nyquist, and it is the source of the ladder the
+        // downstream residuals amplify, so it shares the Adaa2State machinery
+        // with the polynomial residuals under the experiment knob.
+        Adaa2State driveOdd;
+        Adaa2State driveEven;
+        Adaa2State driveCircuit;
+#else
         // Drive-domain ADAA-1 for the tanh saturation feeding each shaper:
         // the tanh itself is a nonlinearity and folds harmonics when evaluated
         // directly, so its output is interval-averaged like the residuals.
         AdaaState driveOdd;
         AdaaState driveEven;
         AdaaState driveCircuit;
+#endif
     };
     AdaaPair adaa{};
     bool antialias = true;

@@ -887,7 +887,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
     quality.setComponentID("quality");
     quality.setTitle("Processing quality");
-    quality.setTooltip("Eco, Normal and High trade CPU for oversampling headroom and alias rejection.");
+    quality.setTooltip("High is the default and uses the most CPU; Eco and Normal trade alias headroom for lower CPU.");
     quality.addItemList({ "ECO", "NORMAL", "HIGH" }, 1);
     quality.setWantsKeyboardFocus(true);
     addAndMakeVisible(quality);
@@ -1050,6 +1050,9 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
         advanceKnobMotion(elapsed);
     });
     startTimerHz(30);
+    // Set the initial tier wording before the first frame, so a 192 kHz host
+    // never shows "HIGH" as if it differed from Normal.
+    refreshQualityTierLabels();
 }
 
 YinYengAudioProcessorEditor::~YinYengAudioProcessorEditor() {
@@ -1241,6 +1244,30 @@ void YinYengAudioProcessorEditor::timerCallback() {
                                     + juce::String(safe, 1) + " dB",
                                 juce::dontSendNotification);
     refreshPresetSelection();
+    refreshQualityTierLabels();
+}
+
+void YinYengAudioProcessorEditor::refreshQualityTierLabels() {
+    const auto rate = processor.getSampleRate();
+    const auto normalStages = YinYengAudioProcessor::activeOversamplingStages(2, rate);
+    const auto highStages = YinYengAudioProcessor::activeOversamplingStages(4, rate);
+    const auto distinct = highStages != normalStages;
+
+    // The refresh timer runs at UI rate; only touch the combo when the host
+    // rate actually changed, so the control does not fight the attachment.
+    if (rate == lastQualityRate && distinct == lastHighDistinct)
+        return;
+
+    lastQualityRate = rate;
+    lastHighDistinct = distinct;
+
+    // Item IDs follow addItemList({ "ECO", "NORMAL", "HIGH" }, 1).
+    quality.changeItemText(3, distinct ? juce::String("HIGH") : juce::String("HIGH = NORMAL"));
+    quality.setTooltip(
+        distinct
+            ? juce::String("Eco, Normal and High trade CPU for oversampling headroom and alias rejection.")
+            : juce::String("At this host rate the oversampling stage cap puts HIGH on the same path as "
+                           "NORMAL, so it costs the same and sounds identical. ECO still differs."));
 }
 
 void YinYengAudioProcessorEditor::resized() {

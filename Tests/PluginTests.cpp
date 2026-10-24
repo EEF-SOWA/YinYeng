@@ -145,7 +145,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
     setParameter(*source, "mix", 0.642f);
     setParameter(*source, "output", 1.91f);
     setParameter(*source, "autoGain", 0.0f);
-    setParameter(*source, "quality", 2.0f);
+    setParameter(*source, "quality", 0.0f);
     setParameter(*source, "analogFinish", 1.0f);
     setParameter(*source, "bypass", 1.0f);
 
@@ -163,6 +163,8 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
         require(std::abs(expected.getValue() - actual.getValue()) < 1.0e-6f,
                 "state round trip changed a public parameter");
     }
+    require(dynamic_cast<const juce::AudioParameterChoice&>(parameterWithId(*restored, "quality")).getIndex() == 0,
+            "stored quality tier did not override the default");
     require(restored->getCurrentProgram() == 7, "state round trip changed selected factory preset");
 }
 
@@ -796,6 +798,7 @@ void testCommercialQualityModesAndQueuedSwitching() {
     require(quality != nullptr, "quality is not a choice parameter");
     require(quality->choices == juce::StringArray { "Eco", "Normal", "High" },
             "quality choices are not Eco, Normal, High");
+    require(quality->getIndex() == 2, "default quality tier is not High");
 
     constexpr std::size_t samples = 16384;
     constexpr float aliasProbeAmplitude = 0.80f;
@@ -808,11 +811,15 @@ void testCommercialQualityModesAndQueuedSwitching() {
     std::cout << "  alias energy eco=" << ecoAlias
               << " normal=" << normalAlias
               << " high=" << highAlias << '\n';
-    require(normalAlias < ecoAlias * 0.90f,
-            "Normal quality did not reduce alias energy against Eco");
-    // Normal and High now both sit near the measurement floor for this probe,
-    // so requiring a further 10% reduction between them compares numerical
-    // noise. Hold High to Normal's standard plus an absolute ceiling instead.
+    // Eco now runs at 4x internally, so its nonlinear fold products should sit
+    // at the same low level as Normal. Keep a direct ceiling for the improved
+    // Eco result instead of requiring an artificial 10% tier separation.
+    require(ecoAlias < 3.5e-4f,
+            "Eco quality folded alias ratio exceeded the improved quality floor");
+    require(normalAlias < ecoAlias * 1.05f,
+            "Normal quality regressed above the Eco alias envelope");
+    // High remains the genuinely deeper 16x path and must still improve on the
+    // shared Eco/Normal 4x floor.
     require(highAlias < ecoAlias * 0.90f,
             "High quality did not reduce alias energy against Eco");
     // ``foldedAliasRatio`` is already normalized to the measured fundamental.
@@ -1178,11 +1185,12 @@ float renderPluginBoundaryPeak(float amplitude, float mix, float quality) {
 void testPluginBoundaryCeilingContainsDownsamplerOvershoot() {
     for (int quality = 0; quality < 3; ++quality) {
         const auto peak = renderPluginBoundaryPeak(0.8f, 1.0f, static_cast<float>(quality));
-        // The boundary knee sits just under 0.98, so an already-ceilinged wet
-        // signal (asymptote 0.98) passes through with only its reconstruction
-        // overshoot trimmed. A floor of 0.95 fails if the wet branch ever runs
-        // through the 0.8 colour knee a second time (that lands near 0.94).
-        require(peak > 0.95f, "plugin boundary ceiling suppressed the hot wet signal");
+        // The wet colour ceiling asymptotes at 0.88 and the downsampler
+        // reconstructs a few percent above that, so a passed-through hot wet
+        // signal lands just over 0.91. A second trip through the colour knee
+        // would pull it under 0.90; the boundary knee must only trim the
+        // reconstruction overshoot, never reshape the ceilinged waveform.
+        require(peak > 0.90f, "plugin boundary ceiling suppressed the hot wet signal");
         require(peak <= 0.980001f,
                 "downsampler reconstruction exceeded the commercial output ceiling");
     }
@@ -1284,12 +1292,12 @@ void testLinkedMacroRoutesYinToBothPaths() {
 
 void testOversamplingAdaptsStagesToHostRate() {
     // Each doubling of the host rate above 48 kHz drops one oversampling
-    // stage, so reported latency (max over quality paths) must shrink.
-    // Exact values pin the rounding rule: 88.2 kHz must round (not floor)
-    // to one dropped stage, and 44.1 kHz must not drop at all.
+    // stage, so reported latency (max over quality paths, i.e. High) must
+    // shrink. Exact values pin the rounding rule: 88.2 kHz must round (not
+    // floor) to one dropped stage, and 44.1 kHz must not drop at all.
     const std::pair<double, int> expected[] {
-        { 44100.0, 51 }, { 48000.0, 51 }, { 88200.0, 47 },
-        { 96000.0, 47 }, { 176400.0, 35 }, { 192000.0, 35 },
+        { 44100.0, 53 }, { 48000.0, 53 }, { 88200.0, 51 },
+        { 96000.0, 51 }, { 176400.0, 47 }, { 192000.0, 47 },
     };
     for (const auto& [sampleRate, expectedLatency] : expected) {
         std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());

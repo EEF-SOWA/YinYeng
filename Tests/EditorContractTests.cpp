@@ -26,6 +26,13 @@ struct EditorTestAccess {
             smallest = juce::jmin(smallest, caption.size);
         return smallest;
     }
+    static juce::String qualityItemText(const YinYengAudioProcessorEditor& editor, int index) {
+        return editor.quality.getItemText(index);
+    }
+    // ComboBox::getTooltip() is not const in JUCE 8.
+    static juce::String qualityTooltip(YinYengAudioProcessorEditor& editor) {
+        return editor.quality.getTooltip();
+    }
 };
 
 namespace {
@@ -410,6 +417,56 @@ void testKnobMotionEasesSettlesAndLeavesParametersAlone() {
     require(std::abs(processor.parameters.getRawParameterValue("yin")->load() - static_cast<float>(yin->getValue())) < 1.0e-6f,
             "knob motion altered the parameter");
 }
+
+// Three doublings above 48 kHz (384 kHz) the stage cap pulls Normal and High
+// onto the same single stage, so High renders bit-identical output. The combo
+// must say so instead of implying a CPU/sound difference that does not exist.
+void testQualityTierLabelFollowsHostRate() {
+    require(YinYengAudioProcessor::activeOversamplingStages(2, 48000.0) == 2,
+            "Normal should run two stages at 48 kHz");
+    require(YinYengAudioProcessor::activeOversamplingStages(4, 48000.0) == 4,
+            "High should run four stages at 48 kHz");
+    require(YinYengAudioProcessor::activeOversamplingStages(2, 96000.0) == 1
+                && YinYengAudioProcessor::activeOversamplingStages(4, 96000.0) == 3,
+            "96 kHz should keep High distinct from Normal");
+    require(YinYengAudioProcessor::activeOversamplingStages(2, 192000.0) == 1
+                && YinYengAudioProcessor::activeOversamplingStages(4, 192000.0) == 2,
+            "192 kHz should still keep High one stage above Normal");
+    require(YinYengAudioProcessor::activeOversamplingStages(2, 384000.0) == 1
+                && YinYengAudioProcessor::activeOversamplingStages(4, 384000.0) == 1,
+            "384 kHz should collapse Normal and High onto one stage");
+    require(YinYengAudioProcessor::activeOversamplingStages(2, 0.0) == 2,
+            "a non-finite or unset rate should fall back to the 48 kHz tuning");
+
+    YinYengAudioProcessor processor;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
+    require(editor != nullptr, "the processor did not create an editor");
+    auto& typed = static_cast<YinYengAudioProcessorEditor&>(*editor);
+
+    // A host announces the rate through setRateAndBufferSizeDetails before
+    // prepareToPlay; getSampleRate() reads that, so the test must do it too.
+    processor.setRateAndBufferSizeDetails(48000.0, 256);
+    processor.prepareToPlay(48000.0, 256);
+    EditorTestAccess::tick(typed);
+    require(EditorTestAccess::qualityItemText(typed, 2) == "HIGH",
+            "48 kHz should label the third tier plainly");
+    require(EditorTestAccess::qualityTooltip(typed).containsIgnoreCase("alias"),
+            "the tooltip should still describe the alias trade at 48 kHz");
+
+    processor.setRateAndBufferSizeDetails(384000.0, 256);
+    processor.prepareToPlay(384000.0, 256);
+    EditorTestAccess::tick(typed);
+    require(EditorTestAccess::qualityItemText(typed, 2) == "HIGH = NORMAL",
+            "384 kHz should mark High as identical to Normal");
+    require(EditorTestAccess::qualityTooltip(typed).containsIgnoreCase("same path"),
+            "the tooltip should explain the collapsed tiers at 384 kHz");
+
+    processor.setRateAndBufferSizeDetails(48000.0, 256);
+    processor.prepareToPlay(48000.0, 256);
+    EditorTestAccess::tick(typed);
+    require(EditorTestAccess::qualityItemText(typed, 2) == "HIGH",
+            "the label should return to plain HIGH when the rate drops back");
+}
 }
 
 int main() {
@@ -425,6 +482,7 @@ int main() {
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testLayoutSpacingIsUniform();
     testKnobMotionEasesSettlesAndLeavesParametersAlone();
+    testQualityTierLabelFollowsHostRate();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

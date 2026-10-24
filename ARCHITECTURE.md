@@ -7,11 +7,11 @@ automation, oversampling, state serialization, and the editor.
 ```mermaid
 flowchart LR
     H[DAW / JUCE host] --> P[PluginProcessor]
-    P --> O[eon::Oversampler 2x/4x/8x, SR-adaptive]
+    P --> O[eon::Oversampler 2x-16x, SR-adaptive]
     O --> I[Input trim + 10 ms parameter smoothing]
     I --> B[Low-band protection: driven minus 200 Hz LP x0.72]
     B --> T[Fast/slow envelope transient control]
-    T --> D[Butterworth drive lowpass, rate-scaled 12-18 kHz]
+    T --> D[4th-order Butterworth drive lowpass, rate-scaled 12-16 kHz]
     D --> E[HarmonicEngine: shared ADAA tanh drive]
     E --> YIN[YIN: x^3/x^5 odd poly + push-pull triode]
     E --> YANG[YANG: x^2/x^4 even poly + WDF diode cascade]
@@ -56,16 +56,35 @@ flowchart LR
 
 ## Oversampling and quality tiers
 
-Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
+Quality paths run Eco/Normal/High = nominal 2/2/4 cascaded half-band
 stages from the pinned eon-platform eon::Oversampler (v0.1.6-yinyeng2, 4-lane
-half-band FIR;
-eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
-QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
-(round(log2(SR/48k)), clamped to >=1) so the 2- and 3-stage paths keep an
-internal rate near their 48 kHz value at 96/192 kHz; eco (already 1
-stage) cannot drop further, so its internal rate doubles with the host.
+half-band FIR). Eco uses the lighter 51-tap stage-0 bank while Normal uses the
+full 71-tap bank; both process nonlinear content at 4x internally, removing
+the dominant Eco 2x fold products. High
+runs 16x at 48 kHz, the depth its audible-band alias floor needs: at 8x a hot
+7.4 kHz YIN tone measures -58.1 dB and 10 kHz -58.5 dB, short of the -60 dB
+contract. QualityPath::prepare
+drops one stage per host-rate doubling above 48 kHz (round(log2(SR/48k)),
+clamped to >=1) so each path keeps an internal rate near its 48 kHz value.
+The quality parameter defaults to High (2026-10-24) so a new instance starts on
+the only tier that meets the -60 dB alias contract; Eco and Normal stay
+selectable for CPU, and a saved session restores the tier it stored.
+
+| host rate | Eco | Normal | High |
+|---|---:|---:|---:|
+| 44.1 / 48 kHz | 2 stages (4x) | 2 (4x) | 4 (16x) |
+| 88.2 / 96 kHz | 1 (2x) | 1 (2x) | 3 (8x) |
+| 176.4 / 192 kHz | 1 (2x) | 1 (2x) | 2 (4x) |
+| 384 kHz | 1 (2x) | 1 (2x) | 1 (2x) |
+
+At 384 kHz the shift is 3, so **all three tiers clamp to one stage and Normal
+and High render bit-identical output.** Eco and Normal share a stage count at
+every rate and differ only through the 51-tap stage-0 bank. The quality
+selector is not a voicing control where the paths coincide; this is intended
+stage-count behaviour, not a defect, and any UI or documentation claim that
+High is deeper there would be false.
 Reported latency is the cross-tier
-maximum, equalised by per-path compensation delays: 51/47/35 samples at
+maximum, equalised by per-path compensation delays: 53/51/47 samples at
 48/96/192 kHz. Switching between tiers runs a 15 ms equal-power
 crossfade, primed from a bounded input-history replay on the audio
 thread.

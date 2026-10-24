@@ -10,18 +10,26 @@ float getParam(const juce::AudioProcessorValueTreeState& state, const char* id) 
 }
 }
 
-YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages)
-    : stages(oversamplingStages) {}
+YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages, bool useEcoStage0Filter)
+    : stages(oversamplingStages), useEcoStage0(useEcoStage0Filter) {}
+
+int YinYengAudioProcessor::activeOversamplingStages(int nominalStages, double sampleRate) noexcept {
+    const auto safeRate = sampleRate > 0.0 && std::isfinite(sampleRate) ? sampleRate : 48000.0;
+    const int shift = juce::jmax(0, juce::roundToInt(std::log2(juce::jmax(1.0, safeRate) / 48000.0)));
+    return juce::jlimit(1, 4, nominalStages - shift);
+}
 
 void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlockSize, int channels) {
     // Drop one oversampling stage per doubling of the host rate above 48 kHz:
     // the internal rate stays near the tier's 48 kHz value, so the DSP sounds
     // the same at 96/192 kHz without paying for a deeper oversample.
-    const int shift = juce::jmax(0, juce::roundToInt(std::log2(juce::jmax(1.0, sampleRate) / 48000.0)));
-    activeStages = static_cast<std::size_t>(juce::jlimit(1, 3, static_cast<int>(stages) - shift));
-    const bool ecoStage0 = stages == 1;
-    osL.ecoStage0 = ecoStage0;
-    osR.ecoStage0 = ecoStage0;
+    activeStages = static_cast<std::size_t>(
+        activeOversamplingStages(static_cast<int>(stages), sampleRate));
+    // Eco uses the lighter 51-tap stage-0 bank only after its internal rate
+    // has been raised to 4x; the rate change removes nonlinear fold products,
+    // while this bank preserves a modest CPU distinction from Normal.
+    osL.ecoStage0 = useEcoStage0;
+    osR.ecoStage0 = useEcoStage0;
     osL.setStages(static_cast<int>(activeStages));
     osR.setStages(static_cast<int>(activeStages));
     osL.prepare(maxBlockSize);
@@ -97,7 +105,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::creat
     result.push_back(std::make_unique<Float>("mix", "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 1.0f));
     result.push_back(std::make_unique<Float>("output", "Output", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f, "dB"));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("autoGain", "Auto Gain", true));
-    result.push_back(std::make_unique<juce::AudioParameterChoice>("quality", "Quality", juce::StringArray { "Eco", "Normal", "High" }, 1));
+    result.push_back(std::make_unique<juce::AudioParameterChoice>("quality", "Quality", juce::StringArray { "Eco", "Normal", "High" }, 2));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("analogFinish", "Analog Finish", false));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("bypass", "Bypass", false));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("link", "Link", false));
@@ -269,7 +277,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     }
 
     // The quality path's downsampler is outside the core DSP ceiling and can
-    // reconstruct a narrow peak a few percent above the bounded 2x signal.
+    // reconstruct a narrow peak a few percent above the bounded wet signal.
     // Catch that interpolation overshoot before the bypass blend; a true
     // bypass therefore remains a unity dry path, while processed output keeps
     // the same wet-branch ceiling as the standalone DSP.

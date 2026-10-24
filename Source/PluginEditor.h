@@ -115,6 +115,11 @@ private:
 
     void timerCallback() override;
     void paintStaticLayer(juce::Graphics&);
+    // Above roughly 136 kHz host rate the oversampling stage cap collapses
+    // Normal and High onto the same path, so the combo must not imply a
+    // difference that is not there. Called from the refresh timer; the cached
+    // rate/stage pair keeps it a no-op unless the host rate actually changed.
+    void refreshQualityTierLabels();
     void syncKnobMotion();
     void advanceKnobMotion(double elapsedSeconds);
     bool isKnobMotionActive() const;
@@ -194,6 +199,9 @@ private:
     int lastProgram = -1;
     static constexpr int userPresetSentinel = -2;
     static constexpr int userPresetIdBase = 1000;
+    // -1 forces the first refreshQualityTierLabels() call to do the work.
+    double lastQualityRate = -1.0;
+    bool lastHighDistinct = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)
 };

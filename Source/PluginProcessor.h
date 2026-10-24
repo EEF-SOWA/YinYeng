@@ -104,10 +104,18 @@ public:
     bool loadUserPreset(const juce::String& name);
     juce::StringArray listUserPresets() const;
 
+    // Effective oversampling stage count a nominal tier actually runs at a
+    // given host rate. prepare() drops one stage per host-rate doubling above
+    // 48 kHz, clamped to >= 1, so at 384 kHz (three doublings) every tier
+    // collapses onto a single stage and Normal and High render bit-identical
+    // output. The editor uses this to avoid promising a difference that does
+    // not exist. Single source of truth - QualityPath::prepare calls it too.
+    static int activeOversamplingStages(int nominalStages, double sampleRate) noexcept;
+
 private:
     friend struct PluginTestAccess;
     struct QualityPath {
-        explicit QualityPath(std::size_t stages);
+        explicit QualityPath(std::size_t stages, bool useEcoStage0 = false);
 
         void prepare(double sampleRate, int maxBlockSize, int channels);
         void reset();
@@ -115,6 +123,7 @@ private:
                      int numSamples, int channels, const yinyeng::Parameters& values);
 
         std::size_t stages = 1;
+        bool useEcoStage0 = false;
         // Effective stage count after sample-rate adaptation. prepare() drops
         // one stage per doubling of the host rate above 48 kHz so the internal
         // DSP rate (and its harmonic behaviour) stays near the 48 kHz tuning.
@@ -146,9 +155,15 @@ private:
     static std::pair<float, float> equalPowerGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
 
-    QualityPath ecoPath { 1 };
-    QualityPath normalPath { 2 };
-    QualityPath highPath { 3 };
+    // Eco now uses 4x internal processing with the cheaper stage-0 bank.
+    // This removes the dominant 2x nonlinear fold while retaining a CPU tier
+    // below Normal's full stage-0 filter.
+    QualityPath ecoPath { 2, true };
+    QualityPath normalPath { 2, false };
+    // High runs 16x so its internal rate stays near 768 kHz at every host
+    // rate; that is what puts the yin-hot fold floor inside the audible band
+    // under the -60 dB T3 bar where 4x and 8x miss it.
+    QualityPath highPath { 4 };
     std::array<QualityPath*, 3> qualityPaths { &ecoPath, &normalPath, &highPath };
     juce::AudioBuffer<float> inputScratch;
     juce::AudioBuffer<float> outputScratch;
@@ -161,9 +176,9 @@ private:
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
     int inputHistorySize = 0;
-    int activeQuality = 1;
-    int transitionFrom = 1;
-    int transitionTo = 1;
+    int activeQuality = 2;
+    int transitionFrom = 2;
+    int transitionTo = 2;
     int transitionSamples = 1;
     int transitionPosition = 0;
     int pendingQuality = -1;

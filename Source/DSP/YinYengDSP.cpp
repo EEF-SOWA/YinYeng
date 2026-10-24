@@ -73,11 +73,16 @@ float multiplyFinite(float value, float gain) noexcept {
 // Wet-branch colour ceiling. Auto Gain-off saturation previously peaked around
 // 1.22 on hot tones, so the driven branch is bounded by a slope-matched tanh
 // knee: perfectly transparent at or below 0.8, C1-continuous at the knee, and
-// asymptotically limited to 0.98 with no lookahead, delay, or gain smoothing.
+// asymptotically limited to 0.88 with no lookahead, delay, or gain smoothing.
 // It is applied after output trim but before Mix so a parallel blend does not
 // make the dry and wet waveforms create a new limiter distortion product.
+// 0.88 is measured, not cosmetic: the downsampler reconstructs about 10 % of
+// overshoot on a flattened peak, so the previous 0.98 asymptote left the
+// host-rate boundary ceiling clipping hot YANG and folding the 3rd harmonic
+// of a 10 kHz tone back into the band (-40 dBc). At 0.88 the reconstruction
+// stays under the boundary knee; YIN peaks below 0.861 and is untouched.
 constexpr float kCeilingKneeTop = 0.8f;
-constexpr float kCeilingRange = 0.18f; // (asymptote 0.98 - knee) sets slope 1 at the knee
+constexpr float kCeilingRange = 0.08f; // (asymptote 0.88 - knee) sets slope 1 at the knee
 constexpr float kSafetyKneeTop = 0.98f;
 constexpr float kSafetyRange = 0.019f; // high-headroom final safety asymptote 0.999
 // Plug-in boundary ceiling. The knee sits just under the commercial 0.98
@@ -117,9 +122,11 @@ constexpr float kLowBandGain = 0.72f;
 // intermodulation without dulling the direct path. At higher host sample rates
 // a fixed 12 kHz ceiling would unnecessarily remove audible air before the
 // nonlinear stage, so the cutoff follows the host rate while retaining the
-// proven 12 kHz floor and a conservative 18 kHz ceiling.
+// proven 12 kHz floor and a 16 kHz ceiling. The fourth-order drive filter
+// below gives 24 dB/oct of rejection, so this ceiling suppresses 18/19 kHz
+// intermodulation while the flat passband keeps 10-15 kHz air intact.
 constexpr float kHarmonicDriveLowpassMinimumHz = 12000.0f;
-constexpr float kHarmonicDriveLowpassMaximumHz = 18000.0f;
+constexpr float kHarmonicDriveLowpassMaximumHz = 16000.0f;
 constexpr float kHarmonicDriveLowpassReferenceRateHz = 48000.0f;
 constexpr float kHarmonicDriveLowpassRateRatio = 0.125f;
 constexpr float kAttackTimeMs = 3.0f;
@@ -162,11 +169,14 @@ float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     return static_cast<float>(std::exp(-omega));
 }
 
-// Second-order Butterworth lowpass (RBJ biquad, Q = 1/sqrt(2)) for the
-// nonlinear drive pre-filter. Maximally flat passband, 12 dB/oct of
-// ultrasonic rejection - twice the slope of the one-pole it replaces - so
-// less near-Nyquist energy folds through the shapers at a given cutoff.
-struct DriveLowpassCoefficients {
+// Butterworth lowpass sections for the nonlinear drive pre-filter. One RBJ
+// biquad gives a maximally flat passband and 12 dB/oct of ultrasonic
+// rejection; the fourth-order filter below cascades two of them with the
+// Butterworth pole Qs, so the same adaptive cutoff rejects 24 dB/oct. The
+// extra slope removes near-Nyquist drive energy before the shapers, where it
+// intermodulates, while the passband response stays flatter than the
+// second-order one - so audible air is preserved instead of traded away.
+struct DriveLowpassSection {
     float b0 = 0.0f;
     float b1 = 0.0f;
     float b2 = 0.0f;
@@ -174,11 +184,11 @@ struct DriveLowpassCoefficients {
     float a2 = 0.0f;
 };
 
-DriveLowpassCoefficients butterworthLowpass(double sampleRate, float cutoffHz) noexcept {
+DriveLowpassSection butterworthSection(double sampleRate, float cutoffHz, double q) noexcept {
     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
     const auto cosW = std::cos(omega);
     const auto sinW = std::sin(omega);
-    const auto alpha = sinW / (2.0 * 0.70710678118654752);
+    const auto alpha = sinW / (2.0 * q);
     const auto a0 = 1.0 + alpha;
     return {
         static_cast<float>((1.0 - cosW) * 0.5 / a0),
@@ -187,6 +197,19 @@ DriveLowpassCoefficients butterworthLowpass(double sampleRate, float cutoffHz) n
         static_cast<float>(-2.0 * cosW / a0),
         static_cast<float>((1.0 - alpha) / a0)
     };
+}
+
+struct DriveLowpassCoefficients {
+    DriveLowpassSection first;
+    DriveLowpassSection second;
+};
+
+DriveLowpassCoefficients butterworthLowpass(double sampleRate, float cutoffHz) noexcept {
+    // Fourth-order Butterworth pole Qs: 1 / (2 cos(pi/8)) and 1 / (2 cos(3pi/8)).
+    constexpr double kQ1 = 0.54119610014619698;
+    constexpr double kQ2 = 1.30656296487637653;
+    return { butterworthSection(sampleRate, cutoffHz, kQ1),
+             butterworthSection(sampleRate, cutoffHz, kQ2) };
 }
 
 float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
@@ -251,11 +274,16 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
     const auto driveCutoff = harmonicDriveCutoff(sampleRate, hostSampleRate);
     const auto driveLp = butterworthLowpass(sampleRate, driveCutoff);
-    driveLpB0 = driveLp.b0;
-    driveLpB1 = driveLp.b1;
-    driveLpB2 = driveLp.b2;
-    driveLpA1 = driveLp.a1;
-    driveLpA2 = driveLp.a2;
+    driveLp1B0 = driveLp.first.b0;
+    driveLp1B1 = driveLp.first.b1;
+    driveLp1B2 = driveLp.first.b2;
+    driveLp1A1 = driveLp.first.a1;
+    driveLp1A2 = driveLp.first.a2;
+    driveLp2B0 = driveLp.second.b0;
+    driveLp2B1 = driveLp.second.b1;
+    driveLp2B2 = driveLp.second.b2;
+    driveLp2A1 = driveLp.second.a1;
+    driveLp2A2 = driveLp.second.a2;
     // The output-stage bandwidth limit sits half an octave above the drive
     // cutoff: residual hash is trimmed without dulling the audible band.
     plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, driveCutoff * 1.5f);
@@ -401,17 +429,26 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
 
         const auto safePresenceInput = std::isfinite(presenceInput) ? presenceInput : driven;
-        // Second-order Butterworth (transposed direct-form II). Twice the
-        // stopband slope of the former one-pole keeps more near-Nyquist
-        // energy out of the shapers; the dry path is never filtered.
-        const auto driveFiltered = driveLpB0 * safePresenceInput + shaping.driveLpZ1;
-        shaping.driveLpZ1 = driveLpB1 * safePresenceInput
-                          - driveLpA1 * driveFiltered + shaping.driveLpZ2;
-        shaping.driveLpZ2 = driveLpB2 * safePresenceInput - driveLpA2 * driveFiltered;
-        if (!std::isfinite(shaping.driveLpZ1) || !std::isfinite(shaping.driveLpZ2)) {
+        // Fourth-order Butterworth as two cascaded transposed direct-form II
+        // biquads: 24 dB/oct of ultrasonic rejection keeps near-Nyquist drive
+        // energy out of the shapers while the flat passband preserves air.
+        // The dry path is never filtered.
+        const auto driveStage1 = driveLp1B0 * safePresenceInput + shaping.driveLpZ1;
+        shaping.driveLpZ1 = driveLp1B1 * safePresenceInput
+                          - driveLp1A1 * driveStage1 + shaping.driveLpZ2;
+        shaping.driveLpZ2 = driveLp1B2 * safePresenceInput - driveLp1A2 * driveStage1;
+        const auto driveStage2 = driveLp2B0 * driveStage1 + shaping.driveLpZ3;
+        shaping.driveLpZ3 = driveLp2B1 * driveStage1
+                          - driveLp2A1 * driveStage2 + shaping.driveLpZ4;
+        shaping.driveLpZ4 = driveLp2B2 * driveStage1 - driveLp2A2 * driveStage2;
+        if (!std::isfinite(shaping.driveLpZ1) || !std::isfinite(shaping.driveLpZ2)
+            || !std::isfinite(shaping.driveLpZ3) || !std::isfinite(shaping.driveLpZ4)) {
             shaping.driveLpZ1 = 0.0f;
             shaping.driveLpZ2 = 0.0f;
+            shaping.driveLpZ3 = 0.0f;
+            shaping.driveLpZ4 = 0.0f;
         }
+        const auto driveFiltered = driveStage2;
         const auto safeFiltered = std::isfinite(driveFiltered) ? driveFiltered : safePresenceInput;
         const auto shapedInput = safeFiltered
                                * (1.0f - kAttackAttenuation * normalizedAttack);
