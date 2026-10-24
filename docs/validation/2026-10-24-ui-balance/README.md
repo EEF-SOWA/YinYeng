@@ -1,6 +1,6 @@
 # UI balance pass 검증 (2026-10-24)
 
-브랜치 `feat/ui-hardware-polish`, 기준 커밋 `f29e527`. 수정 파일은 `Source/PluginEditor.cpp` 하나다. DSP·파라미터·프리셋 코드는 건드리지 않았다.
+브랜치 `feat/ui-hardware-polish`. before 캡처는 `f29e527`, after는 이번 패스의 최종 빌드다. 수정 파일은 `Source/PluginEditor.cpp` 하나이고 DSP·파라미터·프리셋 코드는 건드리지 않았다.
 
 ## 비교
 - 기본 크기: [compare-default.png](compare-default.png) (왼쪽 before, 오른쪽 after)
