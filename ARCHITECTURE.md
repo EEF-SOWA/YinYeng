@@ -58,8 +58,13 @@ flowchart LR
 
 Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
 stages from the pinned eon-platform eon::Oversampler (v0.1.6-yinyeng2, 4-lane
-half-band FIR;
-eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
+half-band FIR). Every live path is wired as `QualityPath ecoPath { 1 };`
+`normalPath { 2 };` `highPath { 3 }`, and `ecoStage0` is selected only when
+the nominal stage count is 1, so Eco at 44.1/48 kHz actually runs the full
+71-tap stage 0. The 51-tap bank (`osL.ecoStage0`) is therefore dormant in
+shipped code; the unused two-argument `QualityPath` constructor is a
+documented open decision in
+`docs/plans/2026-10-24-eco-tier-decision.md`.
 QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
 (round(log2(SR/48k)), clamped to >=1) so the 2- and 3-stage paths keep an
 internal rate near their 48 kHz value at 96/192 kHz; eco (already 1
@@ -72,10 +77,32 @@ thread.
 
 Rate-invariant time constants: every voicing constant that models a physical
 time or a physical depth is expressed in hertz, milliseconds, or seconds and
-converted with the path's actual internal rate, so the three tiers voice the
-same at a given host rate. That covers the flux low band (a unity-DC-gain
+converted with the path's actual internal rate, so the three tiers keep one
+voicing across host rates. That covers the flux low band (a unity-DC-gain
 leaky lowpass with a plain voicing depth) and the YANG thermal bias drift
 (7.3 s / 19.1 s periods from elapsed time, not a fixed 48 kHz sample count).
+The contract covers the time constants only: the tiers are not a voicing
+ladder, and the measured end-to-end difference between them is small (see the
+measured block below).
+
+Measured tier behaviour (2026-10-24, HEAD 3f7a961, plug-in renderer, 48 kHz
+host, steady windows on the settled tail; tables and method in
+`docs/validation/2026-10-24-eco-tier-honesty/REPORT.md`):
+
+- All three tiers run the same engine. Harmonic ratios of a driven 1 kHz tone
+  agree across tiers to the measurement floor, and a clean sine leaves no
+  tier-specific residual (-144 dBc or lower everywhere).
+- Spectral magnitude of a steady sine is unity (1.000 ± 0.006) in every
+  tier at every measured frequency. What differs is the settled sub-sample
+  phase: Normal and High shift the waveform peak on some frequencies (worst
+  reproducible readings: Normal 0.924 at 6 kHz and 0.706 at 12 kHz, High 0.928
+  at 12 kHz) while Eco stays at 1.000. This is an impulse-position difference,
+  not an EQ tilt; do not read it as a frequency response.
+- CPU (same build, same run, three repetitions, 48 kHz, 512-sample blocks):
+  Eco 21.0x realtime, Normal 10.7x, High 5.5x. Eco is about half of Normal and
+  Normal about half of High.
+- None of the three changes the character of the sound; the preset bank does
+  that.
 
 ## Real-time contract
 

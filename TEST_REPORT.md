@@ -1,5 +1,34 @@
 # Yin & Yeng test report
 
+## 2026-10-24 — Eco 티어 표기 정직성 (표기·문서)
+
+품질 콤보박스 툴팁이 "Eco, Normal and High trade CPU for oversampling headroom and alias rejection"이라고
+약속했지만, 실측은 그 서열을 보여주지 않는다. 세 티어는 같은 엔진을 돌리고 오버샘플링 스테이지 수(1/2/3)만 다르며,
+1 kHz 구동 톤의 배음비가 측정 바닥까지 같고, 정현파 이득은 모든 측정 주파수에서 1.000 ± 0.006이다.
+CPU는 Eco 21.0배 / Normal 10.7배 / High 5.5배 실시간이고 지연은 셋이 같다.
+DSP, 파라미터 ID, 프리셋, 아티팩트 바이너리는 변경하지 않았다. 티어는 셋 그대로 두고 말만 고쳤다.
+
+### 변경
+- `Source/PluginEditor.cpp`: 툴팁을 사실 문장으로 교체(같은 엔진, 오버샘플링 깊이만 다름, Eco는 Normal CPU의 약 절반, High는 약 두 배, 음색·배음 동일, 지연 동일).
+- `Tests/EditorContractTests.cpp`: `testQualityCopyDescribesTheMeasuredTiers()` 추가. 옛 문장, 티어별 음색("voicing"), 앨리어싱("alias") 주장이 돌아오면 실패한다.
+- `README.md`, `ARCHITECTURE.md`: 같은 사실에 맞춰 수정. ARCHITECTURE의 "eco swaps stage 0 for the cheaper 51-tap set" 문장은 사실이 아니어서 고쳤다(`Source/PluginProcessor.cpp:20`의 `ecoStage0 = stages == 1` 때문에 Eco도 71-tap 스테이지를 쓴다).
+- `docs/plans/2026-10-24-eco-tier-decision.md`: 결정 기록.
+
+### 명령과 결과
+```sh
+cmake --build /tmp/yy-eco-build                      # exit 0
+cd /tmp/yy-eco-build && ctest --output-on-failure    # 12/12 passed, 16.80 s
+/tmp/yy-eco-build/YinYengEditorContractTests         # PASS: editor contract
+cd /tmp/yy-wt-eco-sync && PYTHONPATH=tools/audio-quality-gate/src /usr/local/bin/python3 \
+  -m aqg run --config quality/aqg.toml --suite core \
+  --build-dir /tmp/yy-eco-build --report-dir /tmp/yy-eco-aqg-report   # AQG PASSED, 13 checks
+pluginval --strictness-level 10 --skip-gui-tests --validate .../Release/VST3/YinYeng.vst3   # SUCCESS
+pluginval --strictness-level 10 --skip-gui-tests --validate .../Release/AU/YinYeng.component # SUCCESS
+```
+전문과 측정 표는 `docs/validation/2026-10-24-eco-tier-honesty/REPORT.md`.
+
+미수행: DAW 로드 확인, `auval`, 서명·공증, 청취 게이트(DSP 변경 없음), 티어별 앨리어싱 dBc 수치, `ecoPath{2, true}` 배선, Windows/Intel 빌드.
+
 ## 2026-10-23 — yin-hot 최악값 게이트 추가 (측정 도구)
 
 `quality_order.py`는 6케이스 **중앙값**만 판정했다. 중앙값은 작업 범위의 가운데를 답하지만 제품의 바닥은 답하지 않는다.

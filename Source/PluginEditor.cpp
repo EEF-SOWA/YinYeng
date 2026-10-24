@@ -887,7 +887,20 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
     quality.setComponentID("quality");
     quality.setTitle("Processing quality");
-    quality.setTooltip("Eco, Normal and High trade CPU for oversampling headroom and alias rejection.");
+    // Honest tier labels (2026-10-24). The three tiers are not a voicing ladder:
+    // every path runs the same engine and only the oversampling depth changes
+    // (1/2/3 half-band stages, one dropped per host-rate doubling above 48 kHz).
+    // Measured on HEAD 3f7a961: harmonic content and sine gain are the same in
+    // all three (1.000 +/- 0.006, identical harmonic ratios), CPU measures
+    // 21.0x / 10.7x / 5.5x realtime, and the only tier-side difference is the
+    // settled sub-sample phase. Unnamed "voicings" belong in the preset bank.
+    // Evidence: docs/plans/2026-10-24-eco-tier-decision.md and
+    // docs/validation/2026-10-24-eco-tier-honesty/REPORT.md.
+    quality.setTooltip("All three modes run the same engine; the choice only sets how far the signal is "
+                       "oversampled. ECO: one half-band stage, about half the CPU of NORMAL. "
+                       "NORMAL: two stages, the default. HIGH: three stages, about twice the CPU of NORMAL. "
+                       "Tone and harmonics measure the same in all three; all three report the same latency "
+                       "and none of them changes the character of the sound.");
     quality.addItemList({ "ECO", "NORMAL", "HIGH" }, 1);
     quality.setWantsKeyboardFocus(true);
     addAndMakeVisible(quality);

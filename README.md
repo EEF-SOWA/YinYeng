@@ -8,7 +8,7 @@ intact while protected nonlinear paths add the harmonic residual.
 
 - Yin odd-harmonic and Yang even-harmonic macros
 - Input, parallel mix, output, Auto Gain and bypass controls
-- Eco, Normal and High oversampling modes
+- Eco, Normal and High oversampling depth: the same engine at 1, 2 or 3 half-band stages (Eco about half the CPU of Normal, High about twice; all three report the same latency and none of them changes the character of the sound). See [`docs/plans/2026-10-24-eco-tier-decision.md`](docs/plans/2026-10-24-eco-tier-decision.md)
 - 24 factory presets plus state-backed user presets
 - JADE, CELADON, VERMILION, MOONLIGHT and TRIGRAM editor skins
 - VST3, Audio Unit and Standalone macOS targets

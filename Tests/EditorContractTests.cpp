@@ -378,6 +378,49 @@ void testLayoutSpacingIsUniform() {
     }
 }
 
+// Copy honesty (2026-10-24): the tier selector used to promise that all three
+// tiers trade CPU for oversampling headroom and alias rejection. Measurement
+// on HEAD 3f7a961 says the tiers share one engine, differ only in oversampling
+// depth, carry identical harmonic content and sine gain, and cost about
+// 21x / 10.7x / 5.5x realtime. The old sentence sold a difference the product
+// does not measure. Guard the wording: a future change that re-introduces the
+// "each tier buys alias rejection" claim must update the measurement evidence
+// first.
+// Evidence: docs/plans/2026-10-24-eco-tier-decision.md and
+// docs/validation/2026-10-24-eco-tier-honesty/REPORT.md
+void testQualityCopyDescribesTheMeasuredTiers() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+
+    auto* quality = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "quality"));
+    require(quality != nullptr, "quality is missing");
+
+    const auto tooltip = quality->getTooltip();
+    require(tooltip.isNotEmpty(), "quality has no tooltip");
+    // The retired sentence sold each tier a CPU/alias trade. Measurement on
+    // HEAD shows the tiers differ only by oversampling depth, so the sentence
+    // must not come back, and no per-tier voicing or alias claim may replace it.
+    require(!tooltip.contains("trade CPU for oversampling headroom"),
+            "the quality tooltip promises a CPU/alias trade the tiers do not deliver");
+    require(!tooltip.contains("voicing") && !tooltip.contains("character than"),
+            "the quality tooltip implies a per-tier voicing that measurement does not show");
+    require(!tooltip.contains("alias"), "the quality tooltip claims per-tier alias rejection");
+    require(tooltip.contains("same engine"), "the quality tooltip does not say the tiers share one engine");
+    require(tooltip.contains("oversampled"), "the quality tooltip does not say what the tiers change");
+    require(tooltip.contains("same latency"), "the quality tooltip drops the equal-latency contract");
+    require(tooltip.contains("same in all three") || tooltip.contains("measure the same"),
+            "the quality tooltip does not say tone and harmonics measure the same in all three tiers");
+
+    // The three named tiers stay in place; this change is about honest words,
+    // not about deleting a mode.
+    require(quality->getNumItems() == 3, "the quality selector no longer offers three tiers");
+    require(quality->getItemText(0) == "ECO" && quality->getItemText(1) == "NORMAL"
+                && quality->getItemText(2) == "HIGH",
+            "the quality selector no longer offers ECO, NORMAL and HIGH");
+}
+
 // Knob motion is display-only: it eases toward the value, lands on it
 // exactly, stops when settled and never writes back to the parameter.
 void testKnobMotionEasesSettlesAndLeavesParametersAlone() {
@@ -424,6 +467,7 @@ int main() {
     testMacroChangesInvalidateTheTaijiEmblem();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testLayoutSpacingIsUniform();
+    testQualityCopyDescribesTheMeasuredTiers();
     testKnobMotionEasesSettlesAndLeavesParametersAlone();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
