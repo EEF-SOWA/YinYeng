@@ -99,6 +99,13 @@ juce::RangedAudioParameter& parameterWithId(juce::AudioProcessor& processor, con
 void setParameter(juce::AudioProcessor& processor, const juce::String& id, float value);
 std::unique_ptr<juce::AudioProcessor> makePreparedQualityProcessor(int quality, double sampleRate = 48000.0);
 
+void testDefaultQualityIsHigh() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    const auto& quality = dynamic_cast<const juce::AudioParameterChoice&>(
+        parameterWithId(*processor, "quality"));
+    require(quality.getIndex() == 2, "fresh plugin did not default to High");
+}
+
 void testForeignStateIsRejected() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     auto& yin = parameterWithId(*processor, "yin");
@@ -1314,6 +1321,7 @@ void testOversamplingAdaptsStagesToHostRate() {
 int main() {
     testExactPublicHostParameterIds();
     testNativeHostBypassUsesPublicBypassParameter();
+    testDefaultQualityIsHigh();
     testForeignStateIsRejected();
     testFactoryProgramApi();
     testStateRoundTripPreservesAllPublicParametersAndPresetTree();
