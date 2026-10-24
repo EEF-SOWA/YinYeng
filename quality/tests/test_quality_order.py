@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import math
 from pathlib import Path
 import unittest
 
@@ -167,6 +168,46 @@ class WorstCaseTests(unittest.TestCase):
         self.assertLess(medians[0], -70.0)
         self.assertGreater(worst["alias_db"], -60.0)
         self.assertGreater(worst["alias_db"] - medians[0], 10.0)
+
+
+class AnalysisWindowTests(unittest.TestCase):
+    """The DFT body must hold whole cycles of the tone actually measured."""
+
+    def test_window_is_whole_cycles_of_the_probe_tone(self) -> None:
+        for rate, frequency in (
+            (48_000, 10_000.0),
+            (48_000, 5_000.0),
+            (44_100, 7_400.0),
+            (96_000, 5_000.0),
+        ):
+            with self.subTest(rate=rate, frequency=frequency):
+                warmup, body = quality_order.analysis_window(rate, 16_384, 4_096, frequency)
+                period = rate // math.gcd(rate, int(frequency))
+                self.assertGreater(body, 0)
+                self.assertEqual(body % period, 0)
+                self.assertEqual(warmup, 4_096)
+                self.assertLessEqual(warmup + body, 16_384)
+
+    def test_default_window_still_targets_the_gate_frequency(self) -> None:
+        self.assertEqual(
+            quality_order.analysis_window(48_000, 16_384, 4_096),
+            quality_order.analysis_window(48_000, 16_384, 4_096, quality_order.FREQUENCY_HZ),
+        )
+
+    def test_rejects_a_window_shorter_than_one_period(self) -> None:
+        with self.assertRaises(ValueError):
+            quality_order.analysis_window(48_000, 4_096 + 10, 4_096, 5_000.0)
+
+    def test_settled_window_skips_the_startup_transient(self) -> None:
+        # The 16x path needs about half a second before a 10 kHz tone stops
+        # sweeping its alias products; 4096 samples of warm-up sits inside it.
+        warmup, body = quality_order.analysis_window(
+            44_100, 16_384, 4_096, 10_000.0, settle_seconds=2.0
+        )
+        self.assertEqual(warmup, 88_200)
+        period = 44_100 // math.gcd(44_100, 10_000)
+        self.assertEqual(body % period, 0)
+        self.assertLessEqual(body, 0.25 * 44_100 + period)
 
 
 if __name__ == "__main__":

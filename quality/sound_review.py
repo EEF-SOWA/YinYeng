@@ -129,7 +129,12 @@ def analyse_tone(
 
 
 def analyse_alias(
-    signal: list[float], sample_rate: float, frequency_hz: float, *, harmonic_limit: int = 32
+    signal: list[float],
+    sample_rate: float,
+    frequency_hz: float,
+    *,
+    harmonic_limit: int = 32,
+    max_alias_hz: float | None = None,
 ) -> dict[str, float]:
     if frequency_hz <= 0.0 or frequency_hz >= sample_rate * 0.5:
         raise ValueError("fundamental must be between zero and Nyquist")
@@ -151,6 +156,11 @@ def analyse_alias(
             continue
         alias_hz = fold_frequency(harmonic_hz, sample_rate)
         if alias_hz <= 0.0 or alias_hz >= sample_rate * 0.5:
+            continue
+        # A folded component above the hearing band still shows up in a
+        # full-Nyquist measurement. Pass a cap when the question is what the
+        # listener hears; the default keeps the wide-band regression number.
+        if max_alias_hz is not None and alias_hz >= max_alias_hz:
             continue
         key = round(alias_hz, 6)
         if key in measured or any(abs(alias_hz - candidate) < 1.0 for candidate in in_band):

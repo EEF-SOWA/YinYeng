@@ -35,7 +35,7 @@ def descriptor(renderer: Path) -> dict:
     ready = renderer.is_file()
     result = {
         "protocol_version": PROTOCOL_VERSION,
-        "adapter_id": "com.eonaudio.yinyeng.core",
+        "adapter_id": "com.eeflabs.yinyeng.core",
         "adapter_version": "0.1.0",
         "product_kind": "effect",
         "capabilities": ["audio.render", "parameters", "reset"],
@@ -145,7 +145,7 @@ def main() -> int:
             output_root / "adapter-result.json",
             {
                 "protocol_version": PROTOCOL_VERSION,
-                "adapter_id": "com.eonaudio.yinyeng.core",
+                "adapter_id": "com.eeflabs.yinyeng.core",
                 "cases": results,
             },
         )

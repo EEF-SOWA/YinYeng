@@ -77,6 +77,26 @@ class SoundReviewTests(unittest.TestCase):
         metrics = sound_review.analyse_alias(signal, rate, frequency)
         self.assertLess(metrics["alias_ratio"], 1.0e-9)
 
+    def test_alias_cap_ignores_folds_above_the_hearing_band(self) -> None:
+        rate = 48_000.0
+        frequency = 14_000.0
+        frames = 12_288
+        # H2 (28 kHz) folds to 20 kHz and H5 (70 kHz) folds to 22 kHz. Both are
+        # real fold products the listener cannot hear, so only the cap decides
+        # whether the gate counts them. H3 (42 kHz) folds to 6 kHz, in band.
+        signal = [
+            0.8 * math.sin(2.0 * math.pi * frequency * index / rate)
+            + 0.04 * math.sin(2.0 * math.pi * 6_000.0 * index / rate)
+            + 0.2 * math.sin(2.0 * math.pi * 22_000.0 * index / rate)
+            for index in range(frames)
+        ]
+        wide = sound_review.analyse_alias(signal, rate, frequency, harmonic_limit=5)
+        audible = sound_review.analyse_alias(
+            signal, rate, frequency, harmonic_limit=5, max_alias_hz=20_000.0
+        )
+        self.assertAlmostEqual(wide["alias_ratio"], math.hypot(0.05, 0.25), delta=0.003)
+        self.assertAlmostEqual(audible["alias_ratio"], 0.05, delta=0.002)
+
     def test_alias_analysis_scans_high_orders_without_counting_high_in_band_harmonics(self) -> None:
         rate = 48_000.0
         frequency = 1_800.0
@@ -89,6 +109,27 @@ class SoundReviewTests(unittest.TestCase):
         ]
         metrics = sound_review.analyse_alias(signal, rate, frequency)
         self.assertAlmostEqual(metrics["alias_ratio"], 0.05, delta=0.002)
+
+    def test_alias_scan_limit_covers_folds_above_order_32(self) -> None:
+        # A 44.1 kHz 16x High path samples at 705.6 kHz, so a 10 kHz tone's H69
+        # folds to 15.6 kHz inside the hearing band. A 32-order scan cannot see
+        # it: the 2026-10-24 sweep read -99.24 dB where the floor was -65.27.
+        rate = 44_100.0
+        frequency = 10_000.0
+        frames = 11_025  # 25 whole periods, so 15.6 kHz is a real DFT bin
+        signal = [
+            math.sin(2.0 * math.pi * frequency * index / rate)
+            + 0.05 * math.sin(2.0 * math.pi * 15_600.0 * index / rate)
+            for index in range(frames)
+        ]
+        short = sound_review.analyse_alias(
+            signal, rate, frequency, max_alias_hz=20_000.0
+        )
+        full = sound_review.analyse_alias(
+            signal, rate, frequency, max_alias_hz=20_000.0, harmonic_limit=69
+        )
+        self.assertLess(short["alias_db"], -100.0)
+        self.assertAlmostEqual(full["alias_ratio"], 0.05, delta=0.002)
 
     def test_imd_analysis_reports_known_products(self) -> None:
         rate = 48_000.0

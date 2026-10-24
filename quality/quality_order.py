@@ -25,6 +25,25 @@ FREQUENCY_HZ = 10_000.0
 SAMPLE_RATE = 48_000
 DURATION_SAMPLES = 16_384
 WARMUP_SAMPLES = 4_096
+# Fold orders scanned by the default gate. Every measurement before
+# 2026-10-24 used 32, which is a *lower bound* on the audible alias floor, not
+# the floor: a 44.1 kHz 16x path samples at 705.6 kHz, so a 10 kHz tone's H69
+# folds to 15.6 kHz and H33-H69 carry real energy that this scan never looks
+# at. Measured 2026-10-24: 44.1 kHz High read -99.24 dB at 32 orders and
+# -65.27 dB at 256, while a broadband residual agreed with 256.
+#
+# 256 is where the sum converges (128 and 512 differ by <= 0.15 dB on the
+# swept cases). The default stays at the historic 32 so the committed
+# regression floors still describe the numbers they were measured with;
+# switching it is a re-baselining decision for the quality-tooling owner.
+HARMONIC_LIMIT = 32
+CONVERGED_HARMONIC_LIMIT = 256
+# Body length used when the caller asks for a settled measurement. The
+# historical window starts 4096 samples in, which is still inside the 16x
+# path's startup transient: at 44.1 kHz the analysed body holds an H1 skirt at
+# -33.6 dBc and the tier ordering inverts (High reads 18 dB worse than it does
+# once the path settles). See docs/validation/2026-10-24-high-16x-alias.
+SETTLED_BODY_SECONDS = 0.25
 # `analyse_alias` measures single bins with no window function, so the analysed
 # body must hold a whole number of fundamental cycles. A fractional cycle count
 # leaks the fundamental into its neighbours as a symmetric skirt that the alias
@@ -32,15 +51,28 @@ WARMUP_SAMPLES = 4_096
 # so this gate was correct by luck; at 44.1 kHz the same body is 2786.395
 # cycles and every one of the six cases collapsed to the same -50.2 dB,
 # destroying both the absolute value and the tier ordering. Snap the body down
-# to a whole number of periods instead.
-def analysis_window(sample_rate: int, duration_samples: int, warmup_samples: int) -> tuple[int, int]:
+# to a whole number of periods instead. The snapping depends on the probe tone,
+# so the tone cannot be a module constant here: a 10 kHz window used for a 5 kHz
+# probe is off by 2560 cycles and its leakage looks exactly like alias.
+def analysis_window(
+    sample_rate: int,
+    duration_samples: int,
+    warmup_samples: int,
+    frequency_hz: float = FREQUENCY_HZ,
+    settle_seconds: float | None = None,
+) -> tuple[int, int]:
     """(warmup, body) with a body that holds whole fundamental cycles."""
     if sample_rate <= 0:
         raise ValueError("sample rate must be positive")
+    if settle_seconds is not None:
+        if settle_seconds < 0.0:
+            raise ValueError("settle time must not be negative")
+        warmup_samples = int(round(sample_rate * settle_seconds))
+        duration_samples = warmup_samples + int(round(sample_rate * SETTLED_BODY_SECONDS))
     if warmup_samples < 0 or duration_samples <= warmup_samples:
         raise ValueError("analysis window is empty")
     rate = int(round(sample_rate))
-    tone = int(round(FREQUENCY_HZ))
+    tone = int(round(frequency_hz))
     if tone <= 0:
         raise ValueError("probe frequency must be positive")
     period = rate // gcd(rate, tone)
@@ -158,7 +190,11 @@ def assert_quality_order(
 
 
 def measure_quality_cases(
-    renderer: Path, sample_rate: int = SAMPLE_RATE
+    renderer: Path,
+    sample_rate: int = SAMPLE_RATE,
+    max_alias_hz: float | None = None,
+    harmonic_limit: int = HARMONIC_LIMIT,
+    settle_seconds: float | None = None,
 ) -> list[dict[str, object]]:
     """One row per (case, tier): the raw alias measurement, unaggregated.
 
@@ -166,7 +202,9 @@ def measure_quality_cases(
     the rows lets both gates read the same run, so a tier can never look fine
     by one statistic and broken by the other due to a re-measure.
     """
-    warmup, body = analysis_window(sample_rate, DURATION_SAMPLES, WARMUP_SAMPLES)
+    warmup, body = analysis_window(
+        sample_rate, DURATION_SAMPLES, WARMUP_SAMPLES, settle_seconds=settle_seconds
+    )
     rows: list[dict[str, object]] = []
     with tempfile.TemporaryDirectory(prefix="yinyeng-quality-order-") as temporary:
         root = Path(temporary)
@@ -191,7 +229,11 @@ def measure_quality_cases(
                         "case": label,
                         "quality": quality,
                         "alias_db": analyse_alias(
-                            signal[warmup:warmup + body], measured_rate, FREQUENCY_HZ
+                            signal[warmup:warmup + body],
+                            measured_rate,
+                            FREQUENCY_HZ,
+                            max_alias_hz=max_alias_hz,
+                            harmonic_limit=harmonic_limit,
                         )["alias_db"],
                     }
                 )
@@ -229,8 +271,18 @@ def yin_hot_from_rows(rows: list[dict[str, object]]) -> dict[int, float]:
     }
 
 
-def measure_quality_order(renderer: Path, sample_rate: int = SAMPLE_RATE) -> dict[int, float]:
-    return medians_from_rows(measure_quality_cases(renderer, sample_rate))
+def measure_quality_order(
+    renderer: Path,
+    sample_rate: int = SAMPLE_RATE,
+    max_alias_hz: float | None = None,
+    harmonic_limit: int = HARMONIC_LIMIT,
+    settle_seconds: float | None = None,
+) -> dict[int, float]:
+    return medians_from_rows(
+        measure_quality_cases(
+            renderer, sample_rate, max_alias_hz, harmonic_limit, settle_seconds
+        )
+    )
 
 
 def yin_hot_regression_bound(sample_rate: int) -> float:
@@ -283,13 +335,19 @@ def yin_hot_target_met(
 def format_report(
     rows: list[dict[str, object]],
     sample_rate: int,
+    max_alias_hz: float | None = None,
+    harmonic_limit: int = HARMONIC_LIMIT,
+    settle_seconds: float | None = None,
 ) -> str:
     medians = medians_from_rows(rows)
     worst = worst_from_rows(rows)
     yin_hot = yin_hot_from_rows(rows)
+    band = f"below {max_alias_hz / 1000:g} kHz" if max_alias_hz is not None else "to host Nyquist"
+    window = f", settled {settle_seconds:g} s" if settle_seconds is not None else ""
     lines = [
         f"quality-order @ {sample_rate} Hz "
-        f"(alias of a {FREQUENCY_HZ / 1000:g} kHz tone, more negative is cleaner)",
+        f"(alias of a {FREQUENCY_HZ / 1000:g} kHz tone {band}, "
+        f"H2-H{harmonic_limit}{window}, more negative is cleaner)",
         "",
         "median over the six cases",
         f"  Eco    {medians[0]:8.2f} dB",
@@ -317,6 +375,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--enforce-target", action="store_true",
                         help="also fail when the yin-hot floor misses the T3 target "
                              "(off by default while T3 is an open program item)")
+    parser.add_argument("--max-alias-hz", type=float, default=None,
+                        help="count only folds below this frequency; the audible-band "
+                             "T3 readout uses 20000. Full-band numbers keep the default")
+    parser.add_argument("--harmonic-limit", type=int, default=HARMONIC_LIMIT,
+                        help=f"highest folded harmonic order to scan (default {HARMONIC_LIMIT}). "
+                             f"The scan is a lower bound: oversampled paths fold orders far "
+                             f"above 32, so {CONVERGED_HARMONIC_LIMIT} is the converged readout")
+    parser.add_argument("--settle-seconds", type=float, default=None,
+                        help="measure after this much lead-in instead of the historical "
+                             "4096-sample warm-up, which is still inside the 16x startup "
+                             "transient. T3-style sustained readings use 2.0")
     return parser.parse_args()
 
 
@@ -325,7 +394,15 @@ def main() -> int:
     renderer = args.renderer.resolve()
     if not renderer.is_file():
         raise ValueError(f"renderer is missing: {renderer}")
-    rows = measure_quality_cases(renderer, args.sample_rate)
+    if args.harmonic_limit < 2:
+        raise ValueError("harmonic limit must be at least 2")
+    rows = measure_quality_cases(
+        renderer,
+        args.sample_rate,
+        args.max_alias_hz,
+        args.harmonic_limit,
+        args.settle_seconds,
+    )
     medians = medians_from_rows(rows)
     yin_hot = yin_hot_from_rows(rows)
     target_met = yin_hot_target_met(yin_hot)
@@ -336,6 +413,9 @@ def main() -> int:
             {
                 "sample_rate": args.sample_rate,
                 "frequency_hz": FREQUENCY_HZ,
+                "max_alias_hz": args.max_alias_hz,
+                "harmonic_limit": args.harmonic_limit,
+                "settle_seconds": args.settle_seconds,
                 "medians_db": {str(k): v for k, v in medians.items()},
                 "worst": worst_from_rows(rows),
                 "yin_hot_db": {str(k): v for k, v in yin_hot.items()},
@@ -346,16 +426,20 @@ def main() -> int:
             sort_keys=True,
         ))
     else:
-        print(format_report(rows, args.sample_rate))
+        print(format_report(
+            rows, args.sample_rate, args.max_alias_hz, args.harmonic_limit, args.settle_seconds
+        ))
     sys.stdout.flush()
     # Tier ordering first: a broken ordering makes the floor numbers suspect.
     # Report both failures as gate output rather than a traceback, so the exit
     # status alone tells CI what happened and the numbers above stay readable.
     failures: list[str] = []
-    for check in (
-        lambda: assert_quality_order(medians),
-        lambda: assert_yin_hot_floor(yin_hot, sample_rate=args.sample_rate),
-    ):
+    checks = [lambda: assert_quality_order(medians)]
+    # The per-rate regression bound was measured to full Nyquist. Applying it
+    # to a capped band would compare two different quantities.
+    if args.max_alias_hz is None:
+        checks.append(lambda: assert_yin_hot_floor(yin_hot, sample_rate=args.sample_rate))
+    for check in checks:
         try:
             check()
         except ValueError as error:

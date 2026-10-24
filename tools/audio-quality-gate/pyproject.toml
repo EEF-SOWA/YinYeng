@@ -9,7 +9,7 @@ description = "Framework-neutral offline quality gates for audio DSP projects"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
-authors = [{ name = "EON Audio Systems" }]
+authors = [{ name = "EEF LABs" }]
 dependencies = []
 
 [project.scripts]

@@ -1,5 +1,5 @@
 schema_version = 1
-project_id = "com.eonaudio.yinyeng"
+project_id = "com.eeflabs.yinyeng"
 display_name = "YinYeng"
 kind = "effect"
 profiles = ["dsp/base", "effect/base", "nonlinear/saturator"]
