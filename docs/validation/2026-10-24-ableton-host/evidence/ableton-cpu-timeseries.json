@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "gate": "ableton-live-performance-impact-meter",
+  "report": "docs/validation/2026-10-24-ableton-host/REPORT.md",
+  "captured_utc_range": "2026-10-24T14:32:07Z..2026-10-24T14:33:00Z",
+  "captured_local_range": "2026-10-24T23:32:07+09:00..2026-10-24T23:33:00+09:00",
+  "host": {
+    "app": "Ableton Live 12 Suite",
+    "version": "12.4.5",
+    "build": "2026-08-19_225ce5e356",
+    "pid": 43370,
+    "os": "macOS 15.7.9",
+    "machine": "Apple M1 Ultra"
+  },
+  "audio_settings": {
+    "output_device": "Mac Studio Speakers (0 In, 2 Out)",
+    "sample_rate_hz": 48000,
+    "buffer_frames": 512,
+    "input_latency_ms": 0.0,
+    "output_latency_ms": 13.8,
+    "tempo_bpm": 96,
+    "global_quantize": "1 Bar"
+  },
+  "session": {
+    "set_path": "/tmp/t10-ableton/yinyeng-ableton-validation-20261024 Project/yinyeng-ableton-validation-20261024.als",
+    "set_sha256": "683cff5839f9b8f174c0c72a53f87ef5740b813874838aadc47ade7f654682db",
+    "set_saved_local": "2026-10-24T23:44:32+09:00",
+    "clip": {
+      "path": "/Users/sungha/Music/Ableton/User Library/Samples/YinYeng Test/test-20s-48k.wav",
+      "sha256": "580cb7c7244c610270e6e91419eba4b40922eeaf22cca69fefb54446f3d8b528",
+      "duration_s": 20.0,
+      "sample_rate_hz": 48000,
+      "bit_depth": 16,
+      "channels": 2
+    },
+    "plugin_instances": [
+      { "track": "3-Audio", "format": "AUv2" },
+      { "track": "4-Audio", "format": "VST3" },
+      { "track": "5-test-20s-48k", "format": "VST3", "measured": true }
+    ],
+    "measured_track": "5-test-20s-48k",
+    "plugin_state_at_save": {
+      "quality": 2.0,
+      "quality_label": "High",
+      "oversampling": "16x",
+      "yin": 0.0,
+      "yang": 0.0,
+      "mix": 1.0,
+      "input_db": 0.0,
+      "output_db": 0.0,
+      "auto_gain": 1.0,
+      "bypass": 0.0,
+      "link": 0.0,
+      "analog_finish": 0.0
+    }
+  },
+  "meter": {
+    "name": "Performance Impact Meter",
+    "ax_element": "Transport.CpuUsage",
+    "ax_description": "Description: CPU Meter, Value: <n> %",
+    "unit": "percent",
+    "means": "Ableton Live audio processing load as displayed in the transport bar",
+    "does_not_mean": "OS-wide CPU usage, nor per-instance plugin cost",
+    "read_method": "macOS Accessibility snapshot of the Live main window, text parsed from the CPU Meter element",
+    "values_are": "observed display values, not estimates or derived numbers",
+    "display_behaviour": "The meter is smoothed/decaying: after Stop it still showed 4-5 % for about 0.6 s"
+  },
+  "episodes": [
+    {
+      "id": "a_playing_mid_clip",
+      "transport": "playing",
+      "sampling": "six consecutive AX reads without an added sleep (about 0.18 s apart)",
+      "note": "Sampled while the 20 s clip was already mid-playback.",
+      "samples": [
+        { "t": "2026-10-24T14:32:07.303Z", "cpu_percent": 6, "clip_state": "playing" },
+        { "t": "2026-10-24T14:32:07.475Z", "cpu_percent": 6, "clip_state": "playing" },
+        { "t": "2026-10-24T14:32:07.655Z", "cpu_percent": 6, "clip_state": "playing" },
+        { "t": "2026-10-24T14:32:07.839Z", "cpu_percent": 6, "clip_state": "playing" },
+        { "t": "2026-10-24T14:32:08.030Z", "cpu_percent": 6, "clip_state": "playing" },
+        { "t": "2026-10-24T14:32:08.209Z", "cpu_percent": 6, "clip_state": "playing" }
+      ]
+    },
+    {
+      "id": "post_stop",
+      "transport": "stopped",
+      "sampling": "four AX reads immediately after Stop",
+      "note": "First three reads hold the previous 4 % floor, the fourth reads 5 % while the meter settles.",
+      "samples": [
+        { "t": "2026-10-24T14:32:28.323Z", "cpu_percent": 4, "clip_state": "stopped" },
+        { "t": "2026-10-24T14:32:28.513Z", "cpu_percent": 4, "clip_state": "stopped" },
+        { "t": "2026-10-24T14:32:28.694Z", "cpu_percent": 4, "clip_state": "stopped" },
+        { "t": "2026-10-24T14:32:28.876Z", "cpu_percent": 5, "clip_state": "stopped" }
+      ]
+    },
+    {
+      "id": "b_relaunch",
+      "transport": "playing",
+      "sampling": "twelve AX reads with a 1.5 s sleep between reads",
+      "note": "Two reads before the 1 Bar quantize fires show 4 %, then ten reads across 19.1 s of playback all show 6 %. Arrangement position advances 95.3 to 101.3 bars, so the transport is genuinely running.",
+      "samples": [
+        { "t": "2026-10-24T14:32:41.480Z", "cpu_percent": 4, "clip_state": "triggered", "arrangement_bar": "94.2" },
+        { "t": "2026-10-24T14:32:43.168Z", "cpu_percent": 4, "clip_state": "triggered", "arrangement_bar": "94.4" },
+        { "t": "2026-10-24T14:32:44.862Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "95.3" },
+        { "t": "2026-10-24T14:32:46.553Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "96.2" },
+        { "t": "2026-10-24T14:32:48.260Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "96.4" },
+        { "t": "2026-10-24T14:32:49.951Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "97.3" },
+        { "t": "2026-10-24T14:32:51.638Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "98.2" },
+        { "t": "2026-10-24T14:32:53.326Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "99.1" },
+        { "t": "2026-10-24T14:32:55.010Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "99.3" },
+        { "t": "2026-10-24T14:32:56.707Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "100.2" },
+        { "t": "2026-10-24T14:32:58.390Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "101.1" },
+        { "t": "2026-10-24T14:33:00.080Z", "cpu_percent": 6, "clip_state": "playing", "arrangement_bar": "101.3" }
+      ]
+    }
+  ],
+  "summary": {
+    "playback_display_percent": 6,
+    "idle_or_pretrigger_display_percent": 4,
+    "observed_delta_points": 2,
+    "playback_samples": 16,
+    "non_playback_samples": 6,
+    "total_samples": 22,
+    "overload_indicator": "The AX button exists but exposes no value, so overload firing is not judged from this data."
+  },
+  "limitations": [
+    "Short spot observation (about 1 s and about 19 s), not a stress test.",
+    "The Set holds two VST3 instances plus one AUv2 instance; both the installed and the canonical VST3 bundles are mapped into the Live process, so the meter cannot be attributed to one bundle or one instance.",
+    "Macros are neutral (yin=0, yang=0), so this does not cover the hot-macro cost reported in docs/validation/2026-10-24-high-16x-alias/REPORT.md.",
+    "No audio was auditioned, so this measures load only."
+  ]
+}
