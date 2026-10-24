@@ -30,6 +30,7 @@ after는 여러 회 측정한 범위다. 눈금 24개와 메달리온이 늘었�
 
 ## 검증
 - `cmake --build /tmp/yinyeng-16x-build --target YinYengUIShot YinYengEditorContractTests` PASS (Release, universal arm64+x86_64). 체크아웃 경로에 `&`가 있어 `/tmp/yinyeng-src` 심볼릭 링크에서 빌드했다.
+- `YinYeng_All`(VST3·AU·Standalone) Release 빌드 PASS. VST3 실행 파일 SHA256은 `b35eb7d5014d377b2776cc6db7e7a17777943d211ca298efb83b266d9bef301a`이고, 설치는 하지 않았다.
 - `ctest` 12/12 PASS (17.5 s). `YinYengEditorContractTests`의 820·980·1180 레이아웃 검사와 LINK/엠블럼 비겹침 검사를 포함한다.
 - 캡처 8장(3 크기 + 5 스킨)을 육안 확인했다. 기본·최소·최대 모두 클리핑이나 겹침이 없다. 트라이그램은 bagua 링과 눈금이 겹치던 중간 빌드를 따로 캡처해 제거를 확인했다.
 
