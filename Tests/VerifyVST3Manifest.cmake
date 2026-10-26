@@ -27,3 +27,13 @@ if(NOT manifest_contents MATCHES "\"Category\"[ \t\r\n]*:[ \t\r\n]*\"Audio Modul
 endif()
 
 message(STATUS "VST3 manifest present: ${manifest}")
+
+# A manifest written after the bundle was signed breaks the code signature
+# seal, and hosts such as Live then refuse to load the plugin.
+execute_process(COMMAND codesign --verify --deep --strict "${VST3_BUNDLE}"
+    RESULT_VARIABLE seal_result
+    ERROR_VARIABLE seal_error)
+if(NOT seal_result EQUAL 0)
+    message(FATAL_ERROR "VST3 bundle signature seal is invalid: ${seal_error}")
+endif()
+message(STATUS "VST3 bundle seal verified")

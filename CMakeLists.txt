@@ -377,5 +377,17 @@ if(YINYENG_BUILD_PLUGIN)
             XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-"
             XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Manual"
         )
+        # JUCE's own ad-hoc signing step runs before the VST3 manifest step, so
+        # the bundle seal is stale once moduleinfo.json appears and hosts reject
+        # the plugin. Re-run the same idempotent check after the build steps.
+        foreach(_yinyeng_format VST3 AU)
+            if(TARGET YinYeng_${_yinyeng_format})
+                add_custom_command(TARGET YinYeng_${_yinyeng_format} POST_BUILD
+                    COMMAND "${CMAKE_COMMAND}"
+                        "-Dsrc=$<TARGET_BUNDLE_DIR:YinYeng_${_yinyeng_format}>"
+                        -P "${JUCE_CMAKE_UTILS_DIR}/checkBundleSigning.cmake"
+                    VERBATIM)
+            endif()
+        endforeach()
     endif()
 endif()
