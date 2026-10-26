@@ -600,13 +600,22 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
         const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
-            const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
             const auto outputDry = multiplyFinite(shaped.dry, smoothed.outputGain);
-            const auto outputWet = multiplyFinite(compensatedWet, smoothed.outputGain);
-            const auto limitedWet = softCeiling(outputWet);
+            const auto outputWet = multiplyFinite(multiplyFinite(shaped.wet, compensation),
+                                                  smoothed.outputGain);
+            // The generated residual alone is what must stay inside the
+            // reconstruction-safe 0.88 envelope; the dry signal is programme,
+            // not colour. Ceiling the whole wet branch (dry + residual) as
+            // before meant a 0 dBFS dry passed through at 0.873 (-1.18 dBFS)
+            // even with both macros at zero, which is an unacceptable loss of
+            // the dry path at 32-bit float mix headroom. Limiting the residual
+            // keeps the dry bit-transparent and still bounds the overshoot the
+            // downsampler reconstructs.
+            const auto compensatedResidual = outputWet - outputDry;
+            const auto limitedWet = outputDry + softCeiling(compensatedResidual);
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
-            // guard. At Mix=1 it is transparent after the wet colour ceiling;
+            // guard. At Mix=1 it is transparent after the residual ceiling;
             // at Mix<1 it avoids making dry+wet interaction the main colour.
             return finalSafetyCeiling(mixed);
         };

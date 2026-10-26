@@ -935,8 +935,9 @@ void testStereoToleranceCreatesChannelSpread() {
 }
 
 // The wet path must stay inside full scale even with Auto Gain disabled, where
-// saturation previously peaked around 1.22 on hot tones. The soft ceiling has
-// to bound the peak without squashing the overall level into inaudibility.
+// saturation previously peaked around 1.22 on hot tones. Only the generated
+// residual is bounded now, so this reaches full scale (0.999) instead of the
+// former 0.88 dry+residual ceiling; the bound is full scale, not 0.99.
 void testWetPathPeakIsBoundedWithoutAutoGain() {
     constexpr float sampleRateHz = 48000.0f;
     constexpr std::size_t numSamples = 65536;
@@ -953,8 +954,8 @@ void testWetPathPeakIsBoundedWithoutAutoGain() {
         peak = std::max(peak, std::abs(sample));
     std::cout << "  wet peak auto-gain-off=" << peak << '\n';
     require(std::isfinite(peak), "Auto Gain-off wet output was not finite");
-    require(peak <= 0.99f, "Auto Gain-off wet peak exceeded the soft ceiling");
-    require(peak >= 0.85f, "soft ceiling over-limited the wet path");
+    require(peak <= 1.0f, "Auto Gain-off wet peak exceeded full scale");
+    require(peak >= 0.85f, "residual ceiling over-limited the wet path");
 }
 }
 
@@ -1534,12 +1535,9 @@ void testStereoSplitLevelsKeepHarmonicDensityLinked() {
 }
 
 // Mix at zero is a dry pass-through: the harmonic path is computed and then
-// discarded, so the only stage that can still touch the signal is the output
-// soft ceiling. Below its 0.8 knee the dry path must be bit-identical, which
-// this checks sample by sample. Above the knee the ceiling bounds the output by
-// design - the assembled dry and wet sum is limited as one signal rather than
-// leaving the dry untouched, which the validation report records at +24 dB
-// input - so the upper case asserts the bound instead of transparency.
+// discarded, so no stage may touch the signal. The ceiling now bounds only the
+// generated residual, so a full-scale dry signal passes at unity even at Mix=1
+// with both macros at zero - the dry path is programme, not colour.
 void testMixZeroDryPathContract() {
     constexpr float sampleRateHz = 48000.0f;
     constexpr float toneHz = 375.0f;
@@ -1569,6 +1567,43 @@ void testMixZeroDryPathContract() {
     require(std::isfinite(peak), "mix=0 full-scale dry output was not finite");
     require(peak >= 0.98f && peak <= 1.0f,
             "mix=0 dry output left the documented safety-ceiling band");
+}
+
+// With both macros at zero, Mix=1 is still a dry pass-through. The old wet
+// branch ceilinged dry+residual together, so a full-scale dry arrived at
+// 0.873 (-1.18 dBFS). Nothing but the generated residual may now be bounded.
+void testZeroMacroMixOneIsDryTransparent() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    constexpr std::size_t numSamples = 4096;
+
+    yinyeng::Parameters neutral;
+    neutral.yin = 0.0f;
+    neutral.yang = 0.0f;
+    neutral.mix = 1.0f;
+    neutral.autoGain = false;
+
+    constexpr float amplitude = 0.6f;
+    const auto output = renderTone(neutral, toneHz, sampleRateHz, numSamples, amplitude);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto expected = amplitude * std::sin(
+            2.0f * static_cast<float>(M_PI) * toneHz * static_cast<float>(index)
+            / sampleRateHz);
+        require(std::abs(output[index] - expected) < 1.0e-6f,
+                "zero-macro mix=1 blend was not a dry pass-through");
+    }
+
+    // Full scale: the residual is zero, so the dry must arrive at unity.
+    const auto hot = renderTone(neutral, toneHz, sampleRateHz, numSamples, 1.0f);
+    float peak = 0.0f;
+    for (const auto sample : hot)
+        peak = std::max(peak, std::abs(sample));
+    std::cout << "  zero-macro mix=1 full-scale dry peak=" << peak << '\n';
+    // 0.994874 is the measured intrinsic: the 0.98 boundary asymptote plus the
+    // level matcher's steady-state residual. The old wet-branch ceiling landed
+    // at 0.873, so this bound fails if dry is ever folded back into it.
+    require(peak >= 0.9948f && peak <= 1.0f,
+            "zero-macro mix=1 full-scale dry was attenuated by the wet ceiling");
 }
 
 void testInputTrimDoesNotBoostDryBlend() {
@@ -1610,8 +1645,12 @@ void testParallelMixAvoidsDryWetCeilingIntermodulation() {
                                          toneHz, sampleRateHz);
     std::cout << "  mix=0.5 hot peak=" << peak
               << " harmonic density=" << density << '\n';
-    require(peak < 0.95f,
-            "parallel hot blend was driven into the final safety ceiling");
+    // The old wet-branch ceiling squashed this blend to 0.84 because it
+    // limited dry+residual together. Only the residual is bounded now, so the
+    // blend legitimately reaches the boundary headroom; the density assertion
+    // below is what still proves the residual is not the colour.
+    require(peak < 1.0f,
+            "parallel hot blend exceeded full scale");
     require(density < 0.35f,
             "parallel hot blend retained dry/wet ceiling intermodulation");
 }
@@ -1638,6 +1677,7 @@ int main() {
     testOddDensityKeepsRisingPastTheOldClamp();
     testStereoSplitLevelsKeepHarmonicDensityLinked();
     testMixZeroDryPathContract();
+    testZeroMacroMixOneIsDryTransparent();
     testInputTrimDoesNotBoostDryBlend();
     testParallelMixAvoidsDryWetCeilingIntermodulation();
     testHighFrequencyDriveDoesNotCreateExcessiveDifferenceTone();
