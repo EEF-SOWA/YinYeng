@@ -1,0 +1,605 @@
+Started validating: /Users/sungha/Library/Audio/Plug-Ins/Components/YinYeng.component
+Random seed: 0x51d9e3c
+Validation started
+	26 Oct 2026 4:33:09pm
+
+Strictness level: 8
+-----------------------------------------------------------------
+Starting tests in: pluginval / Scan for plugins located in: /Users/sungha/Library/Audio/Plug-Ins/Components/YinYeng.component...
+Num plugins found: 1
+
+Testing plugin: AudioUnit-YinYeng-3e82a6b8-7d491005
+EEF LABs: YinYeng v0.1.0
+Completed tests in pluginval / Scan for plugins located in: /Users/sungha/Library/Audio/Plug-Ins/Components/YinYeng.component
+-----------------------------------------------------------------
+Starting tests in: pluginval / Open plugin (cold)...
+
+Time taken to open plugin (cold): 157 ms
+Completed tests in pluginval / Open plugin (cold)
+-----------------------------------------------------------------
+Starting tests in: pluginval / Open plugin (warm)...
+
+Time taken to open plugin (warm): 1 ms
+Running tests 1 times
+Completed tests in pluginval / Open plugin (warm)
+-----------------------------------------------------------------
+Starting tests in: pluginval / Plugin info...
+
+Plugin name: YinYeng
+Alternative names: YinYeng
+SupportsDoublePrecision: no
+Reported latency: 0
+Reported taillength: 0.6
+
+Time taken to run test: 0
+Completed tests in pluginval / Plugin info
+-----------------------------------------------------------------
+Starting tests in: pluginval / Plugin programs...
+Num programs: 24
+Program 0 name: Presence
+Program 1 name: Body
+Program 2 name: Air Without Hype
+Program 3 name: Intimate
+Program 4 name: Lead Forward
+Program 5 name: Parallel Glow
+Program 6 name: Punch
+Program 7 name: Snare Crack
+Program 8 name: Kick Weight
+Program 9 name: Drum Bus Glue
+Program 10 name: Room Energy
+Program 11 name: Parallel Smash
+Program 12 name: Mix Presence
+Program 13 name: Gentle Density
+Program 14 name: Clean Excitement
+Program 15 name: Cohesive Heat
+Program 16 name: Bass Definition
+Program 17 name: Guitar Forward
+Program 18 name: Keys Shine
+Program 19 name: Synth Weight
+Program 20 name: Odd Ritual
+Program 21 name: Even Bloom
+Program 22 name: Black & White
+Program 23 name: Extreme Parallel
+All program names checked
+
+Changing program
+Changing program to: 12
+Changing program to: 8
+Changing program to: 18
+Changing program to: 19
+Changing program to: 7
+!!! WARNING: Current program is -1... Is this correct?
+
+Time taken to run test: 1 ms
+Completed tests in pluginval / Plugin programs
+-----------------------------------------------------------------
+Starting tests in: pluginval / Editor...
+
+Time taken to open editor (cold): 228 ms
+Time taken to open editor (warm): 204 ms
+
+Time taken to run test: 452 ms
+Completed tests in pluginval / Editor
+-----------------------------------------------------------------
+Starting tests in: pluginval / Open editor whilst processing...
+
+Time taken to run test: 211 ms
+Completed tests in pluginval / Open editor whilst processing
+-----------------------------------------------------------------
+Starting tests in: pluginval / Audio processing...
+Testing with sample rate [44100] and block size [64]
+Testing with sample rate [44100] and block size [128]
+Testing with sample rate [44100] and block size [256]
+Testing with sample rate [44100] and block size [512]
+Testing with sample rate [44100] and block size [1024]
+Testing with sample rate [48000] and block size [64]
+Testing with sample rate [48000] and block size [128]
+Testing with sample rate [48000] and block size [256]
+Testing with sample rate [48000] and block size [512]
+Testing with sample rate [48000] and block size [1024]
+Testing with sample rate [96000] and block size [64]
+Testing with sample rate [96000] and block size [128]
+Testing with sample rate [96000] and block size [256]
+Testing with sample rate [96000] and block size [512]
+Testing with sample rate [96000] and block size [1024]
+
+Time taken to run test: 423 ms
+Completed tests in pluginval / Audio processing
+-----------------------------------------------------------------
+Starting tests in: pluginval / Non-releasing audio processing...
+Testing with sample rate [44100] and block size [64]
+Testing with sample rate [44100] and block size [128]
+Testing with sample rate [44100] and block size [256]
+Testing with sample rate [44100] and block size [512]
+Testing with sample rate [44100] and block size [1024]
+Testing with sample rate [48000] and block size [64]
+Testing with sample rate [48000] and block size [128]
+Testing with sample rate [48000] and block size [256]
+Testing with sample rate [48000] and block size [512]
+Testing with sample rate [48000] and block size [1024]
+Testing with sample rate [96000] and block size [64]
+Testing with sample rate [96000] and block size [128]
+Testing with sample rate [96000] and block size [256]
+Testing with sample rate [96000] and block size [512]
+Testing with sample rate [96000] and block size [1024]
+
+Time taken to run test: 424 ms
+Completed tests in pluginval / Non-releasing audio processing
+-----------------------------------------------------------------
+Starting tests in: pluginval / Plugin state...
+
+Time taken to run test: 0
+Completed tests in pluginval / Plugin state
+-----------------------------------------------------------------
+Starting tests in: pluginval / Plugin state restoration...
+
+Time taken to run test: 0
+Completed tests in pluginval / Plugin state restoration
+-----------------------------------------------------------------
+Starting tests in: pluginval / Automation...
+Testing with sample rate [44100] and block size [64] and sub-block size [32]
+Testing with sample rate [44100] and block size [128] and sub-block size [32]
+Testing with sample rate [44100] and block size [256] and sub-block size [32]
+Testing with sample rate [44100] and block size [512] and sub-block size [32]
+Testing with sample rate [44100] and block size [1024] and sub-block size [32]
+Testing with sample rate [48000] and block size [64] and sub-block size [32]
+Testing with sample rate [48000] and block size [128] and sub-block size [32]
+Testing with sample rate [48000] and block size [256] and sub-block size [32]
+Testing with sample rate [48000] and block size [512] and sub-block size [32]
+Testing with sample rate [48000] and block size [1024] and sub-block size [32]
+Testing with sample rate [96000] and block size [64] and sub-block size [32]
+Testing with sample rate [96000] and block size [128] and sub-block size [32]
+Testing with sample rate [96000] and block size [256] and sub-block size [32]
+Testing with sample rate [96000] and block size [512] and sub-block size [32]
+Testing with sample rate [96000] and block size [1024] and sub-block size [32]
+
+Time taken to run test: 43 ms
+Completed tests in pluginval / Automation
+-----------------------------------------------------------------
+Starting tests in: pluginval / Editor Automation...
+
+Time taken to run test: 12 secs
+Completed tests in pluginval / Editor Automation
+-----------------------------------------------------------------
+Starting tests in: pluginval / Automatable Parameters...
+
+Testing parameter: 0 - Mix
+Parameter info: index - 0, paramName - Mix, defaultValue - 1, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 1 - Yin
+Parameter info: index - 1, paramName - Yin, defaultValue - 0, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 2 - Link
+Parameter info: index - 2, paramName - Link, defaultValue - 0, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Testing parameter: 3 - Yang
+Parameter info: index - 3, paramName - Yang, defaultValue - 0, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 4 - Input
+Parameter info: index - 4, paramName - Input, defaultValue - 0.5, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 5 - Quality
+Parameter info: index - 5, paramName - Quality, defaultValue - 1, label - , numSteps - 3, isDiscrete - 1, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Eco|Normal|High
+Testing accessors
+
+Testing parameter: 6 - Bypass
+Parameter info: index - 6, paramName - Bypass, defaultValue - 0, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Testing parameter: 7 - Output
+Parameter info: index - 7, paramName - Output, defaultValue - 0.5, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 8 - Analog Finish
+Parameter info: index - 8, paramName - Analog Finish, defaultValue - 0, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Testing parameter: 9 - Auto Gain
+Parameter info: index - 9, paramName - Auto Gain, defaultValue - 1, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Time taken to run test: 1 ms
+Completed tests in pluginval / Automatable Parameters
+-----------------------------------------------------------------
+Starting tests in: pluginval / Parameters...
+
+Testing parameter: 0 - Mix
+Parameter info: index - 0, paramName - Mix, defaultValue - 1, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 1 - Yin
+Parameter info: index - 1, paramName - Yin, defaultValue - 0, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 2 - Link
+Parameter info: index - 2, paramName - Link, defaultValue - 0, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Testing parameter: 3 - Yang
+Parameter info: index - 3, paramName - Yang, defaultValue - 0, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 4 - Input
+Parameter info: index - 4, paramName - Input, defaultValue - 0.5, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 5 - Quality
+Parameter info: index - 5, paramName - Quality, defaultValue - 1, label - , numSteps - 3, isDiscrete - 1, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Eco|Normal|High
+Testing accessors
+
+Testing parameter: 6 - Bypass
+Parameter info: index - 6, paramName - Bypass, defaultValue - 0, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Testing parameter: 7 - Output
+Parameter info: index - 7, paramName - Output, defaultValue - 0.5, label - , numSteps - 2147483647, isDiscrete - 0, isBoolean - 0, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - 
+Testing accessors
+
+Testing parameter: 8 - Analog Finish
+Parameter info: index - 8, paramName - Analog Finish, defaultValue - 0, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Testing parameter: 9 - Auto Gain
+Parameter info: index - 9, paramName - Auto Gain, defaultValue - 1, label - , numSteps - 2, isDiscrete - 1, isBoolean - 1, isOrientationInverted - 0, isAutomatable - 1, isMetaParameter - 0, category - 0, all value strings - Off|On
+Testing accessors
+
+Time taken to run test: 0
+Completed tests in pluginval / Parameters
+-----------------------------------------------------------------
+Starting tests in: pluginval / Background thread state...
+
+Time taken to run test: 2 secs
+Completed tests in pluginval / Background thread state
+-----------------------------------------------------------------
+Starting tests in: pluginval / Parameter thread safety...
+
+Time taken to run test: 149 ms
+Completed tests in pluginval / Parameter thread safety
+-----------------------------------------------------------------
+Starting tests in: pluginval / auval...
+
+    AU Validation Tool
+    Version: 1.10.0 
+    Copyright 2003-2019, Apple Inc. All Rights Reserved.
+    Specify -h (-help) for command options
+
+--------------------------------------------------
+VALIDATING AUDIO UNIT: 'aufx' - 'Yy01' - 'EEFL'
+--------------------------------------------------
+Manufacturer String: EEF LABs
+AudioUnit Name: YinYeng
+Component Version: 0.1.0 (0x100)
+
+* * PASS
+--------------------------------------------------
+TESTING OPEN TIMES:
+COLD:
+Time to open AudioUnit:         5.299 ms
+WARM:
+Time to open AudioUnit:         1.257  ms
+This AudioUnit is a version 2 implementation.
+FIRST TIME:
+Time for initialization:        0.020 ms
+
+* * PASS
+--------------------------------------------------
+VERIFYING DEFAULT SCOPE FORMATS:
+Input Scope Bus Configuration:
+ Default Bus Count:1
+    Bus Name: Input
+    Default Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+    Has Channel Layouts: 0x640001 0x650002 0x660002 0x670002 0x6A0002 
+    Default Layout:
+	Tag=0x650002, Num Chan Descs=0
+
+Output Scope Bus Configuration:
+ Default Bus Count:1
+    Bus Name: Output
+    Default Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+    Has Channel Layouts: 0x640001 0x650002 0x660002 0x670002 0x6A0002 
+    Default Layout:
+	Tag=0x650002, Num Chan Descs=0
+
+* * PASS
+--------------------------------------------------
+VERIFYING REQUIRED PROPERTIES:
+
+* * PASS
+--------------------------------------------------
+VERIFYING RECOMMENDED PROPERTIES:
+  VERIFYING PROPERTY: Latency
+    PASS
+  VERIFYING PROPERTY: Tail Time
+    PASS
+  VERIFYING PROPERTY: Bypass Effect
+    PASS
+
+* * PASS
+--------------------------------------------------
+VERIFYING OPTIONAL PROPERTIES:
+
+* * PASS
+--------------------------------------------------
+VERIFYING SPECIAL PROPERTIES:
+
+VERIFYING CUSTOM UI
+Cocoa Views Available: 1
+  JUCE_AUCocoaViewClass_83ca5927fa749d45
+    PASS
+
+HAS FACTORY PRESETS
+    ID:   0    Name: Presence
+    ID:   1    Name: Body
+    ID:   2    Name: Air Without Hype
+    ID:   3    Na
+me: Intimate
+    ID:   4    Name: Lead Forward
+    ID:   5    Name: Parallel Glow
+    ID:   6    Name: Punch
+    ID:   7    Name: Snare Crack
+    ID:   8    Name: Kick Weight
+    ID:   9    Name: Drum Bus Glue
+    ID:  10    Name: Room Energy
+    ID:  11    Name: Parallel Smash
+    ID:  12    Name: Mix Presence
+    ID:  13    Name: Gentle Density
+    ID:  14    Name: Clean Excitement
+    ID:  15    Name: Cohesive Heat
+    ID:  16    Name: Bass Definition
+    ID:  17    Name: Guitar Forward
+    ID:  18    Name: Keys Shine
+    ID:  19    Name: Synth Weight
+    ID:  20    Name: Odd Ritual
+    ID:  21    Name: Even Bloom
+    ID:  22    Name: Black & White
+    ID:  23    Name: Extreme Parallel
+
+VERIFYING CLASS INFO
+    PASS
+
+TESTING HOST CALLBACKS
+    PASS
+
+* * PASS
+--------------------------------------------------
+PUBLISHED PARAMETER INFO:
+
+# # # 10 Global Scope Parameters:
+Parameter ID:108124
+Name: Mix
+Parameter Type: Generic
+Values: Minimum = 0.000, Default = 1.000, Maximum = 1.000
+Flags: Values Have Strings, High Resolution, Can Ramp, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:119646
+Name: Yin
+Parameter Type: Generic
+Values: Minimum = 0.000, Default = 0.000, Maximum = 1.000
+Flags: Values Have Strings, High Resolution, Can Ramp, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:3321850
+Name: Link
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, High Resolution, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:3701441
+Name: Yang
+Parameter Type: Generic
+Values: Minimum = 0.000, Default = 0.000, Maximum = 1.000
+Flags: Values Have Strings, High Resolution, Can Ramp, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:100358090
+Name: Input
+Parameter Type: Generic
+Values: Minimum = -24.00, Default = -0.00, Maximum = 24.00
+Flags: Values Have Strings, High Resolution, Can Ramp, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:651215103
+Name: Quality
+Parameter Type: Indexed
+Values: Minimum = Eco, Default = High, Maximum = High
+Flags: Values Have Strings
+, High Resolution, Readable, Writable 
+Parameter has Value Strings
+Num Strings = 3
+Value: 0,  String: Eco
+Value: 1,  String: Normal
+Value: 2,  String: High
+  -parameter PASS
+
+Parameter ID:773352680
+Name: Bypass
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, High Resolution, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1141971201
+Name: Output
+Parameter Type: Generic
+Values: Minimum = -24.00, Default = -0.00, Maximum = 24.00
+Flags: Values Have Strings, High Resolution, Can Ramp, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1375333795
+Name: Analog Finish
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, High Resolution, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1438330318
+Name: Auto Gain
+Parameter Type: Boolean
+Values: Minimum = Off, Default = On, Maximum = On
+Flags: Values Have Strings, High Resolution, Readable, Writable 
+  -parameter PASS
+
+Testing that parameters retain value across reset and initialization
+  PASS
+
+* * PASS
+--------------------------------------------------
+FORMAT TESTS:
+
+Reported Channel Capabilities (explicit):
+      [1, 1]  [2, 2]  
+
+Input/Output Channel Handling:
+1-1   1-2   1-4   1-5   1-6   1-7   1-8   2-2   2-4   2-5   2-6   2-7   2-8   4-4   4-5   5-5   6-6   7-7   8-8
+X                                         X                                                                       
+
+# # AudioChannelLayouts (5), Input Scope:
+ChannelLayout is Writable: T
+The Unit publishes the following Channel Layouts:
+  0x640001, 0x650002, 0x660002, 0x670002, 0x6A0002, 
+
+Is Audio Channel Layout Available:
+Mono    Stereo  Binau.  AU_4    Ambi.   AU_5    AU_5_0  AU_6    AU_6_0  AU_7_0  AU_7_0F AU_8    AU_5_1  AU_6_1  AU_7_1  AU_7_1F 
+X       X       X                                                                                                               
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, N
+ew Format Tag = 0x640001, Success - did not reset format with mis-matched layout
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x650002, Successsful
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x6A0002, Successsful
+
+# # AudioChannelLayouts (5), Output Scope:
+ChannelLayout is Writable: T
+The Unit publishes the following Channel Layouts:
+  0x640001, 0x650002, 0x660002, 0x670002, 0x6A0002, 
+
+Is Audio Channel Layout Available:
+Mono    Stereo  Binau.  AU_4    Ambi.   AU_5    AU_5_0  AU_6    AU_6_0  AU_7_0  AU_7_0F AU_8    AU_5_1  AU_6_1  AU_7_1  AU_7_1F 
+X       X       X                                                                                                               
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x640001, Success - did not reset format with mis-matched layout
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x650002, Successsful
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x6A0002, Successsful
+
+* * PASS
+--------------------------------------------------
+RENDER TESTS:
+
+Input Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Output Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Render Test at 512 frames
+Slicing Render Test at 64 frames
+  PASS
+
+
+Render Test at 64 frames, sample rate: 22050 Hz
+Render Test at 137 frames, sample rate: 96000 Hz
+Render Test at 4096 frames, sample rate: 48000 Hz
+Render Test at 4096 frames, sample rate: 192000 Hz
+Render Test at 4096 frames, sample rate: 11025 Hz
+Render Test at 512 frames, sample rate: 44100 Hz
+  PASS
+
+1 Channel Test:
+Render Test at 512 frames
+  PASS
+
+Checki
+ng connection semantics:
+Connection format:
+AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+  PASS
+
+Bad Max Frames - Render should fail
+  PASS
+
+Checking parameter setting
+Using AudioUnitSetParameter
+Using AudioUnitScheduleParameter
+  PASS
+
+Checking ramped parameter scheduling
+  PASS
+
+Test MIDI
+  PASS
+
+Stress Test
+Render for 20 seconds of audio at frame size: 512, sample rate: 44100 Hz
+  PASS
+
+* * PASS
+--------------------------------------------------
+AU VALIDATION SUCCEEDED.
+--------------------------------------------------
+
+auval exited with code: 0
+
+Time taken to run test: 1 sec
+Completed tests in pluginval / auval
+-----------------------------------------------------------------
+Starting tests in: pluginval / vst3 validator...
+
+Time taken to run test: 0
+Completed tests in pluginval / vst3 validator
+-----------------------------------------------------------------
+Starting tests in: pluginval / Basic bus...
+Completed tests in pluginval / Basic bus
+-----------------------------------------------------------------
+Starting tests in: pluginval / Listing available buses...
+Inputs:
+	Named layouts: Mono, Stereo
+	Discrete layouts: None
+Outputs:
+	Named layouts: Mono, Stereo
+	Discrete layouts: None
+Main bus num input channels: 2
+Main bus num output channels: 2
+Completed tests in pluginval / Listing available buses
+-----------------------------------------------------------------
+Starting tests in: pluginval / Enabling all buses...
+Completed tests in pluginval / Enabling all buses
+-----------------------------------------------------------------
+Starting tests in: pluginval / Disabling non-main busses...
+Completed tests in pluginval / Disabling non-main busses
+-----------------------------------------------------------------
+Starting tests in: pluginval / Restoring default layout...
+Main bus num input channels: 2
+Main bus num output channels: 2
+
+Time taken to run test: 1 ms
+Completed tests in pluginval / Restoring default layout
+-----------------------------------------------------------------
+Starting tests in: pluginval / Fuzz parameters...
+Fuzz testing parameter: 0 - Mix
+Fuzz testing parameter: 1 - Yin
+Fuzz testing parameter: 2 - Link
+Fuzz testing parameter: 3 - Yang
+Fuzz testing parameter: 4 - Input
+Fuzz testing parameter: 5 - Quality
+Fuzz testing parameter: 6 - Bypass
+Fuzz testing parameter: 7 - Output
+Fuzz testing parameter: 8 - Analog Finish
+Fuzz testing parameter: 9 - Auto Gain
+
+Time taken to run test: 0
+
+Time taken to run all tests: 18 secs
+Completed tests in pluginval / Fuzz parameters
+SUCCESS
