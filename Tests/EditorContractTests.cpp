@@ -29,6 +29,9 @@ struct EditorTestAccess {
     static juce::String qualityItemText(const YinYengAudioProcessorEditor& editor, int index) {
         return editor.quality.getItemText(index);
     }
+    static int qualitySelectedId(const YinYengAudioProcessorEditor& editor) {
+        return editor.quality.getSelectedId();
+    }
     // ComboBox::getTooltip() is not const in JUCE 8.
     static juce::String qualityTooltip(YinYengAudioProcessorEditor& editor) {
         return editor.quality.getTooltip();
@@ -466,6 +469,15 @@ void testQualityTierLabelFollowsHostRate() {
     EditorTestAccess::tick(typed);
     require(EditorTestAccess::qualityItemText(typed, 2) == "HIGH",
             "the label should return to plain HIGH when the rate drops back");
+
+    // A host writes the parameter directly; the combo has to follow it.
+    auto& qualityParameter = *processor.parameters.getParameter("quality");
+    qualityParameter.setValueNotifyingHost(qualityParameter.convertTo0to1(1.0f));
+    require(EditorTestAccess::qualitySelectedId(typed) == 2,
+            "a host value of Normal should select the Normal item");
+    qualityParameter.setValueNotifyingHost(qualityParameter.convertTo0to1(0.0f));
+    require(EditorTestAccess::qualitySelectedId(typed) == 1,
+            "a host value of Eco should select the Eco item");
 }
 }
 
