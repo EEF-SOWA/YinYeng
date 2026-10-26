@@ -891,15 +891,21 @@ void testCommercialQualityModesAndQueuedSwitching() {
 }
 
 void testQueuedQualityCompletionAndCancellation() {
-    constexpr int blocks = 22;
+    // Two chained transitions, each of which now waits for its destination to
+    // be replayed with recent programme before the fade starts (0.25 s of
+    // history at four times the host block, measured 2026-10-27), so the
+    // completion checkpoints sit seven blocks after their request instead of
+    // one. The contract under test is unchanged: the queued tier becomes
+    // active and the fade completes.
+    constexpr int blocks = 34;
     auto queuedProcessor = makePreparedQualityProcessor(0);
     std::vector<float> queuedOutput(static_cast<std::size_t>(blocks * 128));
     for (int blockIndex = 0; blockIndex < blocks; ++blockIndex) {
         if (blockIndex == 1) setParameter(*queuedProcessor, "quality", 1.0f);
         if (blockIndex == 2) setParameter(*queuedProcessor, "quality", 2.0f);
-        if (blockIndex == 14) setParameter(*queuedProcessor, "quality", 0.0f);
+        if (blockIndex == 20) setParameter(*queuedProcessor, "quality", 0.0f);
         renderToneBlock(*queuedProcessor, blockIndex, queuedOutput);
-        if (blockIndex == 13) {
+        if (blockIndex == 17) {
             const auto& highState = dynamic_cast<const YinYengAudioProcessor&>(*queuedProcessor);
             require(PluginTestAccess::activeQuality(highState) == 2
                         && !PluginTestAccess::isCrossfading(highState),

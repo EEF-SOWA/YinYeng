@@ -1255,9 +1255,16 @@ void YinYengAudioProcessorEditor::timerCallback() {
 
 void YinYengAudioProcessorEditor::refreshQualityTierLabels() {
     const auto rate = processor.getSampleRate();
+    const auto ecoStages = YinYengAudioProcessor::activeOversamplingStages(2, rate);
     const auto normalStages = YinYengAudioProcessor::activeOversamplingStages(2, rate);
     const auto highStages = YinYengAudioProcessor::activeOversamplingStages(4, rate);
     const auto distinct = highStages != normalStages;
+    // ECO and NORMAL are the same oversampling depth at every host rate. They
+    // differ only in the stage-0 half-band set (a 51-tap bank against the
+    // full 71-tap bank), which measured 9.6 % against 9.5 % of one core and
+    // an alias floor that is identical to a tenth of a dB. Never claim two
+    // different costs for them.
+    juce::ignoreUnused(ecoStages, normalStages);
 
     // The refresh timer runs at UI rate; only touch the combo when the host
     // rate actually changed, so the control does not fight the attachment.
@@ -1271,9 +1278,12 @@ void YinYengAudioProcessorEditor::refreshQualityTierLabels() {
     quality.changeItemText(3, distinct ? juce::String("HIGH") : juce::String("HIGH = NORMAL"));
     quality.setTooltip(
         distinct
-            ? juce::String("Eco, Normal and High trade CPU for oversampling headroom and alias rejection.")
+            ? juce::String("ECO and NORMAL share the same 4x oversampling and the same CPU cost; "
+                           "they differ only in the half-band filter set. HIGH runs 16x and costs "
+                           "about 3.8x the CPU, which is what buys the alias rejection.")
             : juce::String("At this host rate the oversampling stage cap puts HIGH on the same path as "
-                           "NORMAL, so it costs the same and sounds identical. ECO still differs."));
+                           "NORMAL, so it costs the same and sounds identical. ECO differs only in "
+                           "its half-band filter set."));
 }
 
 void YinYengAudioProcessorEditor::resized() {

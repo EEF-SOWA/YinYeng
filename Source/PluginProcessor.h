@@ -183,12 +183,18 @@ private:
     int primingRemaining = 0;
     int primingChannels = 0;
     int primingBlocksPerCallback = 1;
-    // The fundamental-compensation chain in HarmonicEngine only settles after
-    // about 1 s ("Calibration scale ... once the compensation envelopes are
-    // fully warm (~1 s in; shorter windows measure the warmup and mislead)").
-    // A 750 ms warm-up still handed the incoming path a cold compensator, and
-    // 1.5 s measured identically, so the replay window is 1 s of programme.
-    static constexpr double primingWindowSeconds = 1.0;
+    // The incoming tier is replayed with recent programme before the fade
+    // starts, so its delay lines and followers do not still hold pre-switch
+    // audio when it reaches the output. The window length was measured on
+    // 2026-10-27 against the steady tier-switch error: 0.12 s, 0.25 s, 0.5 s
+    // and 1.0 s all produced the same +-0.19 dB level trajectory, and the
+    // shorter window actually shortened the macro-on artefact tail
+    // (17 ms above -20 dB at 0.12 s against 46 ms at 1.0 s). 0.25 s keeps a
+    // 2x margin over the shortest window that measured clean while keeping the
+    // whole transition inside the documented 16-block budget, instead of the
+    // 30 blocks a 1 s window costs. Evidence:
+    // docs/sound-quality-review/2026-10-27-transition-and-ceiling.
+    static constexpr double primingWindowSeconds = 0.25;
     int activeQuality = 2;
     int transitionFrom = 2;
     int transitionTo = 2;

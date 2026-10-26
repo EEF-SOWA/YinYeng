@@ -1,0 +1,5 @@
+build,trial,trajectory_peak_db,trajectory_peak_at_ms,trajectory_over_1db_ms,artifact_peak_db_rel_programme,artifact_peak_at_ms,artifact_over_minus20_db_ms
+base,switch-dry_vs_ref-dry,+2.74,+5,12,+0.4,+6,47
+base,switch-up_vs_ref-high-macro,+2.73,+5,12,+1.5,+2,14
+new,switch-dry_vs_ref-dry,-0.17,+393,0,-11.4,+26,26
+new,switch-up_vs_ref-high-macro,+0.17,+29,0,+1.4,+2,24

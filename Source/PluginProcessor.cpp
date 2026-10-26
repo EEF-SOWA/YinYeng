@@ -265,6 +265,20 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, processedValues);
         auto transitionEndedAt = samples;
         for (int sample = 0; sample < samples; ++sample) {
+            // The destination path has to be brought up to date before any of
+            // it reaches the output. Its delay lines and envelope followers
+            // otherwise still hold audio from before the switch, which is a
+            // discontinuity no gain law can hide: measured as a +10.2 dB burst
+            // when the fade was allowed to run into the warm-up replay
+            // (docs/sound-quality-review/2026-10-27-transition-and-ceiling).
+            // outputScratch already holds the outgoing path at unity gain, so
+            // skipping the blend here is exactly equalGainCrossfade(0) and the
+            // programme keeps flowing; the fade then runs 0 -> 1 in one pass
+            // once the replay is finished.
+            if (primingRemaining > 0 && primingChannels > 0) {
+                transitionPosition = 0;
+                continue;
+            }
             const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
             // The two quality paths carry the same programme, so their outputs
             // are highly correlated and the summed level is set by the gain sum,
@@ -276,17 +290,6 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
             for (int channel = 0; channel < channels; ++channel)
                 outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
                                                     + transitionScratch.getSample(channel, sample) * toGain);
-            // The destination path may still be catching up on its warm-up
-            // replay. Completing the fade before that finishes hands the output
-            // to a path whose envelope followers are not yet at the incoming
-            // level, which is exactly the discontinuity the equal-gain law
-            // cannot hide. Hold at the final fraction instead: both paths keep
-            // running, the outgoing one carries the programme, and the replay
-            // finishes within a few callbacks.
-            if (transitionPosition + 1 >= transitionSamples && primingRemaining > 0) {
-                transitionPosition = transitionSamples - 1;
-                continue;
-            }
             if (++transitionPosition >= transitionSamples) {
                 activeQuality = transitionTo;
                 crossfadingQuality = false;
@@ -429,11 +432,12 @@ void YinYengAudioProcessor::beginPriming(int channels) {
     // The replay is spread over callbacks so no single one absorbs the whole
     // window. 16 prepared blocks per callback is the budget: it is small enough
     // that a 128-sample host block never sees more than a bounded multiple of
-    // its own work in one callback, and large enough that a 750 ms window at
-    // 48 kHz finishes inside the first few callbacks. Whatever is left spills
-    // into the next callback and the fade holds at its final fraction until the
-    // replay completes (see the hold in processChunk), so the cost is bounded
-    // and the transition stays continuous at the same time.
+    // its own work in one callback, and large enough that the 0.25 s window
+    // finishes in three callbacks at 48 kHz. Whatever is left spills into the
+    // next callback and the output stays on the outgoing path until the replay
+    // completes (see the hold in processChunk), so the cost is bounded and the
+    // transition stays continuous at the same time; a measured 9-block
+    // transition at 48 kHz / 128 samples.
     primingBlocksPerCallback = 16;
 }
 

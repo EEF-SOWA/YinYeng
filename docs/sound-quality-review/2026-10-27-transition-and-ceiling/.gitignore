@@ -1,0 +1,3 @@
+# A/B renders are 97 MB and regenerate from audit/render.sh.
+audio/
+audit/__pycache__/
