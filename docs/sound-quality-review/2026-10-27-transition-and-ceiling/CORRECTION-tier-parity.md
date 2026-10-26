@@ -50,8 +50,8 @@ setParam("quality", static_cast<float>(fromQ));   // 결함: --quality 무시
 ### 재현
 
 ```sh
-# tooling/t9_harness.cpp를 repo 루트 기준 빌드(bash tooling/build_t9h.sh 참고)
-bash tooling/build_t9h.sh /tmp/yinyeng-rel "$PWD" /tmp/t9h6
+# evidence 디렉터리에서 실행 — build_t9h.sh <build-dir> <repo-루트> <out>
+bash tooling/build_t9h.sh /tmp/yinyeng-rel "$(cd ../../.. && pwd)" /tmp/t9h6
 /tmp/t9h6 --output /tmp/stN.raw --frequency 7400 --amplitude 1.0 --yin 1 --yang 0 \
     --samples 262144 --block 64 --quality 0
 /tmp/t9h6 --output /tmp/stH.raw --frequency 7400 --amplitude 1.0 --yin 1 --yang 0 \
