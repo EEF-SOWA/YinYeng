@@ -139,10 +139,17 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     bypassDelay.prepare({ sampleRate, static_cast<juce::uint32>(blockSize), static_cast<juce::uint32>(channels) });
     bypassDelay.reset();
     bypassDelay.setDelay(static_cast<float>(maximumLatency));
-    inputHistoryCapacity = blockSize + maximumLatency + juce::roundToInt(sampleRate * 0.015);
+    // Retain a full warm-up window, not just the last block: a freshly created
+    // quality path has to be replayed with real programme before its envelope,
+    // calibration and bias followers sit where the outgoing path sits, and the
+    // slowest of them needs about 750 ms at 96 kHz.
+    inputHistoryCapacity = blockSize + maximumLatency
+                         + juce::roundToInt(sampleRate * primingWindowSeconds);
     inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
     inputHistoryWritePosition = 0;
     inputHistorySize = 0;
+    primingReadPosition = 0;
+    primingRemaining = 0;
     activeQuality = qualityIndex(getParam(parameters, "quality"));
     transitionFrom = activeQuality;
     transitionTo = activeQuality;
@@ -172,6 +179,8 @@ void YinYengAudioProcessor::reset() {
 
     inputHistoryWritePosition = 0;
     inputHistorySize = 0;
+    primingReadPosition = 0;
+    primingRemaining = 0;
     activeQuality = qualityIndex(getParam(parameters, "quality"));
     transitionFrom = activeQuality;
     transitionTo = activeQuality;
@@ -232,12 +241,17 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         if (requestedQuality == transitionTo) {
             pendingQuality = -1;
         } else if (requestedQuality == transitionFrom) {
+            // Cancelling a transition has to cancel the warm-up replay too: the
+            // path that was being faded in is not used again, and leaving the
+            // replay running would keep the fade held at its final fraction for
+            // a path nobody asked for.
+            cancelPriming();
             std::swap(transitionFrom, transitionTo);
             transitionPosition = transitionSamples - transitionPosition;
             pendingQuality = -1;
         } else {
             // Keep the two currently audible paths running through their
-            // completed equal-power fade. A third request is queued instead
+            // completed crossfade. A third request is queued instead
             // of replacing either component mid-transition.
             pendingQuality = requestedQuality;
         }
@@ -252,13 +266,27 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         auto transitionEndedAt = samples;
         for (int sample = 0; sample < samples; ++sample) {
             const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
-            // Literal sin/cos gains preserve signal power. Correlated path outputs can
-            // peak by up to 3 dB at the midpoint, so the internal float mix retains
-            // headroom and is left for the existing output gain stage to manage.
-            const auto [fromGain, toGain] = equalPowerGains(fraction);
+            // The two quality paths carry the same programme, so their outputs
+            // are highly correlated and the summed level is set by the gain sum,
+            // not the power sum. Equal-power gains would lift a correlated blend
+            // by up to 3 dB at the midpoint (the T9 +3.7 dB tier-switch swell);
+            // an equal-gain crossfade holds unit sum, so a matched pair is
+            // level-flat through the whole transition.
+            const auto [fromGain, toGain] = equalGainCrossfade(fraction);
             for (int channel = 0; channel < channels; ++channel)
                 outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
                                                     + transitionScratch.getSample(channel, sample) * toGain);
+            // The destination path may still be catching up on its warm-up
+            // replay. Completing the fade before that finishes hands the output
+            // to a path whose envelope followers are not yet at the incoming
+            // level, which is exactly the discontinuity the equal-gain law
+            // cannot hide. Hold at the final fraction instead: both paths keep
+            // running, the outgoing one carries the programme, and the replay
+            // finishes within a few callbacks.
+            if (transitionPosition + 1 >= transitionSamples && primingRemaining > 0) {
+                transitionPosition = transitionSamples - 1;
+                continue;
+            }
             if (++transitionPosition >= transitionSamples) {
                 activeQuality = transitionTo;
                 crossfadingQuality = false;
@@ -306,6 +334,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         buffer.copyFrom(channel, bufferOffset, outputScratch, channel, 0, samples);
     updateMeters(inputScratch, outputScratch, samples, channels);
     appendInputHistory(samples, channels);
+    continuePriming(processedValues);
 
     if (!crossfadingQuality && pendingQuality >= 0) {
         const auto nextQuality = pendingQuality;
@@ -335,9 +364,13 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     return values;
 }
 
-std::pair<float, float> YinYengAudioProcessor::equalPowerGains(float fraction) noexcept {
-    const auto angle = juce::MathConstants<float>::halfPi * juce::jlimit(0.0f, 1.0f, fraction);
-    return { std::cos(angle), std::sin(angle) };
+std::pair<float, float> YinYengAudioProcessor::equalGainCrossfade(float fraction) noexcept {
+    // Raised-cosine law with unit gain sum: g + (1 - g) == 1 for every sample,
+    // so the correlated tier blend is level-transparent, and the zero slope at
+    // both ends keeps the switch free of a step.
+    const auto clamped = juce::jlimit(0.0f, 1.0f, fraction);
+    const auto toGain = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * clamped);
+    return { 1.0f - toGain, toGain };
 }
 
 void YinYengAudioProcessor::updateMeters(const juce::AudioBuffer<float>& input,
@@ -372,21 +405,60 @@ void YinYengAudioProcessor::appendInputHistory(int numSamples, int channels) {
 void YinYengAudioProcessor::primeQualityPath(int quality, int channels, const yinyeng::Parameters& values) {
     auto& path = *qualityPaths[static_cast<std::size_t>(quality)];
     path.reset();
-    // A quality request is handled on the real-time thread.  Replaying the
-    // entire history here scales with sample rate and can turn one callback
-    // into dozens of oversampled process calls.  Prime with only the newest
-    // prepared block; the 15 ms output crossfade masks the bounded cold start.
-    const auto samples = juce::jmin(inputHistorySize, primingScratch.getNumSamples());
-    if (samples <= 0 || inputHistoryCapacity <= 0)
+    juce::ignoreUnused(path, channels, values);
+    // A quality request arrives on the real-time thread, so the whole warm-up
+    // window cannot be replayed inside one callback: 96 kHz calls for over a
+    // hundred oversampled process calls and would blow the 50 ms watchdog by
+    // itself. The work is spread over the callbacks that follow (see
+    // continuePriming), and because the fade above is equal-gain, the outgoing
+    // path carries the level while the incoming one finishes settling.
+    beginPriming(channels);
+}
+
+void YinYengAudioProcessor::beginPriming(int channels) {
+    // Oldest sample still inside the warm-up window, in circular-buffer order.
+    // At the very start of a session the history holds less than a full window,
+    // which is all the real programme there is to replay; the fade still runs on
+    // the outgoing path, so the partial warm-up is bounded by what the user has
+    // actually played.
+    const auto window = juce::jmin(inputHistorySize, inputHistoryCapacity);
+    primingRemaining = window;
+    primingReadPosition = (inputHistoryWritePosition - window + inputHistoryCapacity)
+                        % inputHistoryCapacity;
+    primingChannels = channels;
+    // The replay is spread over callbacks so no single one absorbs the whole
+    // window. 16 prepared blocks per callback is the budget: it is small enough
+    // that a 128-sample host block never sees more than a bounded multiple of
+    // its own work in one callback, and large enough that a 750 ms window at
+    // 48 kHz finishes inside the first few callbacks. Whatever is left spills
+    // into the next callback and the fade holds at its final fraction until the
+    // replay completes (see the hold in processChunk), so the cost is bounded
+    // and the transition stays continuous at the same time.
+    primingBlocksPerCallback = 16;
+}
+
+void YinYengAudioProcessor::cancelPriming() noexcept {
+    primingRemaining = 0;
+    primingChannels = 0;
+}
+
+void YinYengAudioProcessor::continuePriming(const yinyeng::Parameters& values) {
+    if (primingRemaining <= 0 || primingChannels <= 0 || inputHistoryCapacity <= 0)
         return;
 
-    const auto readPosition = (inputHistoryWritePosition - samples + inputHistoryCapacity)
-        % inputHistoryCapacity;
-    for (int channel = 0; channel < channels; ++channel)
-        for (int sample = 0; sample < samples; ++sample)
-            primingScratch.setSample(channel, sample,
-                                    inputHistory.getSample(channel, (readPosition + sample) % inputHistoryCapacity));
-    path.process(primingScratch, qualityWarmupScratch, samples, channels, values);
+    for (int block = 0; block < primingBlocksPerCallback && primingRemaining > 0; ++block) {
+        const auto samples = juce::jmin(primingRemaining, primingScratch.getNumSamples());
+        for (int channel = 0; channel < primingChannels; ++channel)
+            for (int sample = 0; sample < samples; ++sample)
+                primingScratch.setSample(channel, sample,
+                                        inputHistory.getSample(channel, primingReadPosition + sample));
+        // The path being primed is the crossfade destination; priming is free to
+        // share the observer-side warm-up scratch the comparison tests use.
+        qualityPaths[static_cast<std::size_t>(transitionTo)]->process(primingScratch, qualityWarmupScratch,
+                                                                     samples, primingChannels, values);
+        primingReadPosition = (primingReadPosition + samples) % inputHistoryCapacity;
+        primingRemaining -= samples;
+    }
 }
 
 void YinYengAudioProcessor::startQualityTransition(int requestedQuality, const yinyeng::Parameters& values) {

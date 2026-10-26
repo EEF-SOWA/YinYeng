@@ -145,6 +145,9 @@ private:
                       int channels, const yinyeng::Parameters& values);
     void startQualityTransition(int requestedQuality, const yinyeng::Parameters& values);
     void primeQualityPath(int quality, int channels, const yinyeng::Parameters& values);
+    void beginPriming(int channels);
+    void continuePriming(const yinyeng::Parameters& values);
+    void cancelPriming() noexcept;
     void appendInputHistory(int numSamples, int channels);
     void updateMeters(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<float>& output,
                       int numSamples, int channels) noexcept;
@@ -152,7 +155,7 @@ private:
     void setParameterValue(const juce::String& id, float value);
     juce::ValueTree validatedState(const juce::ValueTree& state) const;
     static int qualityIndex(float value) noexcept;
-    static std::pair<float, float> equalPowerGains(float fraction) noexcept;
+    static std::pair<float, float> equalGainCrossfade(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
 
     // Eco now uses 4x internal processing with the cheaper stage-0 bank.
@@ -176,6 +179,16 @@ private:
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
     int inputHistorySize = 0;
+    int primingReadPosition = 0;
+    int primingRemaining = 0;
+    int primingChannels = 0;
+    int primingBlocksPerCallback = 1;
+    // The fundamental-compensation chain in HarmonicEngine only settles after
+    // about 1 s ("Calibration scale ... once the compensation envelopes are
+    // fully warm (~1 s in; shorter windows measure the warmup and mislead)").
+    // A 750 ms warm-up still handed the incoming path a cold compensator, and
+    // 1.5 s measured identically, so the replay window is 1 s of programme.
+    static constexpr double primingWindowSeconds = 1.0;
     int activeQuality = 2;
     int transitionFrom = 2;
     int transitionTo = 2;
