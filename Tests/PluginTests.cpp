@@ -31,6 +31,10 @@ struct PluginTestAccess {
     static std::size_t processCalls(const YinYengAudioProcessor& processor, int quality) {
         return processor.qualityPaths[static_cast<std::size_t>(quality)]->processCalls;
     }
+    static bool isSkippingSilence(const YinYengAudioProcessor& processor, int quality) {
+        const auto& path = *processor.qualityPaths[static_cast<std::size_t>(quality)];
+        return path.silentInputSamples > path.silenceTailSamples;
+    }
     static std::pair<float, float> equalPowerGains(float fraction) {
         return YinYengAudioProcessor::equalPowerGains(fraction);
     }
@@ -1005,6 +1009,63 @@ void testEcoDoesNotContinuouslyRunHigherQualityPaths() {
             "Eco continuously processed High");
 }
 
+// Long digital silence skips the oversampled DSP. The skip must start only
+// after the tail is inaudible, and the first tone after it must sound like the
+// first tone of a fresh run.
+void testLongSilenceSkipsDspAndResumes() {
+    constexpr int blockSize = 128;
+    constexpr int toneBlocks = 188;     // ~0.5 s
+    constexpr int silenceBlocks = 1500; // 4 s
+    const auto renderTone = [](juce::AudioProcessor& processor, int blockIndex) {
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto t = static_cast<float>(blockIndex * blockSize + sample) / 48000.0f;
+            const auto value = 0.5f * std::sin(2.0f * static_cast<float>(M_PI) * 220.0f * t);
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        juce::MidiBuffer midi;
+        processor.processBlock(block, midi);
+        return block.getMagnitude(0, blockSize);
+    };
+
+    auto processor = makePreparedQualityProcessor(1);
+    auto fresh = makePreparedQualityProcessor(1);
+    auto& concrete = dynamic_cast<YinYengAudioProcessor&>(*processor);
+    std::vector<float> freshPeaks;
+    for (int blockIndex = 0; blockIndex < toneBlocks; ++blockIndex) {
+        renderTone(*processor, blockIndex);
+        freshPeaks.push_back(renderTone(*fresh, blockIndex));
+    }
+
+    juce::MidiBuffer midi;
+    float peakAroundSkipStart = 0.0f;
+    float peakWhileSkipping = 0.0f;
+    for (int blockIndex = 0; blockIndex < silenceBlocks; ++blockIndex) {
+        juce::AudioBuffer<float> block(2, blockSize);
+        block.clear();
+        processor->processBlock(block, midi);
+        const auto peak = block.getMagnitude(0, blockSize);
+        if (blockIndex >= 1100 && blockIndex < 1150) // 2.9-3.1 s into the silence
+            peakAroundSkipStart = juce::jmax(peakAroundSkipStart, peak);
+        if (blockIndex >= 1200)
+            peakWhileSkipping = juce::jmax(peakWhileSkipping, peak);
+    }
+    require(PluginTestAccess::isSkippingSilence(concrete, 1), "long silence did not skip the DSP");
+    require(peakAroundSkipStart < 1.0e-9f, "silence skip started before the tail decayed");
+    require(peakWhileSkipping == 0.0f, "skipped silence produced non-zero output");
+
+    for (int blockIndex = 0; blockIndex < toneBlocks; ++blockIndex) {
+        const auto peak = renderTone(*processor, blockIndex);
+        if (blockIndex >= 20) {
+            require(std::abs(peak - freshPeaks[static_cast<std::size_t>(blockIndex)])
+                        < 0.02f * freshPeaks[static_cast<std::size_t>(blockIndex)],
+                    "tone after skipped silence differs from a fresh run");
+        }
+    }
+    require(!PluginTestAccess::isSkippingSilence(concrete, 1), "tone did not end the silence skip");
+}
+
 void testQualityTransitionUsesLiteralEqualPowerGains() {
     const auto [from, to] = PluginTestAccess::equalPowerGains(0.5f);
     require(std::abs(from - std::sqrt(0.5f)) < 1.0e-6f
@@ -1336,6 +1397,7 @@ int main() {
     testLinkedMacroRoutesYinToBothPaths();
     testOversamplingAdaptsStagesToHostRate();
     testQualitySwitchingStaysBoundedAtHighHostRate();
+    testLongSilenceSkipsDspAndResumes();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

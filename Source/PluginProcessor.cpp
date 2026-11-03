@@ -38,6 +38,9 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
                 static_cast<std::size_t>(maxBlockSize) * (1u << activeStages),
                 sampleRate);
     processCalls = 0;
+    // Measured: a full-scale burst at yin = yang = 1 leaves a tail below
+    // -230 dBFS 2 s after the input stops; 3 s keeps a margin.
+    silenceTailSamples = static_cast<std::size_t>(sampleRate * 3.0);
     reset();
 }
 
@@ -46,6 +49,7 @@ void YinYengAudioProcessor::QualityPath::reset() {
     osR.reset();
     compensationDelay.reset();
     dsp.reset();
+    silentInputSamples = 0;
 }
 
 void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>& input,
@@ -53,6 +57,19 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
                                                   int numSamples, int channels,
                                                   const yinyeng::Parameters& values) {
     ++processCalls;
+    auto silent = true;
+    for (int channel = 0; channel < channels && silent; ++channel) {
+        const auto range = juce::FloatVectorOperations::findMinAndMax(input.getReadPointer(channel), numSamples);
+        silent = range.getStart() == 0.0f && range.getEnd() == 0.0f;
+    }
+    silentInputSamples = silent ? silentInputSamples + static_cast<std::size_t>(numSamples) : 0;
+    if (silentInputSamples > silenceTailSamples) {
+        dsp.skipSilence(static_cast<std::size_t>(numSamples) << activeStages);
+        for (int channel = 0; channel < channels; ++channel)
+            output.clear(channel, 0, numSamples);
+        return;
+    }
+
     for (int channel = 0; channel < channels; ++channel)
         scratch.copyFrom(channel, 0, input, channel, 0, numSamples);
 

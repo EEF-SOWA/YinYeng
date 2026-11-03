@@ -45,6 +45,12 @@ public:
     float getAutoGainCompensationDb() const noexcept { return levelMatcher.compensationDb(); }
 
     void processStereo(float* left, float* right, std::size_t numSamples);
+    // Called instead of processStereo for skipped silence: only the thermal
+    // drift is a function of elapsed time, every other state is at rest.
+    void skipSilence(std::size_t numSamples) noexcept {
+        for (auto& engine : harmonicEngines)
+            engine.skipDrift(numSamples);
+    }
 
     // Circuit-tolerance detune for the right-channel YANG path. factor == 1
     // keeps both channels identical; values like 1.045 emulate the component

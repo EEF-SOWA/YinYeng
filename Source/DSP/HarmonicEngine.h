@@ -59,6 +59,8 @@ public:
     // The drift index process() will use on its next call (advanceDrift
     // increments before the drift is evaluated).
     std::uint64_t nextDriftIndex() const noexcept { return driftSampleIndex + 1; }
+    // Keep the drift clock running while the caller skips processing.
+    void skipDrift(std::uint64_t samples) noexcept { driftSampleIndex += samples; }
 
     // Deterministic thermal-drift value for one sample index at sampleRate.
     // The periods are physical times, so the value is a function of elapsed
