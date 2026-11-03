@@ -5,13 +5,13 @@ REAPER 블라인드 청감 게이트를 Ableton Live 12 Suite + Max for Live로 
 
 ## 목표
 
-`reaper/LISTENING_PROTOCOL.md`의 청감 계약(12 트라이얼, 익명 A/B, 잠긴 투표,
+`ableton/LISTENING_PROTOCOL.md`의 청감 계약(12 트라이얼, 익명 A/B, 잠긴 투표,
 8/12 수용 규칙)을 Live 환경에서 동일하게 수행. 세션 팩과 스코어링은 기존
 파이프라인을 **변경 없이** 재사용한다.
 
 ## 핵심 분석 — 무엇이 재사용되고 무엇이 새로 만들어지나
 
-`quality/reaper_blind.py`의 세션 팩은 이미 DAW 무관:
+`quality/blind_session.py`의 세션 팩은 이미 DAW 무관:
 
 - `make_blind_session`: 스템 검증(PCM 형식/프레임 일치, RMS/LU 델타 ≤0.05dB/0.2LU),
   익명 복사 `audio/tNN-A.wav`·`tNN-B.wav`, `session.json`(공개),
@@ -80,10 +80,10 @@ python3 quality/ableton_lab.py listening-pack <spec.json> <dest>
 python3 quality/ableton_lab.py score-preferences <run_dir>
 ```
 
-- `listening-pack`: spec JSON 로드 → `reaper_blind.BlindTrial` 리스트 구성 →
+- `listening-pack`: spec JSON 로드 → `blind_session.BlindTrial` 리스트 구성 →
   `make_blind_session` 호출 (컨트롤러 복사는 M4L에서 불필요 — 생략하거나
   device 경로만 출력). dest는 `ableton/out/` 하위 강제.
-- `score-preferences`: `reaper_blind.score_session` 그대로 호출 → 출력.
+- `score-preferences`: `blind_session.score_session` 그대로 호출 → 출력.
 
 ## 마일스톤과 검증 게이트
 
