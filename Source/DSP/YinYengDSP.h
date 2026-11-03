@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace yinyeng {
 
@@ -170,9 +171,11 @@ private:
     float linkedDriveMagnitude = 0.0f;
     // Cache for the shared thermal-drift evaluation: identical stereo
     // engines count from the same reset point, so the two sinusoids are
-    // evaluated once per sample and supplied to both engines.
-    std::uint64_t driftCacheIndex = 0;
-    float driftCacheValue = 1.0f;
+    // evaluated at 64-sample block edges and interpolated between them.
+    // reset() clears it because the slope also depends on the sample rate.
+    std::uint64_t driftCacheBlock = std::numeric_limits<std::uint64_t>::max();
+    double driftCacheStart = 1.0;
+    double driftCacheStep = 0.0;
     // Wave 4 finish: one-pole coefficient at the open cutoff plus the log
     // ratio toward the damped cutoff, precomputed in prepare().
     float finishOpenCoefficient = 0.0f;
