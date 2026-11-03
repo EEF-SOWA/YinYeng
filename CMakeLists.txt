@@ -228,8 +228,8 @@ if(YINYENG_BUILD_PLUGIN)
         # Tarball beats a git clone on cold CI runners; hash pins the source.
         include(FetchContent)
         FetchContent_Declare(JUCE
-            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.14.tar.gz
-            URL_HASH SHA256=ceb18e4ac9ab5ea71f3f20240d5852707767a1789ab43d06656a296da9e62f3e
+            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.17-security.tar.gz
+            URL_HASH SHA256=d37bab9f2330c50f42ba979575f6b55d5d3b23fa94221c2e57cac3abb69ac6d9
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
@@ -277,7 +277,7 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    # JUCE 8.0.14 ships VST2 inside juce_audio_plugin_client; this new plugin
+    # JUCE 8 ships VST2 inside juce_audio_plugin_client; this new plugin
     # has no released VST2 version, so the VST2/VST3 parameter-ID automation
     # conflict guard is silenced for the VST3 build.
     target_compile_definitions(YinYeng PRIVATE
