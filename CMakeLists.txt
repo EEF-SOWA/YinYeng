@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
+# Without this the binaries inherit the build machine's macOS (minos 15.0)
+# and refuse to load on older systems. 11.0 is the first Apple-Silicon
+# release; it must be set before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+
 project(YinYeng VERSION 0.2.0 LANGUAGES C CXX)
 
 # Build a single macOS artifact that loads in both Apple-Silicon and Rosetta
