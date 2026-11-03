@@ -38,8 +38,6 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
                 static_cast<std::size_t>(maxBlockSize) * (1u << activeStages),
                 sampleRate);
     processCalls = 0;
-    // Measured: a full-scale burst at yin = yang = 1 leaves a tail below
-    // -230 dBFS 2 s after the input stops; 3 s keeps a margin.
     silenceTailSamples = static_cast<std::size_t>(sampleRate * 3.0);
     reset();
 }
@@ -62,8 +60,7 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
         const auto range = juce::FloatVectorOperations::findMinAndMax(input.getReadPointer(channel), numSamples);
         silent = range.getStart() == 0.0f && range.getEnd() == 0.0f;
     }
-    silentInputSamples = silent ? silentInputSamples + static_cast<std::size_t>(numSamples) : 0;
-    if (silentInputSamples > silenceTailSamples) {
+    if (silent && silentInputSamples > silenceTailSamples) {
         dsp.skipSilence(static_cast<std::size_t>(numSamples) << activeStages);
         for (int channel = 0; channel < channels; ++channel)
             output.clear(channel, 0, numSamples);
@@ -96,6 +93,14 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
             destination[sample] = compensationDelay.popSample(channel);
         }
     }
+
+    // Quiet time only counts once the output tail is below -100 dBFS: the
+    // YANG coupling capacitor discharges over seconds, and skipping while it
+    // is still audible-adjacent would cut it as a step.
+    auto quiet = silent;
+    for (int channel = 0; channel < channels && quiet; ++channel)
+        quiet = output.getMagnitude(channel, 0, numSamples) < 1.0e-5f;
+    silentInputSamples = quiet ? silentInputSamples + static_cast<std::size_t>(numSamples) : 0;
 }
 
 YinYengAudioProcessor::YinYengAudioProcessor()

@@ -1015,7 +1015,7 @@ void testEcoDoesNotContinuouslyRunHigherQualityPaths() {
 void testLongSilenceSkipsDspAndResumes() {
     constexpr int blockSize = 128;
     constexpr int toneBlocks = 188;     // ~0.5 s
-    constexpr int silenceBlocks = 1500; // 4 s
+    constexpr int silenceBlocks = 4500; // 12 s: the YANG capacitor tail needs ~5 s to pass -100 dBFS
     const auto renderTone = [](juce::AudioProcessor& processor, int blockIndex) {
         juce::AudioBuffer<float> block(2, blockSize);
         for (int sample = 0; sample < blockSize; ++sample) {
@@ -1039,21 +1039,33 @@ void testLongSilenceSkipsDspAndResumes() {
     }
 
     juce::MidiBuffer midi;
-    float peakAroundSkipStart = 0.0f;
+    float peakBeforeSkip = 1.0f;
     float peakWhileSkipping = 0.0f;
+    float largestTailStep = 0.0f;
+    float previousSample = 0.0f;
     for (int blockIndex = 0; blockIndex < silenceBlocks; ++blockIndex) {
         juce::AudioBuffer<float> block(2, blockSize);
         block.clear();
+        const auto wasSkipping = PluginTestAccess::isSkippingSilence(concrete, 1);
         processor->processBlock(block, midi);
         const auto peak = block.getMagnitude(0, blockSize);
-        if (blockIndex >= 1100 && blockIndex < 1150) // 2.9-3.1 s into the silence
-            peakAroundSkipStart = juce::jmax(peakAroundSkipStart, peak);
-        if (blockIndex >= 1200)
+        if (wasSkipping)
             peakWhileSkipping = juce::jmax(peakWhileSkipping, peak);
+        else if (PluginTestAccess::isSkippingSilence(concrete, 1))
+            peakBeforeSkip = peak;
+        // The YANG circuit once dropped its capacitor charge as a step ~1 s
+        // into silence (a -50 dBFS thump); the decaying tail must stay smooth.
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto value = block.getSample(0, sample);
+            if (blockIndex >= 188) // 0.5 s in, past the release of the tone itself
+                largestTailStep = juce::jmax(largestTailStep, std::abs(value - previousSample));
+            previousSample = value;
+        }
     }
     require(PluginTestAccess::isSkippingSilence(concrete, 1), "long silence did not skip the DSP");
-    require(peakAroundSkipStart < 1.0e-9f, "silence skip started before the tail decayed");
+    require(peakBeforeSkip < 1.0e-5f, "silence skip cut a tail above -100 dBFS");
     require(peakWhileSkipping == 0.0f, "skipped silence produced non-zero output");
+    require(largestTailStep < 1.0e-5f, "the silent tail contains a step");
 
     for (int blockIndex = 0; blockIndex < toneBlocks; ++blockIndex) {
         const auto peak = renderTone(*processor, blockIndex);
