@@ -11,7 +11,6 @@ import json
 import math
 import random
 import re
-import shutil
 import uuid
 import wave
 from dataclasses import dataclass
@@ -19,7 +18,6 @@ from pathlib import Path
 
 SETTINGS = {"yin", "yang", "balanced"}
 HEADER = ("trial", "choice", "confidence", "note")
-CONTROLLER = Path(__file__).resolve().parents[1] / "reaper/Scripts/EON/yinyeng_blind_ab.lua"
 
 
 @dataclass(frozen=True)
@@ -143,7 +141,6 @@ def make_blind_session(
         writer.writerow(("trial", "A", "B"))
         writer.writerows((r["trial"], r["A"], r["B"]) for r in public_rows)
     (root / "votes.tsv").write_text("\t".join(HEADER) + "\n")
-    shutil.copyfile(CONTROLLER, root / "listen.lua")
     return BlindSession(root, public_json, private_key,
                         tuple(row["trial"] for row in public_rows))
 

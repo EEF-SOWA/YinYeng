@@ -37,10 +37,6 @@ docs/validation/**/aqg/adapter/audio/
 docs/validation/**/listening/
 *.reapeaks
 
-# REAPER DSP lab private state
-reaper/out/
-reaper/sources.local.json
-
 # Ableton listening gate private state
 ableton/out/
 build*/
