@@ -53,6 +53,9 @@ private:
     GridNode gridNode { sourceBranch, plateLoad };
     Inverter inverter { gridNode };
     Diode diode { inverter, 2.52e-9f, 25.85e-3f, 1.0f };
+    // True while the circuit holds no residual charge, so exact-zero input
+    // can skip it without a discontinuity.
+    bool atRest = true;
 #endif
 };
 
