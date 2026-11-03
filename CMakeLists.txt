@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(YinYeng VERSION 0.1.0 LANGUAGES C CXX)
+project(YinYeng VERSION 0.2.0 LANGUAGES C CXX)
 
 # Build a single macOS artifact that loads in both Apple-Silicon and Rosetta
 # hosts by default. An explicit CMAKE_OSX_ARCHITECTURES value still wins.
@@ -220,8 +220,6 @@ endif()
 if(YINYENG_BUILD_PLUGIN)
     if(DEFINED ENV{JUCE_DIR})
         set(JUCE_ROOT "$ENV{JUCE_DIR}")
-    elseif(EXISTS "/Users/sungha/JUCE")
-        set(JUCE_ROOT "/Users/sungha/JUCE")
     endif()
 
     if(JUCE_ROOT)
@@ -349,6 +347,7 @@ if(YINYENG_BUILD_PLUGIN)
             add_test(NAME YinYengVST3Manifest
                      COMMAND ${CMAKE_COMMAND}
                              "-DVST3_BUNDLE=${YINYENG_VST3_BUNDLE}"
+                             "-DEXPECTED_VERSION=${PROJECT_VERSION}"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/VerifyVST3Manifest.cmake")
         endif()
     endif()
