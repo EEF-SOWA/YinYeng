@@ -130,8 +130,8 @@ private:
         int latencySamples = 0;
         int compensationSamples = 0;
         std::size_t processCalls = 0;
-        // Consecutive exact-zero input samples; past silenceTailSamples the
-        // DSP is skipped because its tail has already decayed below -230 dBFS.
+        // Consecutive samples of exact-zero input with output below -100 dBFS;
+        // past silenceTailSamples the DSP is skipped because its tail is gone.
         std::size_t silentInputSamples = 0;
         std::size_t silenceTailSamples = 0;
     };
