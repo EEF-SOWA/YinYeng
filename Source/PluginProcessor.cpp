@@ -27,6 +27,11 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
     osL.prepare(maxBlockSize);
     osR.prepare(maxBlockSize);
     latencySamples = static_cast<int>(std::ceil(osL.latencySamples()));
+    // The oversampler round trip is fractional (e.g. 46.5 samples); delaying
+    // the oversampled signal by the remainder makes it exactly latencySamples.
+    fractionDelay = static_cast<int>(std::lround((latencySamples - osL.latencySamples())
+                                                 * static_cast<double>(1 << activeStages)));
+    jassert(fractionDelay < static_cast<int>(fractionHistory[0].size()));
 
     scratch.setSize(channels, maxBlockSize, false, false, true);
     const int upBlock = maxBlockSize << static_cast<int>(activeStages);
@@ -47,6 +52,8 @@ void YinYengAudioProcessor::QualityPath::reset() {
     osR.reset();
     compensationDelay.reset();
     dsp.reset();
+    for (auto& history : fractionHistory)
+        history.fill(0.0f);
     silentInputSamples = 0;
 }
 
@@ -80,6 +87,20 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
     osR.up(inR, numSamples, upRB);
     dsp.setParameters(values);
     dsp.processStereo(upLB, upRB, numSamples << static_cast<int>(activeStages));
+    if (fractionDelay > 0) {
+        const auto last = static_cast<std::size_t>(fractionDelay - 1);
+        float* buffers[] = { upLB, upRB };
+        for (std::size_t channel = 0; channel < 2; ++channel) {
+            auto& history = fractionHistory[channel];
+            for (int i = 0; i < (numSamples << static_cast<int>(activeStages)); ++i) {
+                const auto in = buffers[channel][i];
+                buffers[channel][i] = history[last];
+                for (auto k = last; k > 0; --k)
+                    history[k] = history[k - 1];
+                history[0] = in;
+            }
+        }
+    }
     osL.down(upLB, scratch.getWritePointer(0), numSamples);
     // Discarded on mono; keeps osR's downsample delay line in step with osL.
     osR.down(upRB, channels > 1 ? scratch.getWritePointer(1) : upLB, numSamples);
@@ -266,10 +287,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         auto transitionEndedAt = samples;
         for (int sample = 0; sample < samples; ++sample) {
             const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
-            // Literal sin/cos gains preserve signal power. Correlated path outputs can
-            // peak by up to 3 dB at the midpoint, so the internal float mix retains
-            // headroom and is left for the existing output gain stage to manage.
-            const auto [fromGain, toGain] = equalPowerGains(fraction);
+            const auto [fromGain, toGain] = crossfadeGains(fraction);
             for (int channel = 0; channel < channels; ++channel)
                 outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
                                                     + transitionScratch.getSample(channel, sample) * toGain);
@@ -349,9 +367,11 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     return values;
 }
 
-std::pair<float, float> YinYengAudioProcessor::equalPowerGains(float fraction) noexcept {
-    const auto angle = juce::MathConstants<float>::halfPi * juce::jlimit(0.0f, 1.0f, fraction);
-    return { std::cos(angle), std::sin(angle) };
+std::pair<float, float> YinYengAudioProcessor::crossfadeGains(float fraction) noexcept {
+    // Both quality paths carry the same program, so their outputs add like
+    // one signal: linear gains keep the level, equal-power ones bulged +3 dB.
+    const auto f = juce::jlimit(0.0f, 1.0f, fraction);
+    return { 1.0f - f, f };
 }
 
 void YinYengAudioProcessor::updateMeters(const juce::AudioBuffer<float>& input,
@@ -405,6 +425,10 @@ void YinYengAudioProcessor::primeQualityPath(int quality, int channels, const yi
 
 void YinYengAudioProcessor::startQualityTransition(int requestedQuality, const yinyeng::Parameters& values) {
     primeQualityPath(requestedQuality, inputScratch.getNumChannels(), values);
+    // One primed block fills the filters, but the envelopes and auto gain need
+    // seconds; without this the new path entered up to +7.8 dB hot.
+    qualityPaths[static_cast<std::size_t>(requestedQuality)]->dsp.copyProgramStateFrom(
+        qualityPaths[static_cast<std::size_t>(activeQuality)]->dsp);
     transitionFrom = activeQuality;
     transitionTo = requestedQuality;
     transitionPosition = 0;

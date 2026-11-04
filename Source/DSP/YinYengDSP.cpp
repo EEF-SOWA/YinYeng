@@ -375,8 +375,11 @@ Processor::ShapedSample Processor::shapeChannel(float input,
     // the program tracker keeps running on the driven magnitude instead of
     // dropping to zero; the linked value stays continuous through a macro ramp.
     float driveMagnitude = std::isfinite(driven) ? std::abs(driven) : 0.0f;
-    if (std::isfinite(driven) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
-        auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
+    // With both macros at zero the path is skipped only once its residual has
+    // decayed; skipping at once froze the filters and cut the tail as a step.
+    const auto macrosOff = smoothed.yin == 0.0f && smoothed.yang == 0.0f;
+    auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
+    if (std::isfinite(driven) && !(macrosOff && shaping.residualAtRest)) {
 
         shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * driven;
         if (!std::isfinite(shaping.lowpass))
@@ -480,6 +483,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         if (!std::isfinite(shaping.plateLowpass))
             shaping.plateLowpass = 0.0f;
         residual = shaping.plateLowpass;
+        shaping.residualAtRest = macrosOff && std::abs(residual) < 1.0e-7f;
 
         // Power-supply sag attenuates the generated harmonic residual only;
         // the dry path stays bit-transparent at any level.

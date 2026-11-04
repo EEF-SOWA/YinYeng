@@ -1616,6 +1616,33 @@ void testParallelMixAvoidsDryWetCeilingIntermodulation() {
             "parallel hot blend retained dry/wet ceiling intermodulation");
 }
 
+// At 8x oversampling consecutive samples near a turning point differ by
+// 1e-6..1e-4, and ADAA-1 divides its antiderivative difference by that step.
+// With float antiderivatives a 1-ulp change of the input moved the output by
+// up to 0.06 (single-sample spikes); in double it stays near 1e-5.
+void testAdaaIsWellConditionedAtTurningPoints() {
+    const auto render = [](float scale) {
+        const auto rate = 384000.0;
+        yinyeng::HarmonicEngine engine;
+        engine.prepare(rate);
+        engine.setAntialiasing(true);
+        engine.setMacros(1.0f, 1.0f);
+        std::vector<float> output(static_cast<std::size_t>(rate * 0.25));
+        for (std::size_t index = 0; index < output.size(); ++index) {
+            const auto t = static_cast<double>(index) / rate;
+            output[index] = engine.process(scale * static_cast<float>(
+                0.9 * std::sin(2.0 * M_PI * 110.0 * t) + 0.25 * std::sin(2.0 * M_PI * 1650.0 * t)));
+        }
+        return output;
+    };
+    const auto reference = render(1.0f);
+    const auto nudged = render(1.0f + 1.2e-7f);
+    float worst = 0.0f;
+    for (std::size_t index = reference.size() / 4; index < reference.size(); ++index)
+        worst = std::max(worst, std::abs(reference[index] - nudged[index]));
+    require(worst < 1.0e-4f, "ADAA-1 amplifies a 1-ulp input change at turning points");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -1656,6 +1683,7 @@ int main() {
     testAutoGainIsIndependentOfStereoPhase();
     testWetPathPeakIsBoundedWithoutAutoGain();
     testContinuousParameterAutomationIsSmoothed();
+    testAdaaIsWellConditionedAtTurningPoints();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
 }

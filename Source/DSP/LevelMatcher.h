@@ -25,6 +25,11 @@ public:
     float processGain(bool enabled) noexcept;
 
     float currentGain() const noexcept { return gain; }
+    void copyStateFrom(const LevelMatcher& other) noexcept {
+        dryEnergy = other.dryEnergy;
+        wetEnergy = other.wetEnergy;
+        gain = other.gain;
+    }
     float compensationDb() const noexcept;
 
 private:

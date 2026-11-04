@@ -71,6 +71,22 @@ public:
     // tracking while gated. Not a public parameter.
     void setFluxStageEnabled(bool enable) noexcept { fluxStageEnabled = enable; }
 
+    // Take over the program-tracking state (envelopes, auto gain, DC blockers)
+    // of the audible quality path, so a freshly primed path joins the
+    // crossfade at the same level instead of from silence.
+    void copyProgramStateFrom(const Processor& other) noexcept {
+        levelMatcher.copyStateFrom(other.levelMatcher);
+        for (std::size_t channel = 0; channel < harmonicEngines.size(); ++channel)
+            harmonicEngines[channel].copyStateFrom(other.harmonicEngines[channel]);
+        for (std::size_t channel = 0; channel < shapingStates.size(); ++channel) {
+            shapingStates[channel].fastEnvelope = other.shapingStates[channel].fastEnvelope;
+            shapingStates[channel].slowEnvelope = other.shapingStates[channel].slowEnvelope;
+            shapingStates[channel].fluxDcBlock = other.shapingStates[channel].fluxDcBlock;
+        }
+        sagEnvelope = other.sagEnvelope;
+        linkedDriveMagnitude = other.linkedDriveMagnitude;
+    }
+
 private:
     struct LinearSmoother {
         void setCurrentAndTarget(float value) noexcept;
@@ -131,6 +147,7 @@ private:
         // bit-silent even with the finish enabled.
         float finishLowpass = 0.0f;
         std::uint32_t noiseState = 0;
+        bool residualAtRest = true;
     };
 
     Parameters parameters;
