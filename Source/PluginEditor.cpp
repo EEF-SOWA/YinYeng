@@ -505,31 +505,59 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     g.setColour(palette.porcelain.withAlpha(0.55f));
     g.drawEllipse(boss, 0.8f);
 
-    // Pointer with directional cast shadow and high-contrast inlay.
-    const auto ptrInner = isSmall ? capRadius * 0.16f : capRadius * 0.22f;
-    const auto ptrOuter = capRadius * 0.88f;
-    const auto ptrWidth = isSmall ? juce::jmax(2.4f, capRadius * 0.11f) : juce::jmax(1.8f, capRadius * 0.055f);
-    const auto ptrStroke = juce::PathStrokeType(ptrWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-    const auto baseRot = juce::AffineTransform::rotation(angle);
-    juce::Path ptrPath;
-    ptrPath.startNewSubPath(0.0f, -ptrInner);
-    ptrPath.lineTo(0.0f, -ptrOuter);
+    // Pointer: a turned wooden staff, the wuxia-style rod of the knob. It is
+    // shaded as a cylinder, carries a grain, and ends in a brass ferrule with
+    // a cord binding so it reads as an object rather than a printed line.
+    {
+        const auto ptrInner = isSmall ? capRadius * 0.10f : capRadius * 0.18f;
+        const auto ptrOuter = capRadius * 0.92f;
+        const auto staffWidth = isSmall ? juce::jmax(3.4f, capRadius * 0.17f) : juce::jmax(4.0f, capRadius * 0.12f);
+        const auto staff = juce::Rectangle<float>(-staffWidth * 0.5f, -ptrOuter, staffWidth, ptrOuter - ptrInner);
+        const auto rounding = staffWidth * 0.5f;
+        const auto wood = juce::Colour(0xff7a4a26).interpolatedWith(palette.antiqueGold, 0.25f);
 
-    // Cast shadow thrown down-right by raised pointer.
-    const auto ptrShadowOffset = juce::Point<float>(isSmall ? 1.0f : 1.6f, isSmall ? 1.2f : 1.8f);
-    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.38f : 0.65f));
-    g.strokePath(ptrPath, juce::PathStrokeType(ptrWidth + (isSmall ? 0.8f : 1.2f),
-                                               juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
-                 baseRot.translated(centre.x + ptrShadowOffset.x, centre.y + ptrShadowOffset.y));
+        juce::Path staffPath;
+        staffPath.addRoundedRectangle(staff, rounding);
+        const auto shadowOffset = juce::Point<float>(isSmall ? 1.0f : 1.8f, isSmall ? 1.3f : 2.2f);
+        g.setColour(palette.ink.withAlpha(role == macroYang ? 0.40f : 0.70f));
+        g.fillPath(staffPath, juce::AffineTransform::rotation(angle).translated(centre + shadowOffset));
 
-    // Top-left bevel glint along pointer edge.
-    g.setColour((role == macroYang ? palette.porcelain : palette.slate.brighter(0.45f)).withAlpha(0.38f));
-    g.strokePath(ptrPath, ptrStroke, baseRot.translated(centre.x - 0.4f, centre.y - 0.4f));
+        juce::Graphics::ScopedSaveState staffState(g);
+        g.addTransform(juce::AffineTransform::rotation(angle).translated(centre));
+        juce::ColourGradient body(wood.darker(0.75f), staff.getX(), 0.0f, wood.darker(0.75f), staff.getRight(), 0.0f, false);
+        body.addColour(0.30, wood.brighter(0.55f));
+        body.addColour(0.55, wood);
+        g.setGradientFill(body);
+        g.fillPath(staffPath);
 
-    // Pointer lacquer core (porcelain on trim knobs for instant read).
-    const auto ptrCore = (role == macroYang) ? palette.ink : palette.porcelain;
-    g.setColour(ptrCore);
-    g.strokePath(ptrPath, ptrStroke, baseRot.translated(centre.x, centre.y));
+        // Grain: faint darker fibres running the length of the staff.
+        g.setColour(wood.darker(0.9f).withAlpha(0.45f));
+        static constexpr float fibreOffsets[] = { 0.08f, -0.22f, 0.26f };
+        for (int i = 0; i < (isSmall ? 1 : 3); ++i) {
+            juce::Path fibre;
+            const auto fibreX = staffWidth * fibreOffsets[i];
+            fibre.startNewSubPath(fibreX, staff.getY() + rounding);
+            fibre.quadraticTo(fibreX + staffWidth * 0.10f, staff.getCentreY(), fibreX - staffWidth * 0.04f, staff.getBottom() - rounding);
+            g.strokePath(fibre, juce::PathStrokeType(isSmall ? 0.5f : 0.7f));
+        }
+
+        // Brass ferrule at the tip and a cord binding a third of the way down.
+        const auto ferrule = staff.withHeight(juce::jmax(staffWidth * 1.3f, staff.getHeight() * 0.14f));
+        juce::ColourGradient brass(palette.antiqueGold.darker(0.5f), ferrule.getX(), 0.0f,
+                                   palette.antiqueGold.darker(0.5f), ferrule.getRight(), 0.0f, false);
+        brass.addColour(0.32, palette.antiqueGold.brighter(0.6f));
+        g.setGradientFill(brass);
+        g.fillRoundedRectangle(ferrule, rounding);
+        if (!isSmall) {
+            const auto bandY = staff.getY() + staff.getHeight() * 0.36f;
+            g.setColour(palette.vermilion.darker(0.2f));
+            g.fillRect(juce::Rectangle<float>(staff.getX() - 0.4f, bandY, staffWidth + 0.8f, staffWidth * 0.55f));
+            g.setColour(palette.ink.withAlpha(0.45f));
+            g.drawHorizontalLine(juce::roundToInt(bandY + staffWidth * 0.27f), staff.getX(), staff.getRight());
+        }
+        g.setColour(palette.ink.withAlpha(0.55f));
+        g.strokePath(staffPath, juce::PathStrokeType(0.6f));
+    }
 
     if (slider.hasKeyboardFocus(false)) {
         g.setColour(tint.withAlpha(0.55f));
@@ -1158,19 +1186,6 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         const auto yinValue = static_cast<float>(yinMacro.getValue());
         const auto yangValue = static_cast<float>(yangMacro.getValue());
         drawTaijiField(g, field, juce::MathConstants<float>::halfPi, palette, yinValue, yangValue);
-
-        const auto yinPanel = yinMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
-        const auto yangPanel = yangMacro.getBounds().toFloat().expanded(22.0f, 28.0f);
-        juce::ColourGradient yinSurface(palette.yinPanelTop, yinPanel.getCentreX(), yinPanel.getY(),
-                                        palette.yinPanelBottom, yinPanel.getCentreX(), yinPanel.getBottom(), false);
-        g.setGradientFill(yinSurface);
-        g.fillRoundedRectangle(yinPanel, 18.0f);
-
-        juce::ColourGradient yangSurface(palette.yangPaper.withAlpha(0.24f), yangPanel.getCentreX(), yangPanel.getY(),
-                                         palette.yangPaper.darker(0.18f).withAlpha(0.16f), yangPanel.getCentreX(),
-                                         yangPanel.getBottom(), false);
-        g.setGradientFill(yangSurface);
-        g.fillRoundedRectangle(yangPanel, 18.0f);
     }
 
     // Soft polar glows behind each macro, coloured by their harmonic family.
