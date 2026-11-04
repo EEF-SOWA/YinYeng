@@ -55,8 +55,7 @@ public:
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getPopupMenuFont() override;
 
-    // Skin-scoped faces: trigram uses Optima for captions and Didot for the
-    // wordmark; every other skin uses Avenir Next.
+    // House faces for every skin: Optima for captions, Didot for the wordmark.
     juce::Font captionFont(float size, bool bold = false) const;
     juce::Font titleFont(float size, bool bold = false) const;
 
