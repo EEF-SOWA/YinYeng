@@ -128,6 +128,8 @@ private:
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { 8192 };
         juce::AudioBuffer<float> scratch;
         int latencySamples = 0;
+        int fractionDelay = 0; // oversampled samples that make the round trip whole
+        std::array<std::array<float, 8>, 2> fractionHistory {};
         int compensationSamples = 0;
         std::size_t processCalls = 0;
         // Consecutive samples of exact-zero input with output below -100 dBFS;
@@ -147,7 +149,7 @@ private:
     void setParameterValue(const juce::String& id, float value);
     juce::ValueTree validatedState(const juce::ValueTree& state) const;
     static int qualityIndex(float value) noexcept;
-    static std::pair<float, float> equalPowerGains(float fraction) noexcept;
+    static std::pair<float, float> crossfadeGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
 
     QualityPath ecoPath { 1 };

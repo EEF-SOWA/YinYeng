@@ -86,10 +86,12 @@ double adaaEvenResidual(double t) noexcept {
 }
 
 // Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
-// |t| - ln 2 + log1p(e^-2|t|) so hot input gains cannot overflow cosh.
-float adaaLogCosh(float t) noexcept {
+// |t| - ln 2 + log1p(e^-2|t|) so hot input gains cannot overflow cosh. In
+// double: ADAA divides its difference by steps down to 1e-6, and float
+// rounding of F there produced single-sample spikes up to -40 dBFS.
+double adaaLogCosh(double t) noexcept {
     const auto a = std::abs(t);
-    return a - 0.69314718055994531f + std::log1p(std::exp(-2.0f * a));
+    return a - 0.69314718055994531 + std::log1p(std::exp(-2.0 * a));
 }
 
 // Wave 3 grid-conduction bias memory. When a triode's grid is driven
@@ -225,12 +227,13 @@ constexpr float kAnalyticDerate = static_cast<float>(YINYENG_ANALYTIC_DERATE);
 // divided difference of R in x directly.
 constexpr float kTriodeAdaaDrive = kTriodeSatDrive;
 
-inline float triodeLogCoshHalf(float t, float c) noexcept {
+inline double triodeLogCoshHalf(double t, double c) noexcept {
     // |t +- c| stays below ~3 for every supported input and bias, so the
-    // plain log-cosh is numerically safe.
+    // plain log-cosh is numerically safe; double for the same reason as
+    // adaaLogCosh.
     const auto u = std::abs(t + c);
     const auto v = std::abs(c - t);
-    return 0.5f * (std::log(std::cosh(u)) + std::log(std::cosh(v)));
+    return 0.5 * (std::log(std::cosh(u)) + std::log(std::cosh(v)));
 }
 
 // Thermal drift periods (seconds). Incommensurate so the combined wander
@@ -314,23 +317,23 @@ float HarmonicEngine::evaluateDrift(std::uint64_t index, double processingSample
             std::sin(2.0 * M_PI * seconds / kDriftTwoPeriodSeconds));
 }
 
-template <typename Antiderivative>
-float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
+template <typename Fallback, typename Antiderivative>
+float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, Fallback fallback,
                                     Antiderivative antiderivative) noexcept {
     const auto x0 = state.lastInput;
     state.lastInput = x1;
     if (std::abs(x1 - x0) < kAdaaSafetyCutoff) {
         state.antiderivativeValid = false;
-        return fallback;
+        return fallback();
     }
     const auto f0 = state.antiderivativeValid
         ? state.lastAntiderivative
-        : antiderivative(x0);
-    const auto f1 = antiderivative(x1);
+        : antiderivative(static_cast<double>(x0));
+    const auto f1 = antiderivative(static_cast<double>(x1));
     state.lastAntiderivative = f1;
     state.antiderivativeValid = true;
-    const auto value = (f1 - f0) / (x1 - x0);
-    return std::isfinite(value) ? value : fallback;
+    const auto value = (f1 - f0) / (static_cast<double>(x1) - static_cast<double>(x0));
+    return std::isfinite(value) ? static_cast<float>(value) : fallback();
 }
 
 template <typename Residual, typename First, typename Second>
@@ -536,13 +539,13 @@ float HarmonicEngine::process(float input) noexcept {
     // When antialiasing is off the states still track the drive argument so
     // re-enabling never starts from stale history.
     const auto driveTanh = [this](float t, AdaaState& adaaState, bool enabled) noexcept {
-        const auto direct = std::tanh(t);
         if (!enabled) {
             adaaState.lastInput = t;
             adaaState.antiderivativeValid = false;
-            return direct;
+            return std::tanh(t);
         }
-        return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
+        // The direct tanh is only the fallback, so it is evaluated on demand.
+        return antialiasAdaa(adaaState, t, [t] { return std::tanh(t); }, adaaLogCosh);
     };
     // The YANG branch is driven separately so the odd-side experiment can be
     // swept without deepening the even stage. 0 applies the density gain to
@@ -696,14 +699,17 @@ float HarmonicEngine::process(float input) noexcept {
     // see separate signals - the public macro contracts follow the same
     // separation).
     const auto triodeIn = xOdd;
-    const auto triodeDirect = 0.5f * (triodeSat(triodeIn + triodeBias)
-                                    - triodeSat(triodeBias - triodeIn));
+    // Only needed when the ADAA estimate below is unavailable.
+    const auto triodeDirect = [&] {
+        return 0.5f * (triodeSat(triodeIn + triodeBias) - triodeSat(triodeBias - triodeIn));
+    };
     // ADAA-1 for the biased triode residual, evaluated in the drive domain
     // t = k*xOdd with the current bias c = k*triodeBias. Falls back to the
     // direct residual for tiny steps exactly like the polynomial paths.
     const auto triodeDrive = kTriodeAdaaDrive;
     const auto biasShift = triodeDrive * triodeBias;
-    float triodeResidual = triodeDirect;
+    auto triodeAntialiased = false;
+    float triodeResidual = 0.0f;
     if (antialias && yinMacro > 0.0f) {
         // Inlined ADAA-1 (same safety rules as antialiasAdaa): the
         // antiderivative depends on the per-sample bias argument. A
@@ -713,11 +719,13 @@ float HarmonicEngine::process(float input) noexcept {
         const auto x0 = adaa.triode.lastInput;
         const auto step = x1 - x0;
         if (std::abs(step) > kAdaaSafetyCutoff) {
-            const auto value = (triodeLogCoshHalf(triodeDrive * x1, biasShift)
-                              - triodeLogCoshHalf(triodeDrive * x0, biasShift))
-                             / (kTriodeAdaaDrive * step);
+            const auto k = static_cast<double>(triodeDrive);
+            const auto value = (triodeLogCoshHalf(k * x1, biasShift) - triodeLogCoshHalf(k * x0, biasShift))
+                             / (static_cast<double>(kTriodeAdaaDrive)
+                                * (static_cast<double>(x1) - static_cast<double>(x0)));
             if (std::isfinite(value)) {
-                triodeResidual = value;
+                triodeResidual = static_cast<float>(value);
+                triodeAntialiased = true;
                 adaa.triode.lastInput = x1;
             }
         } else {
@@ -726,6 +734,8 @@ float HarmonicEngine::process(float input) noexcept {
     } else {
         adaa.triode.lastInput = triodeIn;
     }
+    if (!triodeAntialiased)
+        triodeResidual = triodeDirect();
 
     // Fundamental compensation (see the constants near the top): remove the
     // odd branch's estimated fundamental so the yin macro changes colour

@@ -42,6 +42,7 @@ public:
     // When disabled the residuals use the first-order estimate only;
     // drive-domain tanh antialiasing is unaffected either way.
     void setAdaa2Enabled(bool enable) noexcept;
+    void copyStateFrom(const HarmonicEngine& other) noexcept { state = other.state; }
 
     // Stereo program linkage. The processor computes ONE program magnitude
     // from both channels and feeds the same value to both engines, so a level
@@ -156,7 +157,7 @@ private:
         // call: each sample only needs the newest endpoint evaluated, the
         // older one is reused verbatim. Cleared whenever lastInput changes
         // without an antiderivative evaluation (rejected step, AA disabled).
-        float lastAntiderivative = 0.0f;
+        double lastAntiderivative = 0.0;
         bool antiderivativeValid = false;
     };
     // The polynomial residuals run second-order ADAA: the three-point
@@ -213,10 +214,10 @@ private:
     std::uint64_t driftOverrideIndex = 0;
     float driftOverrideValue = 1.0f;
 
-    // Shared ADAA evaluation: falls back to the direct residual when the
-    // input step is too small to divide by safely.
-    template <typename Antiderivative>
-    float antialiasAdaa(AdaaState& state, float x1, float fallback,
+    // Shared ADAA evaluation: falls back to the direct residual (computed
+    // only then) when the input step is too small to divide by safely.
+    template <typename Fallback, typename Antiderivative>
+    float antialiasAdaa(AdaaState& state, float x1, Fallback fallback,
                         Antiderivative antiderivative) noexcept;
 
     // ADAA-2 evaluation for the polynomial residuals: the second
