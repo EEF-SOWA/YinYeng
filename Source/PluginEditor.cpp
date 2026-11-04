@@ -244,13 +244,6 @@ float smoothStep(float edge0, float edge1, float x) noexcept {
     return t * t * (3.0f - 2.0f * t);
 }
 
-float valueNoise(float x) noexcept {
-    const auto hash = [](float i) { const auto s = std::sin(i * 127.1f) * 43758.5453f; return s - std::floor(s); };
-    const auto i = std::floor(x);
-    const auto f = x - i;
-    return juce::jmap(f * f * (3.0f - 2.0f * f), hash(i), hash(i + 1.0f));
-}
-
 // Skirt, recess and cap radii as fractions of the dial radius; the renderer
 // and the overlays drawn on top must agree on them.
 struct KnobRadii { float skirt, recess, cap; };
@@ -378,18 +371,19 @@ juce::Image renderKnobBody(int pixels, int role, const YinYengPalette& palette) 
     return image;
 }
 
-// The staff is drawn upright (tip at the top) and lit with the screen light
+// The staff is the Ruyi Jingu Bang: a red-lacquered rod with a gold hoop at
+// each end. It is drawn upright (tip at the top) and lit with the screen light
 // rotated into its frame, so the highlight stays put while the staff turns.
-juce::Image renderStaff(int width, int height, float angle, bool bound, const YinYengPalette& palette) {
+juce::Image renderStaff(int width, int height, float angle, const YinYengPalette& palette) {
     juce::Image image(juce::Image::ARGB, width, height, true);
     juce::Image::BitmapData data(image, juce::Image::BitmapData::writeOnly);
     const auto cosA = std::cos(angle), sinA = std::sin(angle);
     const auto lx = lightX * cosA + lightY * sinA, ly = -lightX * sinA + lightY * cosA;
     const auto rr = static_cast<float>(width) * 0.5f;
     const auto h = static_cast<float>(height);
-    const auto woodDark = juce::Colour(0xff4e2c14), woodLight = juce::Colour(0xffb98250).interpolatedWith(palette.antiqueGold, 0.2f);
-    const Material brass { palette.antiqueGold, 0.12f, 0.35f, 0.75f, 0.9f, 40.0f, true };
-    const auto ferrule = juce::jmax(rr * 2.6f, h * 0.13f);
+    const Material gold { juce::Colour(0xffd9a93a).interpolatedWith(palette.antiqueGold, 0.3f), 0.10f, 0.35f, 0.85f, 1.0f, 50.0f, true };
+    const Material lacquer { juce::Colour(0xff8f1a10).interpolatedWith(palette.vermilion, 0.25f), 0.20f, 0.70f, 0.22f, 0.75f, 90.0f, false };
+    const auto hoop = juce::jmax(rr * 2.4f, h * 0.12f);
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             const auto px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
@@ -402,23 +396,11 @@ juce::Image renderStaff(int width, int height, float angle, bool bound, const Yi
             const auto nz = std::sqrt(juce::jmax(0.0f, 1.0f - d2));
             const auto nx = juce::jlimit(-1.0f, 1.0f, dx), ny = juce::jlimit(-1.0f, 1.0f, dy);
 
-            Material m { woodDark, 0.22f, 0.78f, 0.10f, 0.35f, 28.0f, false };
-            if (py < ferrule) {
-                m = brass;
-                const auto ring = std::abs(py - ferrule * 0.55f) < 0.9f || std::abs(py - ferrule + 1.0f) < 0.9f;
-                if (ring)
-                    m.base = m.base.darker(0.8f);
-            } else if (bound && py > h * 0.34f && py < h * 0.42f) {
-                const auto twist = 0.5f + 0.5f * std::sin((py * 0.95f + dx * rr * 1.4f) * 1.3f);
-                m = { palette.vermilion.darker(0.15f).interpolatedWith(palette.ink, 0.45f * twist),
-                      0.2f, 0.85f, 0.05f, 0.15f, 12.0f, false };
-            } else {
-                // Grain runs the length of the staff and wanders slowly; fine
-                // fibres add the break-up that makes it read as wood.
-                const auto grain = std::sin((dx * 2.4f + 0.7f * valueNoise(py * 0.05f + 3.0f)) * 5.8f);
-                const auto fibre = valueNoise(py * 0.9f + dx * 11.0f) * 0.14f;
-                m.base = woodDark.interpolatedWith(woodLight, juce::jlimit(0.0f, 1.0f, 0.55f + 0.45f * grain - fibre));
-            }
+            // Distance into the nearer gold hoop; each hoop carries two cut rings.
+            const auto fromEnd = juce::jmin(py, h - py);
+            auto m = fromEnd < hoop ? gold : lacquer;
+            if (fromEnd < hoop && (std::abs(fromEnd - hoop * 0.55f) < 0.8f || std::abs(fromEnd - hoop + 0.8f) < 0.8f))
+                m.base = m.base.darker(0.9f);
             writePixel(data, x, y, shade(nx, ny, nz, lx, ly, lightZ, m, 1.0f), coverage, 0.0f);
         }
     }
@@ -567,9 +549,8 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     g.setColour(palette.porcelain.withAlpha(0.55f));
     g.drawEllipse(boss, 0.8f);
 
-    // Pointer: a turned wooden staff with a brass ferrule and, on the macros,
-    // a cord binding. It is re-lit for its current angle on every draw; it is
-    // a few thousand pixels, far cheaper than the cached body.
+    // Pointer: the Ruyi Jingu Bang staff. It is re-lit for its current angle
+    // on every draw; it is a few thousand pixels, far cheaper than the body.
     {
         const auto ptrInner = isSmall ? capRadius * 0.10f : capRadius * 0.16f;
         const auto ptrOuter = capRadius * 0.93f;
@@ -583,7 +564,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
             .drawForPath(g, staffPath);
         const auto staff = renderStaff(juce::jmax(2, juce::roundToInt(staffWidth * scale)),
                                        juce::jmax(2, juce::roundToInt((ptrOuter - ptrInner) * scale)),
-                                       angle, !isSmall, palette);
+                                       angle, palette);
         g.setOpacity(1.0f);
         g.drawImageTransformed(staff, juce::AffineTransform::scale(1.0f / scale)
                                           .translated(-staffWidth * 0.5f, -ptrOuter)
