@@ -68,6 +68,14 @@ private:
 
     Skin skin = Skin::jade;
     YinYengPalette palette;
+
+    // Pre-rendered knob bodies, one per macro role, rebuilt when size or skin change.
+    struct KnobMaterial {
+        juce::Image body;
+        int pixels = 0;
+        Skin skin = Skin::jade;
+    };
+    std::array<KnobMaterial, 3> knobMaterials;
 };
 
 // Slim vertical level meter with a slow-falling peak marker.
