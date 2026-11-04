@@ -45,8 +45,9 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
 constexpr float rotaryStart = juce::MathConstants<float>::pi * 1.25f;
 constexpr float rotaryEnd   = juce::MathConstants<float>::pi * 2.75f;
 
+// shortcut: Avenir Next ships with macOS only, other platforms fall back to the default sans; bundle a font when Windows ships.
 juce::Font uiFont(float size, bool bold = false) {
-    return juce::Font(juce::FontOptions(size, bold ? juce::Font::bold : juce::Font::plain));
+    return juce::Font(juce::FontOptions("Avenir Next", size, bold ? juce::Font::bold : juce::Font::plain));
 }
 
 juce::Colour roleTint(int role, const YinYengPalette& palette) {
@@ -235,33 +236,8 @@ void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotati
     g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(upper));
     g.setColour(palette.yinTint.withAlpha(0.14f + 0.06f * yin01));
     g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(lower));
-
-    g.setColour(palette.porcelain.withAlpha(0.10f));
-    g.drawEllipse(circle, 1.0f);
 }
 
-void drawBalanceOrbit(juce::Graphics& g, juce::Point<float> left, juce::Point<float> right,
-                      const YinYengPalette& palette, float balance) {
-    const auto span = right.x - left.x;
-    if (span < 24.0f)
-        return;
-
-    juce::Path orbit;
-    orbit.startNewSubPath(left.x, left.y);
-    orbit.cubicTo(left.x + span * 0.28f, left.y - 18.0f - balance * 12.0f,
-                  right.x - span * 0.28f, right.y + 18.0f - balance * 12.0f,
-                  right.x, right.y);
-    g.setColour(palette.porcelain.withAlpha(0.11f));
-    g.strokePath(orbit, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
-
-    const auto markerRadius = 2.5f;
-    const auto t = juce::jmap(juce::jlimit(-1.0f, 1.0f, balance), -1.0f, 1.0f, 0.18f, 0.82f);
-    const auto marker = juce::Point<float>(juce::jmap(t, 0.0f, 1.0f, left.x, right.x),
-                                           left.y - std::sin(t * juce::MathConstants<float>::pi) * 16.0f);
-    g.setColour(balance < 0.0f ? palette.yinTint.withAlpha(0.66f) : palette.yangTint.withAlpha(0.66f));
-    g.fillEllipse(juce::Rectangle<float>(markerRadius * 2.0f, markerRadius * 2.0f).withCentre(marker));
-}
 } // namespace
 
 //==============================================================================
@@ -304,13 +280,18 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
                                           juce::Slider& slider) {
     const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
     const auto side = juce::jmin(bounds.getWidth(), bounds.getHeight());
-    const auto dial = juce::Rectangle<float>(side, side).withCentre(bounds.getCentre()).reduced(side * 0.06f);
+    const auto role = roleOf(slider);
+    const auto isMacro = (role != macroNone);
+    const auto isSmall = !isMacro || (side < 90.0f);
+
+    // Keep dial compact enough for outer shadow and glow while maximizing body size.
+    const auto dialMargin = juce::jmax(2.0f, side * 0.025f);
+    const auto dial = juce::Rectangle<float>(side, side).withCentre(bounds.getCentre()).reduced(dialMargin);
     const auto centre = dial.getCentre();
     const auto radius = dial.getWidth() * 0.5f;
-    const auto role = roleOf(slider);
     const auto tint = roleTint(role, palette);
     const auto angle = startAngle + sliderPos * (endAngle - startAngle);
-    const auto trackWidth = juce::jmax(3.0f, radius * 0.085f);
+    const auto trackWidth = isSmall ? juce::jmax(2.2f, radius * 0.080f) : juce::jmax(2.8f, radius * 0.065f);
 
     if (skin == Skin::trigram && role != macroNone) {
         // The trigram ticks live outside the dial radius; shrinking the whole
@@ -320,98 +301,238 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         return;
     }
 
-    // Recessed body. Yin is the ink vessel; Yang is its paper counterpart.
-    // Keeping the two surfaces materially different makes the reference
-    // unmistakable before the user even touches a parameter.
-    const auto bodyTop = role == macroYang ? palette.yangPaper.brighter(0.03f) : palette.slate.brighter(0.16f);
-    const auto bodyBottom = role == macroYang ? palette.yangPaper.darker(0.16f) : palette.ink.darker(0.4f);
-    juce::ColourGradient body(bodyTop, centre.x, dial.getY(),
-                              bodyBottom, centre.x, dial.getBottom(), false);
-    g.setGradientFill(body);
-    const auto bodyDisc = dial.reduced(trackWidth * 2.1f);
-    g.fillEllipse(bodyDisc);
-
-    // Taiji-fragment wash: every macro knob face carries a ghost of the same
-    // comma shape used by the central emblem, so the two dials and the
-    // emblem read as fragments of one glyph rather than generic hardware
-    // sitting next to a logo. Yin keeps the comma at its neutral, zero-
-    // balance orientation (matching the emblem at rest); Yang shows it
-    // rotated a half turn, which is its exact taiji-symmetric counterpart.
-    // The wash brightens with the knob's own value, echoing the emblem's
-    // reactive eyes so each knob feels like it is answering, not decorating.
-    if (role == macroYin || role == macroYang) {
-        const auto commaR = bodyDisc.getWidth() * 0.5f;
-        const auto comma = buildYinComma(commaR);
-        const auto commaRotation = (role == macroYang) ? juce::MathConstants<float>::pi : 0.0f;
-        const auto commaTransform = juce::AffineTransform::rotation(commaRotation).translated(centre);
-        const auto washAlpha = 0.09f + 0.24f * sliderPos;
-        g.setColour(tint.withAlpha(washAlpha));
-        g.fillPath(comma, commaTransform);
-    }
-
-    g.setColour(role == macroYang ? palette.ink.withAlpha(0.34f) : palette.hairline);
-    g.drawEllipse(bodyDisc, 1.0f);
-
-    // Track.
+    const auto trackRadius = radius - trackWidth * 0.70f;
     juce::Path track;
-    track.addCentredArc(centre.x, centre.y, radius - trackWidth, radius - trackWidth,
-                        0.0f, startAngle, endAngle, true);
+    track.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, endAngle, true);
     g.setColour(role == macroYang ? palette.yangTrack : palette.yinTrack);
-    g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
-
+    g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     if (sliderPos > 0.0005f) {
         juce::Path value;
-        value.addCentredArc(centre.x, centre.y, radius - trackWidth, radius - trackWidth,
-                            0.0f, startAngle, angle, true);
+        value.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, angle, true);
+        g.setColour(tint.withAlpha(0.24f));
+        g.strokePath(value, juce::PathStrokeType(trackWidth * 2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         g.setColour(tint);
-        g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved,
-                                                 juce::PathStrokeType::rounded));
-        g.setColour(tint.withAlpha(0.22f));
-        g.strokePath(value, juce::PathStrokeType(trackWidth * 2.6f, juce::PathStrokeType::curved,
-                                                 juce::PathStrokeType::rounded));
+        g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // Harmonic tick ring: odd ticks for Yin, even ticks for Yang.
-    if (role != macroNone) {
+    // Harmonic tick ring on panel around macro knobs.
+    if (isMacro) {
         const auto ticks = 16;
+        const auto tickOuter = trackRadius - trackWidth * 0.80f;
         for (int i = 0; i <= ticks; ++i) {
             const auto proportion = static_cast<float>(i) / static_cast<float>(ticks);
             const auto tickAngle = startAngle + proportion * (endAngle - startAngle);
             const auto emphasised = (role == macroYin) ? (i % 2 == 1) : (i % 2 == 0);
-            const auto inner = radius - trackWidth * 2.5f;
-            const auto outer = inner - (emphasised ? radius * 0.10f : radius * 0.055f);
-            const juce::Point<float> a(centre.x + std::sin(tickAngle) * inner,
-                                       centre.y - std::cos(tickAngle) * inner);
-            const juce::Point<float> b(centre.x + std::sin(tickAngle) * outer,
-                                       centre.y - std::cos(tickAngle) * outer);
+            const auto tickInner = tickOuter - (emphasised ? radius * 0.055f : radius * 0.035f);
+            const juce::Point<float> a(centre.x + std::sin(tickAngle) * tickOuter,
+                                       centre.y - std::cos(tickAngle) * tickOuter);
+            const juce::Point<float> b(centre.x + std::sin(tickAngle) * tickInner,
+                                       centre.y - std::cos(tickAngle) * tickInner);
             const auto dormant = role == macroYang ? palette.ink : palette.porcelain;
-            g.setColour(emphasised ? tint.withAlpha(proportion <= sliderPos ? 0.95f : 0.34f)
-                                   : dormant.withAlpha(proportion <= sliderPos ? 0.45f : 0.14f));
-            g.drawLine({ a, b }, emphasised ? 1.6f : 1.0f);
+            g.setColour(emphasised ? tint.withAlpha(proportion <= sliderPos ? 0.95f : 0.35f)
+                                   : dormant.withAlpha(proportion <= sliderPos ? 0.45f : 0.16f));
+            g.drawLine({ a, b }, emphasised ? 1.5f : 1.0f);
         }
     }
 
-    // Pointer.
-    const auto pointerLength = radius * 0.46f;
-    juce::Path pointer;
-    pointer.addRoundedRectangle(-trackWidth * 0.34f, -radius * 0.74f,
-                                trackWidth * 0.68f, pointerLength, trackWidth * 0.34f);
-    g.setColour(role == macroYang ? palette.ink : palette.porcelain);
-    g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre));
+    // Physical contact shadow and soft ambient drop shadow.
+    const auto skirtRadius = isMacro ? (radius * 0.825f) : (radius * 0.845f);
+    const auto skirtDisc = juce::Rectangle<float>(skirtRadius * 2.0f, skirtRadius * 2.0f).withCentre(centre);
+    juce::Path skirtPath;
+    skirtPath.addEllipse(skirtDisc);
+    juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.42f : 0.75f),
+                     juce::jmax(2, juce::roundToInt(skirtRadius * 0.05f)),
+                     juce::Point<int>(0, juce::jmax(1, juce::roundToInt(skirtRadius * 0.02f)))).drawForPath(g, skirtPath);
+    juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.30f : 0.55f),
+                     juce::jmax(4, juce::roundToInt(skirtRadius * 0.11f)),
+                     juce::Point<int>(juce::jmax(1, juce::roundToInt(skirtRadius * 0.025f)),
+                                      juce::jmax(2, juce::roundToInt(skirtRadius * 0.06f)))).drawForPath(g, skirtPath);
+    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.25f : 0.60f));
+    g.drawEllipse(skirtDisc.translated(0.0f, skirtRadius * 0.025f), 1.2f);
 
-    // Opposite-colour eye: Yin carries a small paper eye, Yang carries an ink
-    // eye. It is the same visual grammar as the centre mark, translated into a
-    // value control rather than a passive ornament.
-    const auto eyeOffset = juce::Point<float>(0.0f, -radius * 0.25f)
-                               .rotatedAboutOrigin(angle * 0.18f);
-    const auto eye = juce::Rectangle<float>(radius * 0.15f, radius * 0.15f)
-                         .withCentre(centre + eyeOffset);
-    g.setColour(role == macroYang ? palette.ink.withAlpha(0.28f) : palette.porcelain.withAlpha(0.20f));
-    g.fillEllipse(eye);
+    // Key lighting vectors: light from top-left.
+    const auto lightVec = juce::Point<float>(-0.7071f, -0.7071f);
+    const auto keyLight = centre + lightVec * (skirtRadius * 0.80f);
+    const auto keyShadow = centre - lightVec * (skirtRadius * 0.80f);
 
-    g.setColour(tint.withAlpha(0.85f));
-    g.fillEllipse(juce::Rectangle<float>(radius * 0.13f, radius * 0.13f).withCentre(centre));
+    // Raised outer skirt body with broad tonal range for physical separation.
+    const auto skirtTop = (role == macroYang) ? palette.yangPaper.brighter(0.08f)
+                                              : palette.slate.brighter(isSmall ? 0.55f : 0.45f);
+    const auto skirtBottom = (role == macroYang) ? palette.yangPaper.darker(0.24f)
+                                                 : palette.ink.darker(0.40f);
+    g.setGradientFill(juce::ColourGradient(skirtTop, keyLight.x, keyLight.y, skirtBottom, keyShadow.x, keyShadow.y, false));
+    g.fillEllipse(skirtDisc);
+
+    // Lit metallic chamfer rim catching key light.
+    const auto rimLight = (role == macroYang) ? palette.porcelain.withAlpha(0.85f)
+                                              : palette.porcelain.withAlpha(isSmall ? 0.80f : 0.65f);
+    const auto rimShadow = palette.ink.withAlpha(role == macroYang ? 0.50f : 0.85f);
+    g.setGradientFill(juce::ColourGradient(rimLight, keyLight.x, keyLight.y, rimShadow, keyShadow.x, keyShadow.y, false));
+    g.drawEllipse(skirtDisc, isSmall ? 1.5f : 1.2f);
+
+    // Knurled grip skirt: radial ridges shaded by key light direction.
+    const auto recessRadius = skirtRadius * (isSmall ? 0.82f : 0.85f);
+    const auto numRidges = isSmall ? 24 : 52;
+    juce::Path litRidges;
+    juce::Path shadRidges;
+    const auto rOut = skirtRadius - (isSmall ? 1.0f : 1.4f);
+    const auto rIn = recessRadius + (isSmall ? 0.8f : 1.2f);
+    for (int i = 0; i < numRidges; ++i) {
+        const auto phi = static_cast<float>(i) * juce::MathConstants<float>::twoPi / static_cast<float>(numRidges);
+        const auto cosP = std::cos(phi);
+        const auto sinP = std::sin(phi);
+        const juce::Point<float> pA(centre.x + sinP * rIn, centre.y - cosP * rIn);
+        const juce::Point<float> pB(centre.x + sinP * rOut, centre.y - cosP * rOut);
+        litRidges.startNewSubPath(pA);
+        litRidges.lineTo(pB);
+
+        // Shadow crease slightly offset down-right.
+        const auto sOff = isSmall ? 0.4f : 0.6f;
+        shadRidges.startNewSubPath(pA.x + sOff, pA.y + sOff);
+        shadRidges.lineTo(pB.x + sOff, pB.y + sOff);
+    }
+    const auto ridgeLitColor = (role == macroYang) ? palette.porcelain.withAlpha(0.55f)
+                                                   : palette.porcelain.withAlpha(isSmall ? 0.55f : 0.40f);
+    g.setGradientFill(juce::ColourGradient(ridgeLitColor, keyLight.x, keyLight.y,
+                                           juce::Colours::transparentBlack, keyShadow.x, keyShadow.y, false));
+    g.strokePath(litRidges, juce::PathStrokeType(isSmall ? 1.4f : 1.0f));
+
+    const auto ridgeShadColor = palette.ink.withAlpha(role == macroYang ? 0.40f : 0.75f);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, keyLight.x, keyLight.y,
+                                           ridgeShadColor, keyShadow.x, keyShadow.y, false));
+    g.strokePath(shadRidges, juce::PathStrokeType(isSmall ? 1.2f : 0.9f));
+
+    // Recessed trench ring separating skirt and cap.
+    const auto recessDisc = juce::Rectangle<float>(recessRadius * 2.0f, recessRadius * 2.0f).withCentre(centre);
+    const auto recessDark = (role == macroYang) ? palette.yangTrack.darker(0.30f) : palette.ink.darker(0.60f);
+    const auto recessLight = (role == macroYang) ? palette.yangPaper.darker(0.08f) : palette.slate.darker(0.18f);
+    g.setGradientFill(juce::ColourGradient(recessDark, keyLight.x, keyLight.y, recessLight, keyShadow.x, keyShadow.y, false));
+    g.fillEllipse(recessDisc);
+    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.40f : 0.80f));
+    g.drawEllipse(recessDisc, isSmall ? 1.0f : 1.2f);
+
+    // Bounce catch on the bottom-right inner wall of recess.
+    const auto catchColor = (role == macroYang) ? palette.porcelain.withAlpha(0.60f) : palette.slate.brighter(0.40f).withAlpha(0.40f);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, keyLight.x, keyLight.y, catchColor, keyShadow.x, keyShadow.y, false));
+    g.drawEllipse(recessDisc.expanded(0.5f), 0.8f);
+
+    // Turned cap face stepped inside recess.
+    const auto capRadius = recessRadius * (isSmall ? 0.88f : 0.92f);
+    const auto capDisc = juce::Rectangle<float>(capRadius * 2.0f, capRadius * 2.0f).withCentre(centre);
+    const auto capTop = (role == macroYang) ? palette.yangPaper.brighter(0.06f)
+                                            : (role == macroYin ? palette.slate.brighter(0.24f) : palette.slate.brighter(0.20f));
+    const auto capBottom = (role == macroYang) ? palette.yangPaper.darker(0.18f)
+                                               : (role == macroYin ? palette.ink.darker(0.40f) : palette.ink.darker(0.32f));
+    g.setGradientFill(juce::ColourGradient(capTop, centre.x - capRadius * 0.70f, centre.y - capRadius * 0.70f,
+                                           capBottom, centre.x + capRadius * 0.70f, centre.y + capRadius * 0.70f, false));
+    g.fillEllipse(capDisc);
+
+    // Inner shadow on top-left of cap where recess wall overhangs.
+    juce::Path innerShadowArc;
+    innerShadowArc.addCentredArc(centre.x, centre.y, capRadius - 0.8f, capRadius - 0.8f, 0.0f,
+                                 juce::MathConstants<float>::pi * 0.85f, juce::MathConstants<float>::pi * 1.65f, true);
+    g.setGradientFill(juce::ColourGradient(palette.ink.withAlpha(role == macroYang ? 0.40f : 0.70f),
+                                           centre.x - capRadius * 0.707f, centre.y - capRadius * 0.707f,
+                                           juce::Colours::transparentBlack, centre.x, centre.y, false));
+    g.strokePath(innerShadowArc, juce::PathStrokeType(isSmall ? 1.6f : 2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Subtle anisotropic conical-metal sheen perpendicular to key light.
+    if (!isSmall) {
+        juce::ColourGradient sheenGrad(palette.porcelain.withAlpha(role == macroYang ? 0.14f : 0.09f),
+                                       centre.x - capRadius * 0.707f, centre.y + capRadius * 0.707f,
+                                       palette.porcelain.withAlpha(role == macroYang ? 0.14f : 0.09f),
+                                       centre.x + capRadius * 0.707f, centre.y - capRadius * 0.707f, false);
+        sheenGrad.addColour(0.5, juce::Colours::transparentBlack);
+        g.setGradientFill(sheenGrad);
+        g.fillEllipse(capDisc);
+
+        // Concentric micro-groove turning rings.
+        g.setColour((role == macroYang ? palette.ink : palette.porcelain).withAlpha(0.08f));
+        g.drawEllipse(capDisc.reduced(capRadius * 0.28f), 0.7f);
+        g.drawEllipse(capDisc.reduced(capRadius * 0.56f), 0.7f);
+    }
+
+    // Specular bloom and concentrated key-light hot spot.
+    const auto specPos = centre - juce::Point<float>(capRadius * 0.35f, capRadius * 0.35f);
+    const auto specBloom = (role == macroYang) ? palette.porcelain.withAlpha(0.48f) : palette.slate.brighter(0.50f).withAlpha(0.32f);
+    g.setGradientFill(juce::ColourGradient(specBloom, specPos.x, specPos.y, juce::Colours::transparentBlack,
+                                           specPos.x + capRadius * 0.65f, specPos.y + capRadius * 0.65f, true));
+    g.fillEllipse(capDisc);
+
+    // Tight high-intensity specular core.
+    const auto coreRadius = isSmall ? capRadius * 0.18f : capRadius * 0.12f;
+    const auto specCore = (role == macroYang) ? palette.porcelain.withAlpha(0.85f) : palette.porcelain.withAlpha(0.70f);
+    g.setGradientFill(juce::ColourGradient(specCore, specPos.x, specPos.y, juce::Colours::transparentBlack,
+                                           specPos.x + coreRadius * 1.5f, specPos.y + coreRadius * 1.5f, true));
+    g.fillEllipse(juce::Rectangle<float>(coreRadius * 2.0f, coreRadius * 2.0f).withCentre(specPos));
+
+    // Sharp outer rim glint along top-left chamfer.
+    juce::Path specArc;
+    specArc.addCentredArc(centre.x, centre.y, capRadius - 0.7f, capRadius - 0.7f, 0.0f,
+                          juce::MathConstants<float>::pi * 0.92f, juce::MathConstants<float>::pi * 1.58f, true);
+    g.setGradientFill(juce::ColourGradient(palette.porcelain.withAlpha(isSmall ? 0.90f : 0.80f),
+                                           centre.x - capRadius * 0.707f, centre.y - capRadius * 0.707f,
+                                           juce::Colours::transparentBlack, centre.x, centre.y, false));
+    g.strokePath(specArc, juce::PathStrokeType(isSmall ? 1.6f : 1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Taiji-fragment wash on cap face.
+    if (role == macroYin || role == macroYang) {
+        const auto comma = buildYinComma(capRadius);
+        const auto commaRotation = (role == macroYang) ? juce::MathConstants<float>::pi : 0.0f;
+        const auto commaTransform = juce::AffineTransform::rotation(commaRotation).translated(centre);
+        g.setColour(tint.withAlpha(0.09f + 0.24f * sliderPos));
+        g.fillPath(comma, commaTransform);
+    }
+
+    // Inlaid opposite-colour eye and center boss.
+    if (isMacro) {
+        const auto eyeOffset = juce::Point<float>(0.0f, -capRadius * 0.35f).rotatedAboutOrigin(angle * 0.18f);
+        const auto eyeRadius = capRadius * 0.11f;
+        const auto eye = juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(centre + eyeOffset);
+        g.setColour(palette.ink.withAlpha(0.28f));
+        g.drawEllipse(eye.expanded(0.4f), 0.6f);
+        g.setColour(role == macroYang ? palette.ink.withAlpha(0.35f) : palette.porcelain.withAlpha(0.25f));
+        g.fillEllipse(eye);
+    }
+
+    // Raised center boss with cast shadow and spherical highlight.
+    const auto bossRadius = isSmall ? capRadius * 0.18f : capRadius * 0.13f;
+    const auto boss = juce::Rectangle<float>(bossRadius * 2.0f, bossRadius * 2.0f).withCentre(centre);
+    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.35f : 0.55f));
+    g.fillEllipse(boss.translated(0.6f, 0.8f));
+    const auto bossTop = tint.brighter(0.22f);
+    const auto bossBottom = tint.darker(0.30f);
+    g.setGradientFill(juce::ColourGradient(bossTop, centre.x - bossRadius * 0.5f, centre.y - bossRadius * 0.5f,
+                                           bossBottom, centre.x + bossRadius * 0.5f, centre.y + bossRadius * 0.5f, false));
+    g.fillEllipse(boss);
+    g.setColour(palette.porcelain.withAlpha(0.55f));
+    g.drawEllipse(boss, 0.8f);
+
+    // Pointer with directional cast shadow and high-contrast inlay.
+    const auto ptrInner = isSmall ? capRadius * 0.16f : capRadius * 0.22f;
+    const auto ptrOuter = capRadius * 0.88f;
+    const auto ptrWidth = isSmall ? juce::jmax(2.4f, capRadius * 0.11f) : juce::jmax(1.8f, capRadius * 0.055f);
+    const auto ptrStroke = juce::PathStrokeType(ptrWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const auto baseRot = juce::AffineTransform::rotation(angle);
+    juce::Path ptrPath;
+    ptrPath.startNewSubPath(0.0f, -ptrInner);
+    ptrPath.lineTo(0.0f, -ptrOuter);
+
+    // Cast shadow thrown down-right by raised pointer.
+    const auto ptrShadowOffset = juce::Point<float>(isSmall ? 1.0f : 1.6f, isSmall ? 1.2f : 1.8f);
+    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.38f : 0.65f));
+    g.strokePath(ptrPath, juce::PathStrokeType(ptrWidth + (isSmall ? 0.8f : 1.2f),
+                                               juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+                 baseRot.translated(centre.x + ptrShadowOffset.x, centre.y + ptrShadowOffset.y));
+
+    // Top-left bevel glint along pointer edge.
+    g.setColour((role == macroYang ? palette.porcelain : palette.slate.brighter(0.45f)).withAlpha(0.38f));
+    g.strokePath(ptrPath, ptrStroke, baseRot.translated(centre.x - 0.4f, centre.y - 0.4f));
+
+    // Pointer lacquer core (porcelain on trim knobs for instant read).
+    const auto ptrCore = (role == macroYang) ? palette.ink : palette.porcelain;
+    g.setColour(ptrCore);
+    g.strokePath(ptrPath, ptrStroke, baseRot.translated(centre.x, centre.y));
 
     if (slider.hasKeyboardFocus(false)) {
         g.setColour(tint.withAlpha(0.55f));
@@ -504,6 +625,14 @@ juce::Font YinYengLookAndFeel::getLabelFont(juce::Label& label) {
     if (font.getHeight() < 9.0f)
         font.setHeight(9.0f);
     return font;
+}
+
+juce::Font YinYengLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight) {
+    return captionFont(juce::jlimit(10.0f, 13.0f, static_cast<float>(buttonHeight) * 0.42f), true);
+}
+
+juce::Font YinYengLookAndFeel::getPopupMenuFont() {
+    return captionFont(14.0f);
 }
 
 juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
@@ -1064,9 +1193,6 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         g.drawRoundedRectangle(yangPanel.reduced(0.5f), 18.0f, 1.0f);
         g.setColour(palette.antiqueGold.withAlpha(0.28f));
         g.drawRoundedRectangle(yangPanel.reduced(2.5f), 16.0f, 0.7f);
-
-        drawBalanceOrbit(g, yinMacro.getBounds().toFloat().getCentre(),
-                         yangMacro.getBounds().toFloat().getCentre(), palette, yangValue - yinValue);
     }
 
     // Soft polar glows behind each macro, coloured by their harmonic family.
@@ -1091,26 +1217,10 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         drawTaiji(g, stamp, juce::MathConstants<float>::halfPi, palette,
                   static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
 
-    // Small vermilion seal: a familiar East-Asian mark that anchors the
-    // product identity and balances the cool jade controls.
-    const auto seal = juce::Rectangle<float>(22.0f, 22.0f)
-                          .withCentre(juce::Point<float>(stamp.getRight() + 18.0f,
-                                                         static_cast<float>(header.getCentreY())));
-    g.setColour(palette.vermilion.withAlpha(0.92f));
-    g.fillRoundedRectangle(seal, 3.0f);
-    g.setColour(juce::Colour(0xfff4dfb0).withAlpha(0.86f));
-    g.drawRect(seal.reduced(4.0f), 1.0f);
-    g.setFont(lookAndFeel.captionFont(10.0f, true));
-    g.drawFittedText("YY", seal.toNearestInt(), juce::Justification::centred, 1);
-
     g.setColour(palette.porcelain);
     g.setFont(lookAndFeel.titleFont(24.0f, true));
-    g.drawFittedText("YIN & YENG", header.withTrimmedLeft(78).withHeight(30),
+    g.drawFittedText("YIN & YENG", header.withTrimmedLeft(48),
                      juce::Justification::centredLeft, 1);
-    g.setColour(palette.muted);
-    g.setFont(lookAndFeel.captionFont(11.0f));
-    g.drawFittedText("TAIJI HARMONIC PRESENCE ENGINE", header.withTrimmedLeft(78).withTrimmedTop(30).withHeight(16),
-                     juce::Justification::topLeft, 1);
 
     g.setColour(palette.hairline);
     g.drawHorizontalLine(headerArea.getBottom() + 6, bounds.getX() + 22.0f, bounds.getRight() - 22.0f);
@@ -1119,7 +1229,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     g.fillRect(juce::Rectangle<float>(bounds.getX() + 22.0f, headerArea.getBottom() + 5.0f, 74.0f, 2.0f));
 
     // Central taiji emblem between the two macros. This is the live balance
-    // seal; the orbit and the watermark are its larger, structural echoes.
+    // seal; the watermark is its larger, structural echo.
     if (!yinMacro.getBounds().isEmpty()) {
         const auto gapArea = juce::Rectangle<int>(yinMacro.getRight(), yinMacro.getY(),
                                                   yangMacro.getX() - yinMacro.getRight(),

@@ -52,9 +52,11 @@ public:
     void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
     juce::Font getLabelFont(juce::Label&) override;
+    juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
+    juce::Font getPopupMenuFont() override;
 
     // Skin-scoped faces: trigram uses Optima for captions and Didot for the
-    // wordmark; every other skin keeps the default JUCE typeface.
+    // wordmark; every other skin uses Avenir Next.
     juce::Font captionFont(float size, bool bold = false) const;
     juce::Font titleFont(float size, bool bold = false) const;
 
