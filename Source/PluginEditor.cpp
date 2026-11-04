@@ -234,6 +234,197 @@ void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotati
     g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(lower));
 }
 
+// ---- Pre-rendered materials -------------------------------------------------
+// Vector gradients cannot make metal, glaze or wood read as real, so the knob
+// body and the staff are shaded per pixel from a height field with a fixed key
+// light (top left), an environment reflection and ambient occlusion.
+
+float smoothStep(float edge0, float edge1, float x) noexcept {
+    const auto t = juce::jlimit(0.0f, 1.0f, (x - edge0) / (edge1 - edge0));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+float valueNoise(float x) noexcept {
+    const auto hash = [](float i) { const auto s = std::sin(i * 127.1f) * 43758.5453f; return s - std::floor(s); };
+    const auto i = std::floor(x);
+    const auto f = x - i;
+    return juce::jmap(f * f * (3.0f - 2.0f * f), hash(i), hash(i + 1.0f));
+}
+
+// Skirt, recess and cap radii as fractions of the dial radius; the renderer
+// and the overlays drawn on top must agree on them.
+struct KnobRadii { float skirt, recess, cap; };
+KnobRadii knobRadii(float radius, bool macro) noexcept {
+    const auto skirt = radius * (macro ? 0.83f : 0.845f);
+    const auto recess = skirt * (macro ? 0.80f : 0.80f);
+    return { skirt, recess, recess * (macro ? 0.93f : 0.90f) };
+}
+
+struct Material {
+    juce::Colour base;
+    float ambient, diffuse, reflection, specular, shininess;
+    bool metal;
+};
+
+struct Rgb { float r = 0.0f, g = 0.0f, b = 0.0f; };
+
+constexpr float lightX = -0.42f, lightY = -0.54f, lightZ = 0.73f;
+
+Rgb shade(float nx, float ny, float nz, float lx, float ly, float lz, const Material& m, float occlusion) noexcept {
+    const auto diffuse = juce::jmax(0.0f, nx * lx + ny * ly + nz * lz);
+    auto hx = lx, hy = ly, hz = lz + 1.0f;
+    const auto hl = std::sqrt(hx * hx + hy * hy + hz * hz);
+    hx /= hl; hy /= hl; hz /= hl;
+    const auto spec = std::pow(juce::jmax(0.0f, nx * hx + ny * hy + nz * hz), m.shininess) * m.specular;
+    // Reflected view ray: a soft studio sky above-left, dark floor below.
+    const auto rx = 2.0f * nz * nx, ry = 2.0f * nz * ny;
+    const auto sky = juce::jlimit(0.0f, 1.0f, 0.5f - 0.55f * (ry + 0.45f * rx));
+    const auto strip = std::exp(-(ry + 0.55f) * (ry + 0.55f) / 0.02f); // soft-box reflection
+    const auto env = m.reflection * (0.05f + 0.6f * sky * sky * sky + 0.5f * strip);
+    const auto br = m.base.getFloatRed(), bg = m.base.getFloatGreen(), bb = m.base.getFloatBlue();
+    const auto tint = [&](float c) { return m.metal ? c : 0.85f + 0.15f * c; };
+    const auto light = (m.ambient + m.diffuse * diffuse) * occlusion;
+    return { br * light + tint(br) * env * occlusion + spec * tint(br),
+             bg * light + tint(bg) * env * occlusion + spec * tint(bg),
+             bb * light + tint(bb) * env * occlusion + spec * tint(bb) };
+}
+
+void writePixel(juce::Image::BitmapData& data, int x, int y, Rgb c, float coverage, float shadow) {
+    // Premultiplied "over" of the lit surface onto its own drop shadow.
+    const auto a = coverage + shadow * (1.0f - coverage);
+    const auto clamp = [](float v) { return juce::jlimit(0.0f, 1.0f, v); };
+    data.setPixelColour(x, y, juce::Colour::fromFloatRGBA(a > 0.0f ? clamp(c.r) * coverage / a : 0.0f,
+                                                          a > 0.0f ? clamp(c.g) * coverage / a : 0.0f,
+                                                          a > 0.0f ? clamp(c.b) * coverage / a : 0.0f, a));
+}
+
+juce::Image renderKnobBody(int pixels, int role, const YinYengPalette& palette) {
+    juce::Image image(juce::Image::ARGB, pixels, pixels, true);
+    juce::Image::BitmapData data(image, juce::Image::BitmapData::writeOnly);
+    const auto macro = role != YinYengLookAndFeel::macroNone;
+    const auto glaze = role == YinYengLookAndFeel::macroYang;
+    const auto half = static_cast<float>(pixels) * 0.5f;
+    const auto radii = knobRadii(half, macro);
+    const auto skirtR = radii.skirt, recessR = radii.recess, capR = radii.cap;
+    const auto outerBevel = skirtR * 0.07f, wallWidth = skirtR * 0.03f, capBevel = capR * 0.08f;
+    const auto skirtH = skirtR * 0.10f, floorH = skirtR * 0.02f, capH = skirtR * 0.13f, dome = capR * (glaze ? 0.12f : 0.04f);
+    const auto ridges = macro ? 60.0f : 30.0f;
+    const auto ridgeAmp = skirtR * 0.006f;
+    // Turned rings on metal caps; their sum is what draws the conical highlight.
+    const auto ringK = glaze ? 0.0f : juce::MathConstants<float>::twoPi / juce::jmax(2.2f, capR * 0.035f);
+    const auto ringAmp = 0.07f;
+
+    // Neutral nickel and gunmetal so the metal reads as metal on every skin;
+    // only the Yang cap takes the skin's paper colour, as a porcelain glaze.
+    const Material skirt { glaze ? juce::Colour(0xffd6d3cc).interpolatedWith(palette.yangPaper, 0.25f)
+                                 : juce::Colour(0xff8a8e94).interpolatedWith(palette.slate, 0.15f),
+                           0.08f, 0.25f, 0.95f, 1.0f, 60.0f, true };
+    const Material cap = glaze
+        ? Material { palette.yangPaper.brighter(0.05f), 0.30f, 0.72f, 0.18f, 0.65f, 160.0f, false }
+        : Material { juce::Colour(0xff34373c).interpolatedWith(palette.ink, 0.25f), 0.10f, 0.30f, 0.90f, 0.85f, 40.0f, true };
+    const Material floor { palette.ink.darker(0.3f), 0.25f, 0.30f, 0.10f, 0.05f, 10.0f, false };
+
+    const auto sx = skirtR * 0.03f, sy = skirtR * 0.07f;
+    for (int y = 0; y < pixels; ++y) {
+        for (int x = 0; x < pixels; ++x) {
+            const auto px = static_cast<float>(x) + 0.5f - half;
+            const auto py = static_cast<float>(y) + 0.5f - half;
+            const auto r = std::sqrt(px * px + py * py);
+            const auto rs = std::sqrt((px - sx) * (px - sx) + (py - sy) * (py - sy));
+            const auto shadow = juce::jmax((1.0f - smoothStep(skirtR * 0.90f, skirtR * 1.16f, rs)) * (glaze ? 0.42f : 0.62f),
+                                           (1.0f - smoothStep(skirtR * 0.98f, skirtR * 1.04f, r)) * 0.55f);
+            const auto coverage = juce::jlimit(0.0f, 1.0f, skirtR - r + 0.5f);
+            if (coverage <= 0.0f) {
+                writePixel(data, x, y, {}, 0.0f, shadow);
+                continue;
+            }
+
+            float dhdr = 0.0f, dhdt = 0.0f, occlusion = 1.0f;
+            const Material* m = &skirt;
+            if (r >= skirtR - outerBevel) {
+                const auto t = (skirtR - r) / outerBevel;
+                const auto f = std::sqrt(juce::jmax(0.0025f, 1.0f - (1.0f - t) * (1.0f - t)));
+                dhdr = -skirtH * (1.0f - t) / f / outerBevel;
+            } else if (r >= recessR + wallWidth) {
+                const auto theta = std::atan2(py, px);
+                dhdt = -ridgeAmp * ridges * std::sin(ridges * theta);
+            } else if (r >= recessR) {
+                const auto t = (r - recessR) / wallWidth;
+                const auto f = std::sqrt(juce::jmax(0.0025f, 1.0f - (1.0f - t) * (1.0f - t)));
+                dhdr = (skirtH - floorH) * (1.0f - t) / f / wallWidth;
+                occlusion = 0.55f + 0.45f * t;
+            } else if (r >= capR) {
+                m = &floor;
+                occlusion = 0.45f;
+            } else if (r >= capR - capBevel) {
+                const auto t = (capR - r) / capBevel;
+                const auto f = std::sqrt(juce::jmax(0.0025f, 1.0f - (1.0f - t) * (1.0f - t)));
+                dhdr = -(capH - floorH) * (1.0f - t) / f / capBevel;
+                m = &cap;
+                occlusion = 0.75f + 0.25f * t;
+            } else {
+                dhdr = -2.0f * dome * r / (capR * capR) + ringAmp * ringK * std::cos(ringK * r);
+                m = &cap;
+            }
+
+            const auto c = r > 0.0f ? px / r : 1.0f, s = r > 0.0f ? py / r : 0.0f;
+            const auto gx = dhdr * c - (r > 0.0f ? dhdt / r : 0.0f) * s;
+            const auto gy = dhdr * s + (r > 0.0f ? dhdt / r : 0.0f) * c;
+            const auto nl = std::sqrt(gx * gx + gy * gy + 1.0f);
+            writePixel(data, x, y, shade(-gx / nl, -gy / nl, 1.0f / nl, lightX, lightY, lightZ, *m, occlusion),
+                       coverage, shadow);
+        }
+    }
+    return image;
+}
+
+// The staff is drawn upright (tip at the top) and lit with the screen light
+// rotated into its frame, so the highlight stays put while the staff turns.
+juce::Image renderStaff(int width, int height, float angle, bool bound, const YinYengPalette& palette) {
+    juce::Image image(juce::Image::ARGB, width, height, true);
+    juce::Image::BitmapData data(image, juce::Image::BitmapData::writeOnly);
+    const auto cosA = std::cos(angle), sinA = std::sin(angle);
+    const auto lx = lightX * cosA + lightY * sinA, ly = -lightX * sinA + lightY * cosA;
+    const auto rr = static_cast<float>(width) * 0.5f;
+    const auto h = static_cast<float>(height);
+    const auto woodDark = juce::Colour(0xff4e2c14), woodLight = juce::Colour(0xffb98250).interpolatedWith(palette.antiqueGold, 0.2f);
+    const Material brass { palette.antiqueGold, 0.12f, 0.35f, 0.75f, 0.9f, 40.0f, true };
+    const auto ferrule = juce::jmax(rr * 2.6f, h * 0.13f);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const auto px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
+            const auto qy = juce::jlimit(rr, h - rr, py);
+            const auto dx = (px - rr) / rr, dy = (py - qy) / rr;
+            const auto d2 = dx * dx + dy * dy;
+            const auto coverage = juce::jlimit(0.0f, 1.0f, (1.0f - std::sqrt(d2)) * rr + 0.5f);
+            if (coverage <= 0.0f)
+                continue;
+            const auto nz = std::sqrt(juce::jmax(0.0f, 1.0f - d2));
+            const auto nx = juce::jlimit(-1.0f, 1.0f, dx), ny = juce::jlimit(-1.0f, 1.0f, dy);
+
+            Material m { woodDark, 0.22f, 0.78f, 0.10f, 0.35f, 28.0f, false };
+            if (py < ferrule) {
+                m = brass;
+                const auto ring = std::abs(py - ferrule * 0.55f) < 0.9f || std::abs(py - ferrule + 1.0f) < 0.9f;
+                if (ring)
+                    m.base = m.base.darker(0.8f);
+            } else if (bound && py > h * 0.34f && py < h * 0.42f) {
+                const auto twist = 0.5f + 0.5f * std::sin((py * 0.95f + dx * rr * 1.4f) * 1.3f);
+                m = { palette.vermilion.darker(0.15f).interpolatedWith(palette.ink, 0.45f * twist),
+                      0.2f, 0.85f, 0.05f, 0.15f, 12.0f, false };
+            } else {
+                // Grain runs the length of the staff and wanders slowly; fine
+                // fibres add the break-up that makes it read as wood.
+                const auto grain = std::sin((dx * 2.4f + 0.7f * valueNoise(py * 0.05f + 3.0f)) * 5.8f);
+                const auto fibre = valueNoise(py * 0.9f + dx * 11.0f) * 0.14f;
+                m.base = woodDark.interpolatedWith(woodLight, juce::jlimit(0.0f, 1.0f, 0.55f + 0.45f * grain - fibre));
+            }
+            writePixel(data, x, y, shade(nx, ny, nz, lx, ly, lightZ, m, 1.0f), coverage, 0.0f);
+        }
+    }
+    return image;
+}
+
 } // namespace
 
 //==============================================================================
@@ -331,145 +522,16 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         }
     }
 
-    // Physical contact shadow and soft ambient drop shadow.
-    const auto skirtRadius = isMacro ? (radius * 0.825f) : (radius * 0.845f);
-    const auto skirtDisc = juce::Rectangle<float>(skirtRadius * 2.0f, skirtRadius * 2.0f).withCentre(centre);
-    juce::Path skirtPath;
-    skirtPath.addEllipse(skirtDisc);
-    juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.42f : 0.75f),
-                     juce::jmax(2, juce::roundToInt(skirtRadius * 0.05f)),
-                     juce::Point<int>(0, juce::jmax(1, juce::roundToInt(skirtRadius * 0.02f)))).drawForPath(g, skirtPath);
-    juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.30f : 0.55f),
-                     juce::jmax(4, juce::roundToInt(skirtRadius * 0.11f)),
-                     juce::Point<int>(juce::jmax(1, juce::roundToInt(skirtRadius * 0.025f)),
-                                      juce::jmax(2, juce::roundToInt(skirtRadius * 0.06f)))).drawForPath(g, skirtPath);
-    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.25f : 0.60f));
-    g.drawEllipse(skirtDisc.translated(0.0f, skirtRadius * 0.025f), 1.2f);
-
-    // Key lighting vectors: light from top-left.
-    const auto lightVec = juce::Point<float>(-0.7071f, -0.7071f);
-    const auto keyLight = centre + lightVec * (skirtRadius * 0.80f);
-    const auto keyShadow = centre - lightVec * (skirtRadius * 0.80f);
-
-    // Raised outer skirt body with broad tonal range for physical separation.
-    const auto skirtTop = (role == macroYang) ? palette.yangPaper.brighter(0.08f)
-                                              : palette.slate.brighter(isSmall ? 0.55f : 0.45f);
-    const auto skirtBottom = (role == macroYang) ? palette.yangPaper.darker(0.24f)
-                                                 : palette.ink.darker(0.40f);
-    g.setGradientFill(juce::ColourGradient(skirtTop, keyLight.x, keyLight.y, skirtBottom, keyShadow.x, keyShadow.y, false));
-    g.fillEllipse(skirtDisc);
-
-    // Lit metallic chamfer rim catching key light.
-    const auto rimLight = (role == macroYang) ? palette.porcelain.withAlpha(0.85f)
-                                              : palette.porcelain.withAlpha(isSmall ? 0.80f : 0.65f);
-    const auto rimShadow = palette.ink.withAlpha(role == macroYang ? 0.50f : 0.85f);
-    g.setGradientFill(juce::ColourGradient(rimLight, keyLight.x, keyLight.y, rimShadow, keyShadow.x, keyShadow.y, false));
-    g.drawEllipse(skirtDisc, isSmall ? 1.5f : 1.2f);
-
-    // Knurled grip skirt: radial ridges shaded by key light direction.
-    const auto recessRadius = skirtRadius * (isSmall ? 0.82f : 0.85f);
-    const auto numRidges = isSmall ? 24 : 52;
-    juce::Path litRidges;
-    juce::Path shadRidges;
-    const auto rOut = skirtRadius - (isSmall ? 1.0f : 1.4f);
-    const auto rIn = recessRadius + (isSmall ? 0.8f : 1.2f);
-    for (int i = 0; i < numRidges; ++i) {
-        const auto phi = static_cast<float>(i) * juce::MathConstants<float>::twoPi / static_cast<float>(numRidges);
-        const auto cosP = std::cos(phi);
-        const auto sinP = std::sin(phi);
-        const juce::Point<float> pA(centre.x + sinP * rIn, centre.y - cosP * rIn);
-        const juce::Point<float> pB(centre.x + sinP * rOut, centre.y - cosP * rOut);
-        litRidges.startNewSubPath(pA);
-        litRidges.lineTo(pB);
-
-        // Shadow crease slightly offset down-right.
-        const auto sOff = isSmall ? 0.4f : 0.6f;
-        shadRidges.startNewSubPath(pA.x + sOff, pA.y + sOff);
-        shadRidges.lineTo(pB.x + sOff, pB.y + sOff);
-    }
-    const auto ridgeLitColor = (role == macroYang) ? palette.porcelain.withAlpha(0.55f)
-                                                   : palette.porcelain.withAlpha(isSmall ? 0.55f : 0.40f);
-    g.setGradientFill(juce::ColourGradient(ridgeLitColor, keyLight.x, keyLight.y,
-                                           juce::Colours::transparentBlack, keyShadow.x, keyShadow.y, false));
-    g.strokePath(litRidges, juce::PathStrokeType(isSmall ? 1.4f : 1.0f));
-
-    const auto ridgeShadColor = palette.ink.withAlpha(role == macroYang ? 0.40f : 0.75f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, keyLight.x, keyLight.y,
-                                           ridgeShadColor, keyShadow.x, keyShadow.y, false));
-    g.strokePath(shadRidges, juce::PathStrokeType(isSmall ? 1.2f : 0.9f));
-
-    // Recessed trench ring separating skirt and cap.
-    const auto recessDisc = juce::Rectangle<float>(recessRadius * 2.0f, recessRadius * 2.0f).withCentre(centre);
-    const auto recessDark = (role == macroYang) ? palette.yangTrack.darker(0.30f) : palette.ink.darker(0.60f);
-    const auto recessLight = (role == macroYang) ? palette.yangPaper.darker(0.08f) : palette.slate.darker(0.18f);
-    g.setGradientFill(juce::ColourGradient(recessDark, keyLight.x, keyLight.y, recessLight, keyShadow.x, keyShadow.y, false));
-    g.fillEllipse(recessDisc);
-    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.40f : 0.80f));
-    g.drawEllipse(recessDisc, isSmall ? 1.0f : 1.2f);
-
-    // Bounce catch on the bottom-right inner wall of recess.
-    const auto catchColor = (role == macroYang) ? palette.porcelain.withAlpha(0.60f) : palette.slate.brighter(0.40f).withAlpha(0.40f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, keyLight.x, keyLight.y, catchColor, keyShadow.x, keyShadow.y, false));
-    g.drawEllipse(recessDisc.expanded(0.5f), 0.8f);
-
-    // Turned cap face stepped inside recess.
-    const auto capRadius = recessRadius * (isSmall ? 0.88f : 0.92f);
-    const auto capDisc = juce::Rectangle<float>(capRadius * 2.0f, capRadius * 2.0f).withCentre(centre);
-    const auto capTop = (role == macroYang) ? palette.yangPaper.brighter(0.06f)
-                                            : (role == macroYin ? palette.slate.brighter(0.24f) : palette.slate.brighter(0.20f));
-    const auto capBottom = (role == macroYang) ? palette.yangPaper.darker(0.18f)
-                                               : (role == macroYin ? palette.ink.darker(0.40f) : palette.ink.darker(0.32f));
-    g.setGradientFill(juce::ColourGradient(capTop, centre.x - capRadius * 0.70f, centre.y - capRadius * 0.70f,
-                                           capBottom, centre.x + capRadius * 0.70f, centre.y + capRadius * 0.70f, false));
-    g.fillEllipse(capDisc);
-
-    // Inner shadow on top-left of cap where recess wall overhangs.
-    juce::Path innerShadowArc;
-    innerShadowArc.addCentredArc(centre.x, centre.y, capRadius - 0.8f, capRadius - 0.8f, 0.0f,
-                                 juce::MathConstants<float>::pi * 0.85f, juce::MathConstants<float>::pi * 1.65f, true);
-    g.setGradientFill(juce::ColourGradient(palette.ink.withAlpha(role == macroYang ? 0.40f : 0.70f),
-                                           centre.x - capRadius * 0.707f, centre.y - capRadius * 0.707f,
-                                           juce::Colours::transparentBlack, centre.x, centre.y, false));
-    g.strokePath(innerShadowArc, juce::PathStrokeType(isSmall ? 1.6f : 2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-    // Subtle anisotropic conical-metal sheen perpendicular to key light.
-    if (!isSmall) {
-        juce::ColourGradient sheenGrad(palette.porcelain.withAlpha(role == macroYang ? 0.14f : 0.09f),
-                                       centre.x - capRadius * 0.707f, centre.y + capRadius * 0.707f,
-                                       palette.porcelain.withAlpha(role == macroYang ? 0.14f : 0.09f),
-                                       centre.x + capRadius * 0.707f, centre.y - capRadius * 0.707f, false);
-        sheenGrad.addColour(0.5, juce::Colours::transparentBlack);
-        g.setGradientFill(sheenGrad);
-        g.fillEllipse(capDisc);
-
-        // Concentric micro-groove turning rings.
-        g.setColour((role == macroYang ? palette.ink : palette.porcelain).withAlpha(0.08f));
-        g.drawEllipse(capDisc.reduced(capRadius * 0.28f), 0.7f);
-        g.drawEllipse(capDisc.reduced(capRadius * 0.56f), 0.7f);
-    }
-
-    // Specular bloom and concentrated key-light hot spot.
-    const auto specPos = centre - juce::Point<float>(capRadius * 0.35f, capRadius * 0.35f);
-    const auto specBloom = (role == macroYang) ? palette.porcelain.withAlpha(0.48f) : palette.slate.brighter(0.50f).withAlpha(0.32f);
-    g.setGradientFill(juce::ColourGradient(specBloom, specPos.x, specPos.y, juce::Colours::transparentBlack,
-                                           specPos.x + capRadius * 0.65f, specPos.y + capRadius * 0.65f, true));
-    g.fillEllipse(capDisc);
-
-    // Tight high-intensity specular core.
-    const auto coreRadius = isSmall ? capRadius * 0.18f : capRadius * 0.12f;
-    const auto specCore = (role == macroYang) ? palette.porcelain.withAlpha(0.85f) : palette.porcelain.withAlpha(0.70f);
-    g.setGradientFill(juce::ColourGradient(specCore, specPos.x, specPos.y, juce::Colours::transparentBlack,
-                                           specPos.x + coreRadius * 1.5f, specPos.y + coreRadius * 1.5f, true));
-    g.fillEllipse(juce::Rectangle<float>(coreRadius * 2.0f, coreRadius * 2.0f).withCentre(specPos));
-
-    // Sharp outer rim glint along top-left chamfer.
-    juce::Path specArc;
-    specArc.addCentredArc(centre.x, centre.y, capRadius - 0.7f, capRadius - 0.7f, 0.0f,
-                          juce::MathConstants<float>::pi * 0.92f, juce::MathConstants<float>::pi * 1.58f, true);
-    g.setGradientFill(juce::ColourGradient(palette.porcelain.withAlpha(isSmall ? 0.90f : 0.80f),
-                                           centre.x - capRadius * 0.707f, centre.y - capRadius * 0.707f,
-                                           juce::Colours::transparentBlack, centre.x, centre.y, false));
-    g.strokePath(specArc, juce::PathStrokeType(isSmall ? 1.6f : 1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Knob body: shaded per pixel once per size and skin, then reused.
+    const auto capRadius = knobRadii(radius, isMacro).cap;
+    const auto scale = juce::jmax(1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto pixels = juce::roundToInt(dial.getWidth() * scale);
+    auto& material = knobMaterials[static_cast<std::size_t>(role)];
+    if (!material.body.isValid() || material.pixels != pixels || material.skin != skin)
+        material = { renderKnobBody(pixels, role, palette), pixels, skin };
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.setOpacity(1.0f); // drawImage inherits the alpha of the last colour (the tick ring)
+    g.drawImage(material.body, dial);
 
     // Taiji-fragment wash on cap face.
     if (role == macroYin || role == macroYang) {
@@ -477,7 +539,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         const auto commaTransform = (role == macroYang)
             ? juce::AffineTransform::scale(-1.0f, 1.0f).translated(centre)
             : juce::AffineTransform::translation(centre);
-        g.setColour(tint.withAlpha(0.09f + 0.24f * sliderPos));
+        g.setColour(tint.withAlpha(0.04f + 0.16f * sliderPos));
         g.fillPath(comma, commaTransform);
     }
 
@@ -505,58 +567,28 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     g.setColour(palette.porcelain.withAlpha(0.55f));
     g.drawEllipse(boss, 0.8f);
 
-    // Pointer: a turned wooden staff, the wuxia-style rod of the knob. It is
-    // shaded as a cylinder, carries a grain, and ends in a brass ferrule with
-    // a cord binding so it reads as an object rather than a printed line.
+    // Pointer: a turned wooden staff with a brass ferrule and, on the macros,
+    // a cord binding. It is re-lit for its current angle on every draw; it is
+    // a few thousand pixels, far cheaper than the cached body.
     {
-        const auto ptrInner = isSmall ? capRadius * 0.10f : capRadius * 0.18f;
-        const auto ptrOuter = capRadius * 0.92f;
-        const auto staffWidth = isSmall ? juce::jmax(3.4f, capRadius * 0.17f) : juce::jmax(4.0f, capRadius * 0.12f);
-        const auto staff = juce::Rectangle<float>(-staffWidth * 0.5f, -ptrOuter, staffWidth, ptrOuter - ptrInner);
-        const auto rounding = staffWidth * 0.5f;
-        const auto wood = juce::Colour(0xff7a4a26).interpolatedWith(palette.antiqueGold, 0.25f);
-
+        const auto ptrInner = isSmall ? capRadius * 0.10f : capRadius * 0.16f;
+        const auto ptrOuter = capRadius * 0.93f;
+        const auto staffWidth = isSmall ? juce::jmax(3.6f, capRadius * 0.18f) : juce::jmax(5.0f, capRadius * 0.16f);
         juce::Path staffPath;
-        staffPath.addRoundedRectangle(staff, rounding);
-        const auto shadowOffset = juce::Point<float>(isSmall ? 1.0f : 1.8f, isSmall ? 1.3f : 2.2f);
-        g.setColour(palette.ink.withAlpha(role == macroYang ? 0.40f : 0.70f));
-        g.fillPath(staffPath, juce::AffineTransform::rotation(angle).translated(centre + shadowOffset));
-
-        juce::Graphics::ScopedSaveState staffState(g);
-        g.addTransform(juce::AffineTransform::rotation(angle).translated(centre));
-        juce::ColourGradient body(wood.darker(0.75f), staff.getX(), 0.0f, wood.darker(0.75f), staff.getRight(), 0.0f, false);
-        body.addColour(0.30, wood.brighter(0.55f));
-        body.addColour(0.55, wood);
-        g.setGradientFill(body);
-        g.fillPath(staffPath);
-
-        // Grain: faint darker fibres running the length of the staff.
-        g.setColour(wood.darker(0.9f).withAlpha(0.45f));
-        static constexpr float fibreOffsets[] = { 0.08f, -0.22f, 0.26f };
-        for (int i = 0; i < (isSmall ? 1 : 3); ++i) {
-            juce::Path fibre;
-            const auto fibreX = staffWidth * fibreOffsets[i];
-            fibre.startNewSubPath(fibreX, staff.getY() + rounding);
-            fibre.quadraticTo(fibreX + staffWidth * 0.10f, staff.getCentreY(), fibreX - staffWidth * 0.04f, staff.getBottom() - rounding);
-            g.strokePath(fibre, juce::PathStrokeType(isSmall ? 0.5f : 0.7f));
-        }
-
-        // Brass ferrule at the tip and a cord binding a third of the way down.
-        const auto ferrule = staff.withHeight(juce::jmax(staffWidth * 1.3f, staff.getHeight() * 0.14f));
-        juce::ColourGradient brass(palette.antiqueGold.darker(0.5f), ferrule.getX(), 0.0f,
-                                   palette.antiqueGold.darker(0.5f), ferrule.getRight(), 0.0f, false);
-        brass.addColour(0.32, palette.antiqueGold.brighter(0.6f));
-        g.setGradientFill(brass);
-        g.fillRoundedRectangle(ferrule, rounding);
-        if (!isSmall) {
-            const auto bandY = staff.getY() + staff.getHeight() * 0.36f;
-            g.setColour(palette.vermilion.darker(0.2f));
-            g.fillRect(juce::Rectangle<float>(staff.getX() - 0.4f, bandY, staffWidth + 0.8f, staffWidth * 0.55f));
-            g.setColour(palette.ink.withAlpha(0.45f));
-            g.drawHorizontalLine(juce::roundToInt(bandY + staffWidth * 0.27f), staff.getX(), staff.getRight());
-        }
-        g.setColour(palette.ink.withAlpha(0.55f));
-        g.strokePath(staffPath, juce::PathStrokeType(0.6f));
+        staffPath.addRoundedRectangle(-staffWidth * 0.5f, -ptrOuter, staffWidth, ptrOuter - ptrInner, staffWidth * 0.5f);
+        staffPath.applyTransform(juce::AffineTransform::rotation(angle).translated(centre));
+        juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.45f : 0.75f),
+                         juce::jmax(2, juce::roundToInt(staffWidth * 0.6f)),
+                         { juce::roundToInt(staffWidth * 0.35f), juce::roundToInt(staffWidth * 0.55f) })
+            .drawForPath(g, staffPath);
+        const auto staff = renderStaff(juce::jmax(2, juce::roundToInt(staffWidth * scale)),
+                                       juce::jmax(2, juce::roundToInt((ptrOuter - ptrInner) * scale)),
+                                       angle, !isSmall, palette);
+        g.setOpacity(1.0f);
+        g.drawImageTransformed(staff, juce::AffineTransform::scale(1.0f / scale)
+                                          .translated(-staffWidth * 0.5f, -ptrOuter)
+                                          .rotated(angle)
+                                          .translated(centre));
     }
 
     if (slider.hasKeyboardFocus(false)) {
