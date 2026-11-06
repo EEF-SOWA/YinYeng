@@ -1658,6 +1658,23 @@ void testParallelMixAvoidsDryWetCeilingIntermodulation() {
 // 1e-6..1e-4, and ADAA-1 divides its antiderivative difference by that step.
 // With float antiderivatives a 1-ulp change of the input moved the output by
 // up to 0.06 (single-sample spikes); in double it stays near 1e-5.
+// The drive and triode stages use this series instead of the ln cosh divided
+// difference, so it must match that exact mean wherever it is used.
+void testTanhSeriesMatchesTheExactIntervalMean() {
+    const auto logCosh = [](double t) { return std::log(std::cosh(t)); };
+    double worst = 0.0;
+    for (float mid = -4.0f; mid <= 4.0f; mid += 0.01f)
+        for (float span : { 0.01f, 0.05f, 0.125f }) {
+            const auto a = static_cast<double>(mid) - 0.5 * static_cast<double>(span);
+            const auto b = static_cast<double>(mid) + 0.5 * static_cast<double>(span);
+            const auto exact = (logCosh(b) - logCosh(a)) / (b - a);
+            worst = std::max(worst, std::abs(exact
+                - static_cast<double>(yinyeng::HarmonicEngine::tanhIntervalMean(mid, span))));
+        }
+    std::cout << "  tanh series worst error=" << worst << '\n';
+    require(worst < 1.0e-6, "the tanh series drifted from the exact interval mean");
+}
+
 void testAdaaIsWellConditionedAtTurningPoints() {
     const auto render = [](float scale) {
         const auto rate = 384000.0;
@@ -1826,6 +1843,7 @@ int main() {
     testAutoGainIsIndependentOfStereoPhase();
     testWetPathPeakIsBoundedWithoutAutoGain();
     testContinuousParameterAutomationIsSmoothed();
+    testTanhSeriesMatchesTheExactIntervalMean();
     testAdaaIsWellConditionedAtTurningPoints();
     testColourCeilingFollowsTheMacros();
     testAnalogFinishNoiseIsProcessingRateInvariant();
