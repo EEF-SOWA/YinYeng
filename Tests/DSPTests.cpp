@@ -630,7 +630,9 @@ void testFrequencyShapingPreservesBass() {
             "frequency shaping over-excited low bass");
 }
 
-void testHighSampleRateDrivePreservesAir() {
+// The drive cutoff stays at 12 kHz at every rate: following a high host rate
+// raised 18 kHz content by 9 dB and gave that host a different voicing.
+void testDriveCutoffIgnoresTheSampleRate() {
     constexpr std::size_t numSamples = 16384;
     constexpr std::size_t warmup = 2048;
     constexpr float toneHz = 18000.0f;
@@ -654,12 +656,10 @@ void testHighSampleRateDrivePreservesAir() {
         return rms(residual, warmup, numSamples - warmup);
     };
 
-    const auto residual48k = renderResidualRms(48000.0f);
     const auto residual96k = renderResidualRms(96000.0f);
-    require(std::isfinite(residual48k) && std::isfinite(residual96k),
-            "sample-rate-adaptive harmonic drive produced a non-finite residual");
-    require(residual96k > residual48k * 1.10f,
-            "high sample-rate harmonic drive did not preserve additional air");
+    std::cout << "  18 kHz residual at 96 kHz rms=" << residual96k << '\n';
+    require(std::isfinite(residual96k), "the harmonic drive produced a non-finite residual");
+    require(residual96k < 0.0089f, "the drive cutoff widened at a high sample rate");
 }
 
 void testTransientAndSustainPreserved() {
@@ -1245,7 +1245,7 @@ void testFluxDcBlockerKeepsTheSubBand() {
     const auto numSamples = static_cast<std::size_t>(rate * 2.0);
     const auto render = [&](bool fluxEnabled) {
         yinyeng::Processor processor;
-        processor.prepare(rate, numSamples, 48000.0);
+        processor.prepare(rate, numSamples);
         processor.setFluxStageEnabled(fluxEnabled);
         processor.setParameters(hot);
         std::vector<float> left(numSamples);
@@ -1286,7 +1286,7 @@ void testFluxContributionIsProcessingRateInvariant() {
         const auto numSamples = static_cast<std::size_t>(rate * 2.0);
         const auto render = [&](bool fluxEnabled) {
             yinyeng::Processor processor;
-            processor.prepare(rate, numSamples, 48000.0);
+            processor.prepare(rate, numSamples);
             processor.setFluxStageEnabled(fluxEnabled);
             processor.setParameters(hot);
             std::vector<float> left(numSamples);
@@ -1752,7 +1752,7 @@ void testAnalogFinishNoiseIsProcessingRateInvariant() {
             parameters.autoGain = false;
             parameters.analogFinish = finish;
             yinyeng::Processor processor;
-            processor.prepare(processingRate, numSamples, 48000.0);
+            processor.prepare(processingRate, numSamples);
             processor.setParameters(parameters);
             std::vector<float> left(numSamples);
             for (std::size_t index = 0; index < numSamples; ++index)
@@ -1811,7 +1811,7 @@ int main() {
     testFluxContributionIsProcessingRateInvariant();
     testThermalDriftPeriodIsProcessingRateInvariant();
     testAnalogFinishDefaultOffAndDeterministic();
-    testHighSampleRateDrivePreservesAir();
+    testDriveCutoffIgnoresTheSampleRate();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
     testAutoGainIsIndependentOfStereoPhase();
