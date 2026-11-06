@@ -267,6 +267,7 @@ void Processor::reset() {
     levelMatcher.reset();
     sagEnvelope = 0.0f;
     linkedDriveMagnitude = 0.0f;
+    driftCacheBlock = std::numeric_limits<std::uint64_t>::max();
     for (std::size_t finishChannel = 0; finishChannel < shapingStates.size(); ++finishChannel)
         shapingStates[finishChannel].noiseState = finishChannel == 0
             ? kFinishNoiseSeedLeft
@@ -513,19 +514,27 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             engine.setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
 
         // Shared thermal-drift evaluation: in stereo both engines count from
-        // the same reset point, so one sin pair per sample feeds both. An
-        // engine whose counter diverged gets a key that cannot match and
-        // evaluates its own drift, preserving per-counter behaviour. Mono
-        // runs only engine 0, so the idle engine is not supplied (its stale
-        // index would otherwise evict the cache every sample).
+        // the same reset point, so one evaluation feeds both. The 7-19 s
+        // drift is linear to float precision across 64 samples, so the sin
+        // pairs run at the block edges and the samples between interpolate.
+        // Mono runs only engine 0, so the idle engine is not supplied (its
+        // stale index would otherwise evict the cache every sample).
+        constexpr std::uint64_t kDriftBlockSamples = 64;
         for (std::size_t channel = 0; channel < (mono ? 1u : 2u); ++channel) {
             auto& engine = harmonicEngines[channel];
             const auto index = engine.nextDriftIndex();
-            if (index != driftCacheIndex) {
-                driftCacheValue = HarmonicEngine::evaluateDrift(index, sampleRate);
-                driftCacheIndex = index;
+            const auto block = index / kDriftBlockSamples;
+            if (block != driftCacheBlock) {
+                const auto start = block * kDriftBlockSamples;
+                driftCacheStart = HarmonicEngine::evaluateDrift(start, sampleRate);
+                driftCacheStep = (static_cast<double>(HarmonicEngine::evaluateDrift(start + kDriftBlockSamples,
+                                                                                   sampleRate))
+                                  - driftCacheStart)
+                               / static_cast<double>(kDriftBlockSamples);
+                driftCacheBlock = block;
             }
-            engine.supplyDrift(index, driftCacheValue);
+            const auto offset = static_cast<double>(index - block * kDriftBlockSamples);
+            engine.supplyDrift(index, static_cast<float>(driftCacheStart + driftCacheStep * offset));
         }
 
         const auto leftShaped = shapeChannel(left[index], 0, smoothed, sagGain);
