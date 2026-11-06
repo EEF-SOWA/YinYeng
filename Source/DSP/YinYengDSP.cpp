@@ -118,14 +118,9 @@ constexpr float kLowpassCutoffHz = 200.0f;
 constexpr float kLowBandGain = 0.72f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
-// intermodulation without dulling the direct path. At higher host sample rates
-// a fixed 12 kHz ceiling would unnecessarily remove audible air before the
-// nonlinear stage, so the cutoff follows the host rate while retaining the
-// proven 12 kHz floor and a conservative 18 kHz ceiling.
-constexpr float kHarmonicDriveLowpassMinimumHz = 12000.0f;
-constexpr float kHarmonicDriveLowpassMaximumHz = 18000.0f;
-constexpr float kHarmonicDriveLowpassReferenceRateHz = 48000.0f;
-constexpr float kHarmonicDriveLowpassRateRatio = 0.125f;
+// intermodulation without dulling the direct path. The cutoff is fixed so every
+// host rate keeps one voicing.
+constexpr float kHarmonicDriveLowpassHz = 12000.0f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
@@ -198,23 +193,6 @@ float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
     return static_cast<float>(std::exp(-1.0 / (sampleRate * timeSeconds)));
 }
 
-float harmonicDriveCutoff(double processingSampleRate, double hostSampleRate) noexcept {
-    // Do not widen the generated-harmonic band merely because a 48 kHz host
-    // selected an internal 2x/4x quality path. That would spend the extra
-    // bandwidth on alias-prone content and reverse the quality ordering.
-    if (hostSampleRate <= static_cast<double>(kHarmonicDriveLowpassReferenceRateHz)
-        || processingSampleRate > hostSampleRate + 1.0)
-        return kHarmonicDriveLowpassMinimumHz;
-
-    const auto rateDelta = std::max(0.0f,
-                                    static_cast<float>(hostSampleRate)
-                                        - kHarmonicDriveLowpassReferenceRateHz);
-    const auto rateScaled = kHarmonicDriveLowpassMinimumHz
-                          + rateDelta * kHarmonicDriveLowpassRateRatio;
-    return std::clamp(rateScaled, kHarmonicDriveLowpassMinimumHz,
-                      kHarmonicDriveLowpassMaximumHz);
-}
-
 }
 
 Processor::Processor() {
@@ -247,14 +225,10 @@ float Processor::LinearSmoother::next() noexcept {
     return current;
 }
 
-void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleRate) {
+void Processor::prepare(double newSampleRate, std::size_t) {
     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
-    const auto hostSampleRate = newHostSampleRate > 0.0 && std::isfinite(newHostSampleRate)
-        ? newHostSampleRate
-        : sampleRate;
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
-    const auto driveCutoff = harmonicDriveCutoff(sampleRate, hostSampleRate);
-    const auto driveLp = butterworthLowpass(sampleRate, driveCutoff);
+    const auto driveLp = butterworthLowpass(sampleRate, kHarmonicDriveLowpassHz);
     driveLpB0 = driveLp.b0;
     driveLpB1 = driveLp.b1;
     driveLpB2 = driveLp.b2;
@@ -262,7 +236,7 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     driveLpA2 = driveLp.a2;
     // The output-stage bandwidth limit sits half an octave above the drive
     // cutoff: residual hash is trimmed without dulling the audible band.
-    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, driveCutoff * 1.5f);
+    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kHarmonicDriveLowpassHz * 1.5f);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);

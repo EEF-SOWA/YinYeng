@@ -40,8 +40,7 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
     compensationDelay.prepare({ sampleRate, static_cast<juce::uint32>(maxBlockSize),
                                 static_cast<juce::uint32>(channels) });
     dsp.prepare(sampleRate * static_cast<double>(1u << activeStages),
-                static_cast<std::size_t>(maxBlockSize) * (1u << activeStages),
-                sampleRate);
+                static_cast<std::size_t>(maxBlockSize) * (1u << activeStages));
     processCalls = 0;
     silenceTailSamples = static_cast<std::size_t>(sampleRate * 3.0);
     reset();
