@@ -562,7 +562,7 @@ float HarmonicEngine::process(float input) noexcept {
     // slope to 0.085, while the YIN-only shape leaves it at the shipped 0.385
     // and lifts the balanced path to 1.132.
 #ifndef YINYENG_DRIVE_DENSITY_EVEN
-    #define YINYENG_DRIVE_DENSITY_EVEN 0
+    #define YINYENG_DRIVE_DENSITY_EVEN 1
 #endif
     constexpr bool kDriveDensityOnEven =
         YINYENG_DRIVE_DENSITY_EVEN == 0;
