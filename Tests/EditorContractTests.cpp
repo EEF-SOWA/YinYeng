@@ -13,6 +13,10 @@
 struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.captions; }
+    static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.stageArea; }
+    static juce::Font captionFont(const YinYengAudioProcessorEditor& editor, float size) {
+        return editor.lookAndFeel.captionFont(size, true);
+    }
     static constexpr int readoutHoldTicks = YinYengAudioProcessorEditor::readoutHoldFrames;
     static void pressArrowKey(YinYengAudioProcessorEditor& editor) {
         editor.yangWatcher.keyPressed(juce::KeyPress(juce::KeyPress::upKey), nullptr);
@@ -170,6 +174,48 @@ void testCaptionsAndLinkStayClearAtEverySize() {
         const juce::Point<int> emblemCentre { (yin->getRight() + yang->getX()) / 2, yin->getBounds().getCentreY() };
         require(link->getY() > emblemCentre.y + 40, "the LINK control covers the taiji emblem");
         require(link->getBottom() <= yin->getBottom() + 24, "the LINK control left the emblem's strip");
+    }
+}
+
+void testMacroTextStaysInsideTheTaijiField() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        editor.resized();
+
+        // The ellipse paint() hands to drawTaijiField: stage width by 1.16x stage height.
+        const auto stage = EditorTestAccess::stageArea(editor).toFloat();
+        const auto inside = [&](juce::Rectangle<float> area) {
+            const auto centre = stage.getCentre();
+            const auto dx = std::max(std::abs(area.getX() - centre.x), std::abs(area.getRight() - centre.x))
+                            / (stage.getWidth() * 0.5f);
+            const auto dy = std::max(std::abs(area.getY() - centre.y), std::abs(area.getBottom() - centre.y))
+                            / (stage.getHeight() * 0.58f);
+            return dx * dx + dy * dy <= 1.0f;
+        };
+
+        int checked = 0;
+        for (const auto& caption : EditorTestAccess::captions(editor)) {
+            if (caption.text != "YIN" && caption.text != "YANG"
+                && caption.text != "ODD HARMONICS" && caption.text != "EVEN HARMONICS")
+                continue;
+            const auto font = EditorTestAccess::captionFont(editor, caption.size);
+            const auto text = caption.area.toFloat().withSizeKeepingCentre(
+                juce::GlyphArrangement::getStringWidth(font, caption.text), font.getHeight());
+            require(inside(text), "a macro caption crosses the taiji background");
+            ++checked;
+        }
+        require(checked == 4, "a macro caption is missing");
+
+        for (const auto& id : { "yinMacro", "yangMacro" }) {
+            auto* slider = findByIdRecursive(editor, id);
+            require(slider != nullptr, "a macro control is missing");
+            for (auto* child : slider->getChildren())
+                if (dynamic_cast<juce::Label*>(child) != nullptr)
+                    require(inside(editor.getLocalArea(slider, child->getBounds()).toFloat()),
+                            "a macro percentage crosses the taiji background");
+        }
     }
 }
 
@@ -385,6 +431,7 @@ int main() {
     testMacrosStayEqualAndBalancedAcrossSizes();
     testNoVisibleControlsOverlap();
     testCaptionsAndLinkStayClearAtEverySize();
+    testMacroTextStaysInsideTheTaijiField();
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
     testPresetBrowserListsTheFactoryBank();
