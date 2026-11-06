@@ -26,6 +26,9 @@ constexpr float kBiasGlideMs = 25.0f;
 // ADAA safety cutoff: below this step the divided difference is numerically
 // meaningless, so the direct residual is used instead.
 constexpr float kAdaaSafetyCutoff = 1.0e-6f;
+// Below this tanh-domain step the interval mean has a closed series form that
+// needs no antiderivative or division; its truncation error stays under -120 dB.
+constexpr float kTanhSeriesMaxSpan = 0.125f;
 
 // ADAA-2 conditioning guards.
 //
@@ -322,9 +325,10 @@ float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, Fallback fallbac
                                     Antiderivative antiderivative) noexcept {
     const auto x0 = state.lastInput;
     state.lastInput = x1;
-    if (std::abs(x1 - x0) < kAdaaSafetyCutoff) {
+    const auto span = x1 - x0;
+    if (std::abs(span) < kTanhSeriesMaxSpan) {
         state.antiderivativeValid = false;
-        return fallback();
+        return tanhIntervalMean(0.5f * (x0 + x1), span);
     }
     const auto f0 = state.antiderivativeValid
         ? state.lastAntiderivative
@@ -711,14 +715,19 @@ float HarmonicEngine::process(float input) noexcept {
     auto triodeAntialiased = false;
     float triodeResidual = 0.0f;
     if (antialias && yinMacro > 0.0f) {
-        // Inlined ADAA-1 (same safety rules as antialiasAdaa): the
-        // antiderivative depends on the per-sample bias argument. A
-        // near-zero division step falls back to the direct residual, and the
-        // stale ADAA state is never accepted back into a silent tail.
+        // Inlined ADAA-1 (same rules as antialiasAdaa): the antiderivative
+        // depends on the per-sample bias argument, so nothing carries over.
         const auto x1 = triodeIn;
         const auto x0 = adaa.triode.lastInput;
         const auto step = x1 - x0;
-        if (std::abs(step) > kAdaaSafetyCutoff) {
+        const auto span = triodeDrive * step;
+        if (std::abs(span) < kTanhSeriesMaxSpan) {
+            const auto mid = triodeDrive * 0.5f * (x0 + x1);
+            triodeResidual = 0.5f * (tanhIntervalMean(mid + biasShift, span)
+                                     - tanhIntervalMean(biasShift - mid, span));
+            triodeAntialiased = true;
+            adaa.triode.lastInput = x1;
+        } else {
             const auto k = static_cast<double>(triodeDrive);
             const auto value = (triodeLogCoshHalf(k * x1, biasShift) - triodeLogCoshHalf(k * x0, biasShift))
                              / (static_cast<double>(kTriodeAdaaDrive)
@@ -728,8 +737,6 @@ float HarmonicEngine::process(float input) noexcept {
                 triodeAntialiased = true;
                 adaa.triode.lastInput = x1;
             }
-        } else {
-            adaa.triode.lastInput = x1;
         }
     } else {
         adaa.triode.lastInput = triodeIn;

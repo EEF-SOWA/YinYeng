@@ -57,6 +57,13 @@ public:
             : -1.0f;
     }
 
+    // Mean of tanh over an interval of width span centred on mid: the midpoint
+    // value plus its second-order term, tanh'' = -2 tanh (1 - tanh^2), times span^2 / 24.
+    static float tanhIntervalMean(float mid, float span) noexcept {
+        const auto value = std::tanh(mid);
+        return value - value * (1.0f - value * value) * span * span / 12.0f;
+    }
+
     // The drift index process() will use on its next call (advanceDrift
     // increments before the drift is evaluated).
     std::uint64_t nextDriftIndex() const noexcept { return driftSampleIndex + 1; }
