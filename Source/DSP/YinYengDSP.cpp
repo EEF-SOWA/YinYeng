@@ -78,6 +78,8 @@ float multiplyFinite(float value, float gain) noexcept {
 // make the dry and wet waveforms create a new limiter distortion product.
 constexpr float kCeilingKneeTop = 0.8f;
 constexpr float kCeilingRange = 0.18f; // (asymptote 0.98 - knee) sets slope 1 at the knee
+// Full colour from macro 0.25, below every factory preset (0.28) and the reference grid, so only the disengaged range changes.
+constexpr float kCeilingMacroSlope = 4.0f;
 constexpr float kSafetyKneeTop = 0.98f;
 constexpr float kSafetyRange = 0.019f; // high-headroom final safety asymptote 0.999
 // Plug-in boundary ceiling. The knee sits just under the commercial 0.98
@@ -566,11 +568,12 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         levelMatcher.observeEnergy(linkedDryPower, linkedWetPower);
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
-        const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
+        const auto ceilingAmount = std::min(1.0f, kCeilingMacroSlope * std::max(smoothed.yin, smoothed.yang));
+        const auto finishChannel = [smoothed, compensation, ceilingAmount](const ShapedSample& shaped) noexcept {
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
             const auto outputDry = multiplyFinite(shaped.dry, smoothed.outputGain);
             const auto outputWet = multiplyFinite(compensatedWet, smoothed.outputGain);
-            const auto limitedWet = softCeiling(outputWet);
+            const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
             // guard. At Mix=1 it is transparent after the wet colour ceiling;
