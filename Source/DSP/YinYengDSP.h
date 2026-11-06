@@ -194,6 +194,7 @@ private:
     // ratio toward the damped cutoff, precomputed in prepare().
     float finishOpenCoefficient = 0.0f;
     float finishCutoffLogRatio = 0.0f;
+    float finishNoiseAmplitude = 0.0f;
     bool analogFinish = false;
     bool fluxStageEnabled = true;
     float cachedInputDb = 0.0f;

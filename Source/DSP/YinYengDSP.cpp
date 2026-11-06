@@ -155,7 +155,7 @@ constexpr float kFluxBlockTimeMs = 120.0f;
 // render reproducible.
 constexpr float kFinishOpenCutoffHz = 18000.0f;
 constexpr float kFinishDampedCutoffHz = 5000.0f;
-constexpr float kFinishNoiseAmplitude = 1.5e-4f;
+constexpr float kFinishNoiseAmplitude = 1.5e-4f; // voiced at Normal's 192 kHz internal rate
 constexpr std::uint32_t kFinishNoiseSeedLeft = 0x1D872B41u;
 constexpr std::uint32_t kFinishNoiseSeedRight = 0x2C19E5F3u;
 
@@ -270,6 +270,8 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
+    // White noise spreads over the whole internal band, so an equal in-band floor needs amplitude ~ sqrt(rate).
+    finishNoiseAmplitude = kFinishNoiseAmplitude * static_cast<float>(std::sqrt(sampleRate / 192000.0));
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -471,7 +473,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             auto& rng = shaping.noiseState;
             rng = rng * 1664525u + 1013904223u;
             damped += (static_cast<float>(rng >> 8) / 8388608.0f - 1.0f)
-                    * kFinishNoiseAmplitude * noiseGate;
+                    * finishNoiseAmplitude * noiseGate;
             residual = damped;
         }
 

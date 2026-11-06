@@ -1740,6 +1740,42 @@ void testColourCeilingFollowsTheMacros() {
     require(largestKink < 0.002f, "macro ramp clicked through the colour ceiling");
 }
 
+// White noise spreads over the whole internal band, so a fixed amplitude left the
+// in-band floor 3 dB lower per oversampling doubling (Eco -87, Normal -90, High -93 dBFS).
+void testAnalogFinishNoiseIsProcessingRateInvariant() {
+    const auto noiseRms = [](double processingRate) {
+        const auto numSamples = static_cast<std::size_t>(processingRate);
+        const auto render = [&](bool finish) {
+            // A macro this small keeps the path running while its residual stays far under the noise.
+            yinyeng::Parameters parameters;
+            parameters.yang = 1.0e-4f;
+            parameters.autoGain = false;
+            parameters.analogFinish = finish;
+            yinyeng::Processor processor;
+            processor.prepare(processingRate, numSamples, 48000.0);
+            processor.setParameters(parameters);
+            std::vector<float> left(numSamples);
+            for (std::size_t index = 0; index < numSamples; ++index)
+                left[index] = 0.5f * static_cast<float>(std::sin(2.0 * M_PI * 100.0 * static_cast<double>(index) / processingRate));
+            auto right = left;
+            processor.processStereo(left.data(), right.data(), numSamples);
+            return left;
+        };
+        const auto plain = render(false);
+        auto difference = render(true);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            difference[index] -= plain[index];
+        return rms(difference, numSamples / 2, numSamples / 2);
+    };
+    const auto eco = noiseRms(96000.0);
+    const auto normal = noiseRms(192000.0);
+    const auto high = noiseRms(384000.0);
+    std::cout << "  finish noise rms eco=" << eco << " normal=" << normal << " high=" << high << '\n';
+    // The output one-pole folds a little differently per rate: 0.44 dB between 96 and 384 kHz.
+    require(std::abs(20.0f * std::log10(high / eco)) < 1.0f, "analog finish noise floor follows the processing rate");
+    require(std::abs(normal - 4.41e-5f) < 1.0e-6f, "analog finish noise level moved at the voiced 192 kHz rate");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -1783,6 +1819,7 @@ int main() {
     testContinuousParameterAutomationIsSmoothed();
     testAdaaIsWellConditionedAtTurningPoints();
     testColourCeilingFollowsTheMacros();
+    testAnalogFinishNoiseIsProcessingRateInvariant();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
 }
