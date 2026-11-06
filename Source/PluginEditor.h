@@ -115,9 +115,22 @@ private:
         bool centred = true;
     };
 
+    struct MacroInputWatcher final : juce::MouseListener, juce::KeyListener {
+        YinYengAudioProcessorEditor& owner;
+        int macroIndex;
+        MacroInputWatcher(YinYengAudioProcessorEditor& editor, int index)
+            : owner(editor), macroIndex(index) {}
+        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        void mouseDoubleClick(const juce::MouseEvent&) override;
+        bool keyPressed(const juce::KeyPress&, juce::Component*) override;
+    };
+
     void timerCallback() override;
     void configureRotary(juce::Slider&, const juce::String& componentId, const juce::String& title,
                          const juce::String& tooltip, int macroRole);
+    void bindMacroTextBoxes();
+    void showMacroReadout(int macroIndex);
+    void updateMacroReadouts(bool advanceFade);
     void buildPresetBrowser();
     void buildSkinSelector();
     void refreshPresetSelection();
@@ -129,6 +142,8 @@ private:
     YinYengAudioProcessor& processor;
     YinYengLookAndFeel lookAndFeel;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
+    MacroInputWatcher yinWatcher { *this, 0 };
+    MacroInputWatcher yangWatcher { *this, 1 };
 
     juce::Slider yinMacro;
     juce::Slider yangMacro;
@@ -168,6 +183,9 @@ private:
     // preset is the selected entry. The refresh timer only syncs the browser
     // when this no longer matches the processor's factory index.
     int lastProgram = -1;
+    std::array<int, 2> macroReadoutFrames { 0, 0 };
+    static constexpr int readoutHoldFrames = 18;
+    static constexpr int readoutFadeFrames = 8;
     static constexpr int userPresetSentinel = -2;
     static constexpr int userPresetIdBase = 1000;
 
