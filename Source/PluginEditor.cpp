@@ -371,40 +371,140 @@ juce::Image renderKnobBody(int pixels, int role, const YinYengPalette& palette) 
     return image;
 }
 
-// The staff is the Ruyi Jingu Bang: a red-lacquered rod with a gold hoop at
-// each end. It is drawn upright (tip at the top) and lit with the screen light
-// rotated into its frame, so the highlight stays put while the staff turns.
-juce::Image renderStaff(int width, int height, float angle, const YinYengPalette& palette) {
+// Forged wrought-iron rod anchored at the pivot (0, 0) with a domed rivet cap
+// covering the root; rotated screen light keeps the highlight fixed on screen.
+juce::Image renderIronRod(float rodLen, float rRoot, float rTip, float rivetR,
+                          float angle, bool onDarkCap, const YinYengPalette& palette) {
+    const int pad = 2;
+    const int halfW = juce::jmax(2, static_cast<int>(std::ceil(rivetR)) + pad);
+    const int pivotY = juce::jmax(2, static_cast<int>(std::ceil(rodLen)) + pad);
+    const int width = halfW * 2;
+    const int height = pivotY + halfW;
+
     juce::Image image(juce::Image::ARGB, width, height, true);
     juce::Image::BitmapData data(image, juce::Image::BitmapData::writeOnly);
+
     const auto cosA = std::cos(angle), sinA = std::sin(angle);
     const auto lx = lightX * cosA + lightY * sinA, ly = -lightX * sinA + lightY * cosA;
-    const auto rr = static_cast<float>(width) * 0.5f;
-    const auto h = static_cast<float>(height);
-    const Material gold { juce::Colour(0xffd9a93a).interpolatedWith(palette.antiqueGold, 0.3f), 0.10f, 0.35f, 0.85f, 1.0f, 50.0f, true };
-    const Material lacquer { juce::Colour(0xff8f1a10).interpolatedWith(palette.vermilion, 0.25f), 0.20f, 0.70f, 0.22f, 0.75f, 90.0f, false };
-    const auto hoop = juce::jmax(rr * 2.4f, h * 0.12f);
+    // The dark iron disappears into a black cap, so that side forges a lighter scale.
+    const auto darkScale = juce::Colour(onDarkCap ? 0xff6c7179u : 0xff34373cu).interpolatedWith(palette.slate, 0.10f);
+    const auto wornEdge  = juce::Colour(onDarkCap ? 0xffb6bcc4u : 0xff7e848du).interpolatedWith(palette.porcelain, 0.12f);
+    const auto detailFade = smoothStep(2.2f, 4.5f, rRoot);
+    const auto collarFade = smoothStep(4.5f, 8.5f, rivetR);
+    const auto invScale = 1.0f / juce::jmax(1.5f, rRoot);
+
+    const auto hammer = [](float tx, float ty) noexcept {
+        const auto w1 = std::sin(tx * 2.6f + ty * 1.9f + 0.4f) * std::cos(ty * 1.5f - tx * 1.2f);
+        const auto w2 = std::sin(ty * 3.3f - tx * 2.1f + 1.7f) * std::cos(tx * 2.9f + ty * 0.8f);
+        const auto w3 = std::sin((tx + ty) * 4.5f + 2.3f);
+        const auto raw = 0.50f * w1 + 0.35f * w2 + 0.15f * w3;
+        return raw - 0.22f * raw * raw;
+    };
+
+    const auto ironMaterial = [&](float wear) noexcept {
+        const auto w = juce::jlimit(0.0f, 1.0f, wear);
+        return Material { darkScale.interpolatedWith(wornEdge, w * 0.62f),
+                          0.16f, 0.50f, 0.38f + 0.22f * w, 0.46f + 0.28f * w,
+                          14.0f + 8.0f * w, true };
+    };
+
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            const auto px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
-            const auto qy = juce::jlimit(rr, h - rr, py);
-            const auto dx = (px - rr) / rr, dy = (py - qy) / rr;
-            const auto d2 = dx * dx + dy * dy;
-            const auto coverage = juce::jlimit(0.0f, 1.0f, (1.0f - std::sqrt(d2)) * rr + 0.5f);
-            if (coverage <= 0.0f)
-                continue;
-            const auto nz = std::sqrt(juce::jmax(0.0f, 1.0f - d2));
-            const auto nx = juce::jlimit(-1.0f, 1.0f, dx), ny = juce::jlimit(-1.0f, 1.0f, dy);
+            const auto ux = static_cast<float>(x) + 0.5f - static_cast<float>(halfW);
+            const auto uy = static_cast<float>(y) + 0.5f - static_cast<float>(pivotY);
+            const auto pr = std::sqrt(ux * ux + uy * uy);
 
-            // Distance into the nearer gold hoop; each hoop carries two cut rings.
-            const auto fromEnd = juce::jmin(py, h - py);
-            auto m = fromEnd < hoop ? gold : lacquer;
-            if (fromEnd < hoop && (std::abs(fromEnd - hoop * 0.55f) < 0.8f || std::abs(fromEnd - hoop + 0.8f) < 0.8f))
-                m.base = m.base.darker(0.9f);
-            writePixel(data, x, y, shade(nx, ny, nz, lx, ly, lightZ, m, 1.0f), coverage, 0.0f);
+            const auto along = juce::jlimit(0.0f, 1.0f, -uy / juce::jmax(1.0f, rodLen));
+            const auto halfHere = rRoot + (rTip - rRoot) * along;
+            const auto tipCentreY = -rodLen + rTip;
+            const auto qy = juce::jmin(0.0f, juce::jmax(tipCentreY, uy));
+            const auto dx = ux / halfHere;
+            const auto dy = (uy - qy) / juce::jmax(1.0f, rTip);
+            const auto d = std::sqrt(dx * dx + dy * dy);
+            const auto rodCov = uy <= 0.0f
+                ? juce::jlimit(0.0f, 1.0f, (1.0f - d) * halfHere + 0.5f)
+                : 0.0f;
+            const auto rivetCov = juce::jlimit(0.0f, 1.0f, rivetR - pr + 0.5f);
+            if (rodCov <= 0.0f && rivetCov <= 0.0f)
+                continue;
+
+            Rgb rodRgb, rivetRgb;
+            if (rodCov > 0.0f && rivetCov < 1.0f) {
+                const auto dc = juce::jmin(1.0f, d);
+                const auto bevel = smoothStep(0.56f, 0.95f, dc);
+                const auto radialSlope = dc * (0.38f + 0.54f * bevel);
+                auto nx = d > 1.0e-4f ? (dx / d) * radialSlope : 0.0f;
+                auto ny = d > 1.0e-4f ? (dy / d) * radialSlope : 0.0f;
+
+                const auto tx = ux * invScale, ty = uy * invScale;
+                const auto eps = 0.08f;
+                const auto hVal = hammer(tx, ty);
+                const auto dhdx = (hammer(tx + eps, ty) - hammer(tx - eps, ty)) * (0.5f / eps);
+                const auto dhdy = (hammer(tx, ty + eps) - hammer(tx, ty - eps)) * (0.5f / eps);
+                const auto hammerAmp = 0.075f * detailFade * (1.0f - 0.55f * bevel);
+                nx -= hammerAmp * dhdx;
+                ny -= hammerAmp * dhdy;
+                const auto nz = std::sqrt(juce::jmax(0.08f, 1.0f - nx * nx - ny * ny));
+                const auto nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+
+                const auto shoulder = smoothStep(0.52f, 0.78f, dc) * (1.0f - smoothStep(0.90f, 1.0f, dc));
+                const auto tipWear = smoothStep(0.72f, 0.98f, along) * 0.35f;
+                const auto wear = shoulder * (0.65f + 0.35f * (0.5f + 0.5f * hVal))
+                                + tipWear + juce::jmax(0.0f, hVal) * 0.22f * detailFade;
+                const auto rivetAO = 0.45f + 0.55f * smoothStep(rivetR, rivetR * 1.38f, pr);
+                const auto scaleAO = 1.0f + 0.08f * juce::jmin(0.0f, hVal) * detailFade;
+                rodRgb = shade(nx / nl, ny / nl, nz / nl, lx, ly, lightZ,
+                               ironMaterial(wear), rivetAO * scaleAO);
+            }
+
+            if (rivetCov > 0.0f) {
+                const auto rn = juce::jmin(1.0f, pr / juce::jmax(1.0f, rivetR));
+                const auto outerBevel = smoothStep(0.74f, 0.98f, rn);
+                const auto groove = std::exp(-((rn - 0.48f) * (rn - 0.48f)) / 0.0035f) * collarFade;
+                const auto baseSlope = rn < 0.48f ? (rn / 0.48f) * 0.40f
+                                                  : 0.22f * rn + 0.68f * outerBevel;
+                const auto rSlope = juce::jlimit(-0.85f, 0.92f,
+                                                 baseSlope - 0.22f * ((rn - 0.48f) / 0.06f) * groove);
+                auto nx = pr > 1.0e-4f ? (ux / pr) * rSlope : 0.0f;
+                auto ny = pr > 1.0e-4f ? (uy / pr) * rSlope : 0.0f;
+
+                const auto tx = ux * invScale * 0.9f + 3.7f, ty = uy * invScale * 0.9f - 2.1f;
+                const auto eps = 0.08f;
+                const auto hVal = hammer(tx, ty);
+                const auto dhdx = (hammer(tx + eps, ty) - hammer(tx - eps, ty)) * (0.5f / eps);
+                const auto dhdy = (hammer(tx, ty + eps) - hammer(tx, ty - eps)) * (0.5f / eps);
+                const auto hammerAmp = 0.065f * detailFade * (1.0f - 0.6f * outerBevel);
+                nx -= hammerAmp * dhdx;
+                ny -= hammerAmp * dhdy;
+                const auto nz = std::sqrt(juce::jmax(0.08f, 1.0f - nx * nx - ny * ny));
+                const auto nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+
+                const auto rimWear = smoothStep(0.66f, 0.84f, rn) * (1.0f - smoothStep(0.92f, 1.0f, rn));
+                const auto pinWear = (1.0f - smoothStep(0.12f, 0.44f, rn)) * 0.30f * collarFade;
+                const auto wear = rimWear * (0.70f + 0.30f * (0.5f + 0.5f * hVal))
+                                + pinWear + juce::jmax(0.0f, hVal) * 0.18f * detailFade;
+                rivetRgb = shade(nx / nl, ny / nl, nz / nl, lx, ly, lightZ,
+                                 ironMaterial(wear), 1.0f - 0.36f * groove);
+            }
+
+            const auto outCov = rivetCov + rodCov * (1.0f - rivetCov);
+            const auto wRivet = outCov > 0.0f ? rivetCov / outCov : 0.0f;
+            const auto wRod = 1.0f - wRivet;
+            writePixel(data, x, y,
+                       { rivetRgb.r * wRivet + rodRgb.r * wRod,
+                         rivetRgb.g * wRivet + rodRgb.g * wRod,
+                         rivetRgb.b * wRivet + rodRgb.b * wRod },
+                       outCov, 0.0f);
         }
     }
     return image;
+}
+
+juce::Label* sliderTextBox(juce::Slider& slider) noexcept {
+    for (auto* child : slider.getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            return label;
+    return nullptr;
 }
 
 } // namespace
@@ -525,7 +625,6 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         g.fillPath(comma, commaTransform);
     }
 
-    // Inlaid opposite-colour eye and center boss.
     if (isMacro) {
         const auto eyeOffset = juce::Point<float>(0.0f, -capRadius * 0.35f).rotatedAboutOrigin(angle * 0.18f);
         const auto eyeRadius = capRadius * 0.11f;
@@ -536,40 +635,39 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         g.fillEllipse(eye);
     }
 
-    // Raised center boss with cast shadow and spherical highlight.
-    const auto bossRadius = isSmall ? capRadius * 0.18f : capRadius * 0.13f;
-    const auto boss = juce::Rectangle<float>(bossRadius * 2.0f, bossRadius * 2.0f).withCentre(centre);
-    g.setColour(palette.ink.withAlpha(role == macroYang ? 0.35f : 0.55f));
-    g.fillEllipse(boss.translated(0.6f, 0.8f));
-    const auto bossTop = tint.brighter(0.22f);
-    const auto bossBottom = tint.darker(0.30f);
-    g.setGradientFill(juce::ColourGradient(bossTop, centre.x - bossRadius * 0.5f, centre.y - bossRadius * 0.5f,
-                                           bossBottom, centre.x + bossRadius * 0.5f, centre.y + bossRadius * 0.5f, false));
-    g.fillEllipse(boss);
-    g.setColour(palette.porcelain.withAlpha(0.55f));
-    g.drawEllipse(boss, 0.8f);
-
-    // Pointer: the Ruyi Jingu Bang staff. It is re-lit for its current angle
-    // on every draw; it is a few thousand pixels, far cheaper than the body.
+    // Forged iron rod anchored at the exact knob centre under a central rivet cap.
     {
-        const auto ptrInner = isSmall ? capRadius * 0.10f : capRadius * 0.16f;
-        const auto ptrOuter = capRadius * 0.93f;
-        const auto staffWidth = isSmall ? juce::jmax(3.6f, capRadius * 0.18f) : juce::jmax(5.0f, capRadius * 0.16f);
-        juce::Path staffPath;
-        staffPath.addRoundedRectangle(-staffWidth * 0.5f, -ptrOuter, staffWidth, ptrOuter - ptrInner, staffWidth * 0.5f);
-        staffPath.applyTransform(juce::AffineTransform::rotation(angle).translated(centre));
-        juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.45f : 0.75f),
-                         juce::jmax(2, juce::roundToInt(staffWidth * 0.6f)),
-                         { juce::roundToInt(staffWidth * 0.35f), juce::roundToInt(staffWidth * 0.55f) })
-            .drawForPath(g, staffPath);
-        const auto staff = renderStaff(juce::jmax(2, juce::roundToInt(staffWidth * scale)),
-                                       juce::jmax(2, juce::roundToInt((ptrOuter - ptrInner) * scale)),
-                                       angle, palette);
+        const auto ptrOuter = capRadius * 0.92f;
+        const auto rodWidth = isSmall ? juce::jmax(3.2f, capRadius * 0.20f)
+                                      : juce::jmax(5.2f, capRadius * 0.13f);
+        const auto rRoot = rodWidth * 0.56f;
+        const auto rTip  = rodWidth * 0.40f;
+        const auto rivetRadius = juce::jmax(rRoot * 1.55f,
+                                            isSmall ? juce::jmax(2.9f, capRadius * 0.22f)
+                                                    : juce::jmax(5.0f, capRadius * 0.145f));
+        juce::Path shadowPath;
+        shadowPath.setUsingNonZeroWinding(true);
+        shadowPath.startNewSubPath(-rRoot, 0.0f);
+        shadowPath.lineTo(-rTip, -ptrOuter + rTip);
+        shadowPath.quadraticTo(0.0f, -ptrOuter - rTip * 0.25f, rTip, -ptrOuter + rTip);
+        shadowPath.lineTo(rRoot, 0.0f);
+        shadowPath.closeSubPath();
+        shadowPath.addEllipse(-rivetRadius, -rivetRadius, rivetRadius * 2.0f, rivetRadius * 2.0f);
+        shadowPath.applyTransform(juce::AffineTransform::rotation(angle).translated(centre));
+        juce::DropShadow(palette.ink.withAlpha(role == macroYang ? 0.48f : 0.78f),
+                         juce::jmax(2, juce::roundToInt(rodWidth * 0.65f)),
+                         { juce::roundToInt(rodWidth * 0.32f), juce::roundToInt(rodWidth * 0.52f) })
+            .drawForPath(g, shadowPath);
+
+        const auto rod = renderIronRod(ptrOuter * scale, rRoot * scale, rTip * scale,
+                                       rivetRadius * scale, angle, role != macroYang, palette);
+        const auto pivotX = static_cast<float>(rod.getWidth()) * 0.5f;
+        const auto pivotY = static_cast<float>(rod.getHeight() - rod.getWidth() / 2);
         g.setOpacity(1.0f);
-        g.drawImageTransformed(staff, juce::AffineTransform::scale(1.0f / scale)
-                                          .translated(-staffWidth * 0.5f, -ptrOuter)
-                                          .rotated(angle)
-                                          .translated(centre));
+        g.drawImageTransformed(rod, juce::AffineTransform::scale(1.0f / scale)
+                                        .translated(-pivotX / scale, -pivotY / scale)
+                                        .rotated(angle)
+                                        .translated(centre));
     }
 
     if (slider.hasKeyboardFocus(false)) {
@@ -652,9 +750,11 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     label->setColour(juce::Label::textWhenEditingColourId, palette.porcelain);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
-    label->setFont(captionFont(role == macroNone ? 13.0f : 22.0f, role != macroNone));
-    if (role != macroNone)
+    label->setFont(captionFont(role == macroNone ? 13.0f : 20.0f, role != macroNone));
+    if (role != macroNone) {
         label->setColour(juce::Label::textColourId, roleTint(role, palette));
+        label->setAlpha(0.0f);
+    }
     return label;
 }
 
@@ -889,10 +989,20 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
             return juce::jlimit(-24.0, 24.0, text.retainCharacters("0123456789.-+").getDoubleValue());
         };
     }
-    yinMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 120, 30);
-    yangMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 120, 30);
+    yinMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 120, 26);
+    yangMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 120, 26);
     for (auto* anySlider : { &yinMacro, &yangMacro, &mix, &inputTrim, &outputTrim })
         anySlider->updateText();
+    bindMacroTextBoxes();
+
+    yinMacro.addMouseListener(&yinWatcher, true);
+    yinMacro.addKeyListener(&yinWatcher);
+    yangMacro.addMouseListener(&yangWatcher, true);
+    yangMacro.addKeyListener(&yangWatcher);
+    yinMacro.onDragStart  = [this] { showMacroReadout(0); };
+    yinMacro.onDragEnd    = [this] { showMacroReadout(0); };
+    yangMacro.onDragStart = [this] { showMacroReadout(1); };
+    yangMacro.onDragEnd   = [this] { showMacroReadout(1); };
 
     presetBrowser.onChange = [this] {
         const auto selectedId = presetBrowser.getSelectedId();
@@ -928,8 +1038,71 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
 YinYengAudioProcessorEditor::~YinYengAudioProcessorEditor() {
     stopTimer();
+    yinMacro.removeKeyListener(&yinWatcher);
+    yinMacro.removeMouseListener(&yinWatcher);
+    yangMacro.removeKeyListener(&yangWatcher);
+    yangMacro.removeMouseListener(&yangWatcher);
     tooltipWindow.reset();
     setLookAndFeel(nullptr);
+}
+
+void YinYengAudioProcessorEditor::MacroInputWatcher::mouseWheelMove(
+    const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) {
+    if (wheel.deltaX != 0.0f || wheel.deltaY != 0.0f)
+        owner.showMacroReadout(macroIndex);
+}
+
+void YinYengAudioProcessorEditor::MacroInputWatcher::mouseDoubleClick(const juce::MouseEvent&) {
+    owner.showMacroReadout(macroIndex);
+}
+
+bool YinYengAudioProcessorEditor::MacroInputWatcher::keyPressed(
+    const juce::KeyPress& key, juce::Component*) {
+    const auto code = key.getKeyCode();
+    if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey
+        || code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey
+        || code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey
+        || code == juce::KeyPress::homeKey || code == juce::KeyPress::endKey)
+        owner.showMacroReadout(macroIndex);
+    return false;
+}
+
+void YinYengAudioProcessorEditor::bindMacroTextBoxes() {
+    juce::Slider* macros[2] = { &yinMacro, &yangMacro };
+    for (int i = 0; i < 2; ++i) {
+        if (auto* label = sliderTextBox(*macros[i])) {
+            label->onEditorShow = [this, i] { showMacroReadout(i); };
+            label->onEditorHide = [this, i] { showMacroReadout(i); };
+        }
+    }
+    updateMacroReadouts(false);
+}
+
+void YinYengAudioProcessorEditor::showMacroReadout(int macroIndex) {
+    auto& slider = macroIndex == 0 ? yinMacro : yangMacro;
+    if (!slider.isEnabled())
+        return;
+    macroReadoutFrames[static_cast<std::size_t>(macroIndex)] = readoutHoldFrames;
+    if (auto* label = sliderTextBox(slider))
+        label->setAlpha(1.0f);
+}
+
+void YinYengAudioProcessorEditor::updateMacroReadouts(bool advanceFade) {
+    juce::Slider* macros[2] = { &yinMacro, &yangMacro };
+    for (int i = 0; i < 2; ++i) {
+        auto* label = sliderTextBox(*macros[i]);
+        if (label == nullptr)
+            continue;
+        auto& frames = macroReadoutFrames[static_cast<std::size_t>(i)];
+        if (macros[i]->getThumbBeingDragged() >= 0 || label->isBeingEdited())
+            frames = readoutHoldFrames;
+        else if (advanceFade && frames > 0)
+            --frames;
+        const auto alpha = juce::jlimit(0.0f, 1.0f,
+                                        static_cast<float>(frames) / static_cast<float>(readoutFadeFrames));
+        if (std::abs(label->getAlpha() - alpha) > 1.0e-4f)
+            label->setAlpha(alpha);
+    }
 }
 
 void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& componentId,
@@ -1012,6 +1185,7 @@ void YinYengAudioProcessorEditor::applySkinFromSelector() {
         slider->updateText();
     }
     sendLookAndFeelChange();
+    bindMacroTextBoxes();
     repaint();
     for (auto* child : getChildren())
         child->repaint();
@@ -1069,6 +1243,7 @@ void YinYengAudioProcessorEditor::timerCallback() {
                                     + juce::String(safe, 1) + " dB",
                                 juce::dontSendNotification);
     refreshPresetSelection();
+    updateMacroReadouts(true);
 }
 
 void YinYengAudioProcessorEditor::resized() {
@@ -1094,30 +1269,34 @@ void YinYengAudioProcessorEditor::resized() {
     presetArea.removeFromRight(6);
     presetBrowser.setBounds(presetArea);
     skinSelector.setBounds(skinArea.withY(selectorY).withHeight(32));
-    captions.push_back({ "PRESET", { controlsArea.getX(), headerArea.getY(),
+    captions.push_back({ "PRESET", { controlsArea.getX(), selectorY - 17,
                                      controlsArea.getWidth(), 16 }, 11.0f, false });
-    captions.push_back({ "SKIN", { skinArea.getX(), headerArea.getY(),
+    captions.push_back({ "SKIN", { skinArea.getX(), selectorY - 17,
                                    skinArea.getWidth(), 16 }, 11.0f, false });
 
     // Stage: meters at both edges, two macros centred with a taiji gap.
     const auto meterWidth = 30;
     const auto meterGap = 22;
     const auto centreGap = juce::jlimit(48, 96, bounds.getWidth() / 10);
-    const auto captionHeight = 30;
+    const auto topCaptionHeight = 28;
+    const auto bottomCaptionHeight = 28;
+    const auto captionSpan = topCaptionHeight + bottomCaptionHeight;
     const auto usable = stageArea.getWidth() - 2 * (meterWidth + meterGap) - centreGap;
-    const auto macroSide = juce::jmax(120, juce::jmin(usable / 2, stageArea.getHeight() - captionHeight));
+    const auto macroSide = juce::jmax(120, juce::jmin(usable / 2, stageArea.getHeight() - captionSpan));
     const auto slack = juce::jmax(0, usable - macroSide * 2);
-    const auto macroY = stageArea.getY() + juce::jmax(0, (stageArea.getHeight() - captionHeight - macroSide) / 2);
+    const auto macroY = stageArea.getY() + topCaptionHeight
+                      + juce::jmax(0, (stageArea.getHeight() - captionSpan - macroSide) / 2);
     const auto yinX = stageArea.getX() + meterWidth + meterGap + slack / 2;
     const auto yangX = stageArea.getRight() - meterWidth - meterGap - slack / 2 - macroSide;
 
     yinMacro.setBounds(yinX, macroY, macroSide, macroSide);
     yangMacro.setBounds(yangX, macroY, macroSide, macroSide);
 
-    // LINK sits in the taiji gap between the two macros.
+    // LINK steps under the BALANCE caption paint() places below the emblem; on top it hid the seal.
     // Wide enough for the lamp plus the LINK caption; 48 px truncated it.
+    const auto emblemSide = juce::jmin(static_cast<float>(yangX - yinX - macroSide) * 0.82f, 84.0f);
     linkKnob.setBounds((yinX + macroSide + yangX) / 2 - 33,
-                       macroY + macroSide / 2 - 14, 66, 28);
+                       macroY + macroSide / 2 + juce::roundToInt(emblemSide * 0.72f) + 8 + 15 + 6, 66, 28);
 
     const auto meterLabelHeight = 16;
     const auto meterHeight = juce::jmax(80, macroSide - meterLabelHeight - 12);
@@ -1125,8 +1304,10 @@ void YinYengAudioProcessorEditor::resized() {
     inputMeter.setBounds(stageArea.getX(), meterY, meterWidth, meterHeight);
     outputMeter.setBounds(stageArea.getRight() - meterWidth, meterY, meterWidth, meterHeight);
 
-    captions.push_back({ "YIN   ODD HARMONICS", { yinX, macroY + macroSide + 4, macroSide, 22 }, 15.0f, true });
-    captions.push_back({ "YANG   EVEN HARMONICS", { yangX, macroY + macroSide + 4, macroSide, 22 }, 15.0f, true });
+    captions.push_back({ "YIN", { yinX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 20.0f, true });
+    captions.push_back({ "YANG", { yangX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 20.0f, true });
+    captions.push_back({ "ODD HARMONICS", { yinX, macroY + macroSide + 5, macroSide, 22 }, 14.0f, true });
+    captions.push_back({ "EVEN HARMONICS", { yangX, macroY + macroSide + 5, macroSide, 22 }, 14.0f, true });
     captions.push_back({ "IN", { stageArea.getX() - 6, macroY, meterWidth + 12, meterLabelHeight }, 11.0f, true });
     captions.push_back({ "OUT", { stageArea.getRight() - meterWidth - 6, macroY, meterWidth + 12, meterLabelHeight }, 11.0f, true });
 
@@ -1295,10 +1476,10 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
 
     for (const auto& caption : captions) {
         auto captionColour = palette.muted;
-        if (caption.text.startsWith("YIN") || caption.text == "IN")
-            captionColour = palette.yinTint.withAlpha(0.88f);
-        else if (caption.text.startsWith("YANG") || caption.text == "OUT")
-            captionColour = palette.yangTint.withAlpha(0.90f);
+        if (caption.text.startsWith("YIN") || caption.text == "ODD HARMONICS" || caption.text == "IN")
+            captionColour = palette.yinTint.withAlpha(caption.text == "ODD HARMONICS" ? 0.82f : 0.90f);
+        else if (caption.text.startsWith("YANG") || caption.text == "EVEN HARMONICS" || caption.text == "OUT")
+            captionColour = palette.yangTint.withAlpha(caption.text == "EVEN HARMONICS" ? 0.84f : 0.92f);
         g.setColour(captionColour);
         g.setFont(lookAndFeel.captionFont(caption.size, true));
         g.drawFittedText(caption.text, caption.area,
