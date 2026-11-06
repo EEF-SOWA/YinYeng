@@ -659,6 +659,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
                          { juce::roundToInt(rodWidth * 0.32f), juce::roundToInt(rodWidth * 0.52f) })
             .drawForPath(g, shadowPath);
 
+        // shortcut: re-shades on every repaint, cache per angle and size if the GUI shows up in a profile.
         const auto rod = renderIronRod(ptrOuter * scale, rRoot * scale, rTip * scale,
                                        rivetRadius * scale, angle, role != macroYang, palette);
         const auto pivotX = static_cast<float>(rod.getWidth()) * 0.5f;
@@ -995,9 +996,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
         anySlider->updateText();
     bindMacroTextBoxes();
 
-    yinMacro.addMouseListener(&yinWatcher, true);
     yinMacro.addKeyListener(&yinWatcher);
-    yangMacro.addMouseListener(&yangWatcher, true);
     yangMacro.addKeyListener(&yangWatcher);
     yinMacro.onDragStart  = [this] { showMacroReadout(0); };
     yinMacro.onDragEnd    = [this] { showMacroReadout(0); };
@@ -1039,30 +1038,18 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 YinYengAudioProcessorEditor::~YinYengAudioProcessorEditor() {
     stopTimer();
     yinMacro.removeKeyListener(&yinWatcher);
-    yinMacro.removeMouseListener(&yinWatcher);
     yangMacro.removeKeyListener(&yangWatcher);
-    yangMacro.removeMouseListener(&yangWatcher);
     tooltipWindow.reset();
     setLookAndFeel(nullptr);
 }
 
-void YinYengAudioProcessorEditor::MacroInputWatcher::mouseWheelMove(
-    const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) {
-    if (wheel.deltaX != 0.0f || wheel.deltaY != 0.0f)
-        owner.showMacroReadout(macroIndex);
-}
-
-void YinYengAudioProcessorEditor::MacroInputWatcher::mouseDoubleClick(const juce::MouseEvent&) {
-    owner.showMacroReadout(macroIndex);
-}
-
 bool YinYengAudioProcessorEditor::MacroInputWatcher::keyPressed(
     const juce::KeyPress& key, juce::Component*) {
+    // Only these keys move a rotary slider; anything else would show the percentage with no movement.
     const auto code = key.getKeyCode();
-    if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey
-        || code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey
-        || code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey
-        || code == juce::KeyPress::homeKey || code == juce::KeyPress::endKey)
+    if (!key.getModifiers().isAnyModifierKeyDown()
+        && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey
+            || code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
         owner.showMacroReadout(macroIndex);
     return false;
 }
@@ -1083,8 +1070,10 @@ void YinYengAudioProcessorEditor::showMacroReadout(int macroIndex) {
     if (!slider.isEnabled())
         return;
     macroReadoutFrames[static_cast<std::size_t>(macroIndex)] = readoutHoldFrames;
-    if (auto* label = sliderTextBox(slider))
+    if (auto* label = sliderTextBox(slider)) {
         label->setAlpha(1.0f);
+        label->setInterceptsMouseClicks(true, true);
+    }
 }
 
 void YinYengAudioProcessorEditor::updateMacroReadouts(bool advanceFade) {
@@ -1102,6 +1091,8 @@ void YinYengAudioProcessorEditor::updateMacroReadouts(bool advanceFade) {
                                         static_cast<float>(frames) / static_cast<float>(readoutFadeFrames));
         if (std::abs(label->getAlpha() - alpha) > 1.0e-4f)
             label->setAlpha(alpha);
+        // Alpha hides the box but not its hit area, so at rest the clicks must reach the knob.
+        label->setInterceptsMouseClicks(alpha > 0.0f, alpha > 0.0f);
     }
 }
 
@@ -1125,14 +1116,30 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     addAndMakeVisible(slider);
 }
 
+juce::Rectangle<float> YinYengAudioProcessorEditor::emblemBounds() const {
+    const auto gapArea = juce::Rectangle<int>(yinMacro.getRight(), yinMacro.getY(),
+                                              yangMacro.getX() - yinMacro.getRight(),
+                                              yinMacro.getHeight()).toFloat();
+    const auto side = juce::jmin(gapArea.getWidth() * 0.82f, 84.0f);
+    return juce::Rectangle<float>(side, side).withCentre(gapArea.getCentre());
+}
+
+juce::Rectangle<int> YinYengAudioProcessorEditor::balanceCaptionArea() const {
+    // The lower gwae reach ~0.2 emblem-widths below the taiji edge, so the
+    // caption steps under them.
+    const auto emblem = emblemBounds();
+    return juce::Rectangle<float>(static_cast<float>(yinMacro.getRight()),
+                                  emblem.getBottom() + 8.0f + emblem.getWidth() * 0.22f,
+                                  static_cast<float>(yangMacro.getX() - yinMacro.getRight()),
+                                  15.0f).toNearestInt();
+}
+
 juce::Rectangle<int> YinYengAudioProcessorEditor::emblemRepaintArea() const {
     if (yinMacro.getBounds().isEmpty())
         return {};
-    // The taiji emblem and its BALANCE caption are painted by the editor itself in
-    // the gap between the two macros, so no child component invalidates that strip.
-    return juce::Rectangle<int>(yinMacro.getRight(), yinMacro.getY(),
-                                yangMacro.getX() - yinMacro.getRight(),
-                                yinMacro.getHeight() + 24);
+    // Everything the editor paints from the macro values: the taiji field, which
+    // overhangs the stage by 8% each way, the emblem inside it and the header stamp.
+    return stageArea.expanded(0, stageArea.getHeight() * 8 / 100 + 1).getUnion(headerArea);
 }
 
 void YinYengAudioProcessorEditor::repaintEmblem() {
@@ -1293,11 +1300,9 @@ void YinYengAudioProcessorEditor::resized() {
     yinMacro.setBounds(yinX, macroY, macroSide, macroSide);
     yangMacro.setBounds(yangX, macroY, macroSide, macroSide);
 
-    // LINK steps under the BALANCE caption paint() places below the emblem; on top it hid the seal.
+    // LINK steps under the BALANCE caption; on top of the emblem it hid the seal.
     // Wide enough for the lamp plus the LINK caption; 48 px truncated it.
-    const auto emblemSide = juce::jmin(static_cast<float>(yangX - yinX - macroSide) * 0.82f, 84.0f);
-    linkKnob.setBounds((yinX + macroSide + yangX) / 2 - 33,
-                       macroY + macroSide / 2 + juce::roundToInt(emblemSide * 0.72f) + 8 + 15 + 6, 66, 28);
+    linkKnob.setBounds((yinX + macroSide + yangX) / 2 - 33, balanceCaptionArea().getBottom() + 6, 66, 28);
 
     const auto meterLabelHeight = 16;
     const auto meterHeight = juce::jmax(80, macroSide - meterLabelHeight - 12);
@@ -1414,11 +1419,8 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     // Central taiji emblem between the two macros. This is the live balance
     // seal; the watermark is its larger, structural echo.
     if (!yinMacro.getBounds().isEmpty()) {
-        const auto gapArea = juce::Rectangle<int>(yinMacro.getRight(), yinMacro.getY(),
-                                                  yangMacro.getX() - yinMacro.getRight(),
-                                                  yinMacro.getHeight()).toFloat();
-        const auto side = juce::jmin(gapArea.getWidth() * 0.82f, 84.0f);
-        const auto emblem = juce::Rectangle<float>(side, side).withCentre(gapArea.getCentre());
+        const auto emblem = emblemBounds();
+        const auto side = emblem.getWidth();
         // Geon-gon-gam-ri, laid out as on the Taegukgi: geon upper left, gam
         // upper right, ri lower left, gon lower right, each turned to face the
         // centre. The stage corners carry them as a faint frame for the whole
@@ -1464,15 +1466,9 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
                        juce::AffineTransform::rotation(a).translated(pos));
         }
 
-        // The lower gwae reach ~0.2 emblem-widths below the taiji edge, so the
-        // caption steps under them.
-        const auto captionTop = emblem.getBottom() + 8.0f + emblem.getWidth() * 0.22f;
         g.setColour(palette.muted.withAlpha(0.7f));
         g.setFont(lookAndFeel.captionFont(11.0f, true));
-        g.drawFittedText("BALANCE",
-                         juce::Rectangle<float>(gapArea.getX(), captionTop,
-                                                gapArea.getWidth(), 15.0f).toNearestInt(),
-                         juce::Justification::centred, 1);
+        g.drawFittedText("BALANCE", balanceCaptionArea(), juce::Justification::centred, 1);
     }
 
     for (const auto& caption : captions) {
