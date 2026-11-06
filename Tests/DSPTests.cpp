@@ -1681,6 +1681,65 @@ void testAdaaIsWellConditionedAtTurningPoints() {
     require(worst < 1.0e-4f, "ADAA-1 amplifies a 1-ulp input change at turning points");
 }
 
+// The 0.8-knee colour ceiling belongs to the macros: with both at zero a hot
+// tone passes untouched up to the final safety knee (it was 0.9327 for 0.97 in,
+// H3 -38.5 dB), and the colour fades in with a macro instead of switching on.
+void testColourCeilingFollowsTheMacros() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 1000.0f;
+    constexpr std::size_t numSamples = 48000;
+    constexpr std::size_t warmup = 24000;
+
+    yinyeng::Parameters off;
+    constexpr float amplitude = 0.97f;
+    const auto transparent = renderTone(off, toneHz, sampleRateHz, numSamples, amplitude);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto expected = amplitude * std::sin(
+            2.0f * static_cast<float>(M_PI) * toneHz * static_cast<float>(index) / sampleRateHz);
+        require(transparent[index] == expected, "disengaged macros changed a sample below the safety knee");
+    }
+
+    off.outputDb = 24.0f;
+    const auto guarded = peakMagnitude(renderTone(off, toneHz, sampleRateHz, numSamples, amplitude),
+                                       warmup, numSamples - warmup);
+    require(guarded >= 0.98f && guarded <= 0.999f, "final safety ceiling no longer bounds a disengaged path");
+
+    const auto thirdHarmonic = [&](float yang) {
+        yinyeng::Parameters parameters;
+        parameters.yang = yang;
+        const auto output = renderTone(parameters, toneHz, sampleRateHz, numSamples, amplitude);
+        return toneMagnitudeHann(output, warmup, numSamples - warmup, 3.0f * toneHz, sampleRateHz)
+             / toneMagnitudeHann(output, warmup, numSamples - warmup, toneHz, sampleRateHz);
+    };
+    // Measured: -65.8 dB at 0.01, -38.4 dB at 0.25, the latter unchanged from the full ceiling.
+    require(thirdHarmonic(0.01f) < 0.001f, "colour ceiling did not fade out at a small macro");
+    require(thirdHarmonic(0.25f) > 0.01f, "colour ceiling is not fully engaged at macro 0.25");
+
+    // A low tone keeps its own curvature small, so a switched ceiling shows up as a
+    // 0.03 second difference. The ramp starts just before the tone's peak.
+    constexpr float lowToneHz = 40.0f;
+    constexpr std::size_t rampStart = 12240;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    yinyeng::Parameters ramp;
+    ramp.autoGain = false;
+    processor.setParameters(ramp);
+    std::vector<float> left(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        left[index] = amplitude * std::sin(2.0f * static_cast<float>(M_PI) * lowToneHz
+                                           * static_cast<float>(index) / sampleRateHz);
+    auto right = left;
+    processor.processStereo(left.data(), right.data(), rampStart);
+    ramp.yang = 1.0f;
+    processor.setParameters(ramp);
+    processor.processStereo(left.data() + rampStart, right.data() + rampStart, numSamples - rampStart);
+    float largestKink = 0.0f;
+    for (std::size_t index = rampStart; index < rampStart + 960; ++index)
+        largestKink = std::max(largestKink, std::abs(left[index + 1] - 2.0f * left[index] + left[index - 1]));
+    std::cout << "  colour ceiling ramp kink=" << largestKink << '\n';
+    require(largestKink < 0.002f, "macro ramp clicked through the colour ceiling");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -1723,6 +1782,7 @@ int main() {
     testWetPathPeakIsBoundedWithoutAutoGain();
     testContinuousParameterAutomationIsSmoothed();
     testAdaaIsWellConditionedAtTurningPoints();
+    testColourCeilingFollowsTheMacros();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
 }
