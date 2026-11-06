@@ -1658,6 +1658,34 @@ void testParallelMixAvoidsDryWetCeilingIntermodulation() {
 // 1e-6..1e-4, and ADAA-1 divides its antiderivative difference by that step.
 // With float antiderivatives a 1-ulp change of the input moved the output by
 // up to 0.06 (single-sample spikes); in double it stays near 1e-5.
+// Drift interpolates across fixed 64-sample segments, so its segments must follow the
+// sample count and not the host's block size, or a bounce would differ from playback.
+void testDriftIgnoresHostBlockSize() {
+    constexpr std::size_t numSamples = 96000;
+    yinyeng::Parameters parameters;
+    parameters.yang = 1.0f;
+    const auto render = [&](std::vector<std::size_t> pattern) {
+        yinyeng::Processor processor;
+        processor.prepare(192000.0, 2048);
+        processor.setParameters(parameters);
+        std::vector<float> left(numSamples);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            left[index] = 0.5f * std::sin(2.0f * static_cast<float>(M_PI) * 440.0f
+                                          * static_cast<float>(index) / 192000.0f);
+        auto right = left;
+        std::size_t position = 0;
+        for (std::size_t step = 0; position < numSamples; ++step) {
+            const auto count = std::min(pattern[step % pattern.size()], numSamples - position);
+            processor.processStereo(left.data() + position, right.data() + position, count);
+            position += count;
+        }
+        return left;
+    };
+    const auto reference = render({ 512 });
+    require(render({ 64, 127, 256 }) == reference && render({ 1, 7, 511 }) == reference,
+            "the output depends on the host block size");
+}
+
 // The drive and triode stages use this series instead of the ln cosh divided
 // difference, so it must match that exact mean wherever it is used.
 void testTanhSeriesMatchesTheExactIntervalMean() {
@@ -1843,6 +1871,7 @@ int main() {
     testAutoGainIsIndependentOfStereoPhase();
     testWetPathPeakIsBoundedWithoutAutoGain();
     testContinuousParameterAutomationIsSmoothed();
+    testDriftIgnoresHostBlockSize();
     testTanhSeriesMatchesTheExactIntervalMean();
     testAdaaIsWellConditionedAtTurningPoints();
     testColourCeilingFollowsTheMacros();
