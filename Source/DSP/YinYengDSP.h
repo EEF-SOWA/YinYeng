@@ -172,10 +172,11 @@ private:
     float fluxBlockCoefficient = 0.0f;
     std::size_t smoothingSamples = 480;
     bool smoothersInitialized = false;
-    // Power-supply sag: a slow stereo-linked one-pole of the input magnitude
-    // gently attenuates the generated harmonic residual at hot levels, the
-    // way a valve rectifier sags under load. Fixed internal behaviour; no
-    // public parameter, dry path and level matcher untouched.
+    // Power-supply sag: a 120 Hz stereo-linked one-pole follower (time constant
+    // about 1.3 ms) of the input magnitude gently attenuates the generated
+    // harmonic residual at hot levels, the way a valve rectifier sags under
+    // load. Fixed internal behaviour; no public parameter, dry path and level
+    // matcher untouched.
     float sagEnvelope = 0.0f;
     float sagCoefficient = 0.0f;
     // Shared program magnitude for both harmonic engines: the previous
