@@ -84,9 +84,11 @@ constexpr float kSafetyKneeTop = 0.98f;
 constexpr float kSafetyRange = 0.019f; // high-headroom final safety asymptote 0.999
 // Plug-in boundary ceiling. The knee sits just under the commercial 0.98
 // limit so in-range material passes untouched; the asymptote lands exactly on
-// 0.98, so only genuine overshoot (downsampler reconstruction or a quality
-// transition blend) is shaped. Reusing the 0.8 colour knee here would run the
-// post-mix signal through the nonlinearity a second time.
+// 0.98. It shapes overshoot (downsampler reconstruction or a quality transition
+// blend) and, with the colour ceiling faded out below macro 0.25, hot program
+// too. It runs at the host rate, so sustained hot tones alias there: accepted so
+// the default instance stays free of the 0.8-knee colour. Reusing that knee here
+// would run the post-mix signal through the nonlinearity a second time.
 constexpr float kBoundaryKneeTop = 0.961f;
 constexpr float kBoundaryRange = 0.019f; // asymptote exactly 0.98
 
@@ -578,8 +580,8 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
-            // guard. At Mix=1 it is transparent after the wet colour ceiling;
-            // at Mix<1 it avoids making dry+wet interaction the main colour.
+            // guard. At Mix=1 it is transparent once the wet colour ceiling is
+            // fully in; at Mix<1 it avoids making dry+wet interaction the main colour.
             return finalSafetyCeiling(mixed);
         };
 

@@ -1713,7 +1713,16 @@ void testColourCeilingFollowsTheMacros() {
     };
     // Measured: -65.8 dB at 0.01, -38.4 dB at 0.25, the latter unchanged from the full ceiling.
     require(thirdHarmonic(0.01f) < 0.001f, "colour ceiling did not fade out at a small macro");
-    require(thirdHarmonic(0.25f) > 0.01f, "colour ceiling is not fully engaged at macro 0.25");
+    require(thirdHarmonic(0.25f) > 0.0115f, "colour ceiling is not fully engaged at macro 0.25");
+
+    // YIN makes its own H3, so its side is pinned by the bound: 0.98 from the colour ceiling, 0.999 without it.
+    yinyeng::Parameters hotYin;
+    hotYin.yin = 0.25f;
+    hotYin.outputDb = 6.0f;
+    const auto yinPeak = peakMagnitude(renderTone(hotYin, toneHz, sampleRateHz, numSamples, amplitude),
+                                       warmup, numSamples - warmup);
+    std::cout << "  colour ceiling peak at yin 0.25=" << yinPeak << '\n';
+    require(yinPeak <= 0.981f, "colour ceiling does not follow the YIN macro");
 
     // A low tone keeps its own curvature small, so a switched ceiling shows up as a
     // 0.03 second difference. The ramp starts just before the tone's peak.
