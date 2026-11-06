@@ -1231,6 +1231,44 @@ void testFluxStageContributesToLowBand() {
                 "re-enabling the flux stage spiked on stale charge");
 }
 
+// Regression: the flux DC blocker's 120 ms was passed as a 120 Hz cutoff, which
+// high-passed the low band the stage injects instead of removing only DC.
+void testFluxDcBlockerKeepsTheSubBand() {
+    yinyeng::Parameters hot;
+    hot.yin = 1.0f;
+    hot.yang = 0.0f;
+    hot.inputDb = 12.0f;
+    hot.mix = 1.0f;
+    hot.autoGain = false;
+
+    const double rate = 192000.0;
+    const auto numSamples = static_cast<std::size_t>(rate * 2.0);
+    const auto render = [&](bool fluxEnabled) {
+        yinyeng::Processor processor;
+        processor.prepare(rate, numSamples, 48000.0);
+        processor.setFluxStageEnabled(fluxEnabled);
+        processor.setParameters(hot);
+        std::vector<float> left(numSamples);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            left[index] = 0.5f * static_cast<float>(
+                std::sin(2.0 * M_PI * 20.0 * static_cast<double>(index) / rate));
+        auto right = left;
+        processor.processStereo(left.data(), right.data(), numSamples);
+        return left;
+    };
+    const auto on = render(true);
+    const auto off = render(false);
+    double power = 0.0;
+    const auto start = numSamples / 2;
+    for (std::size_t index = start; index < numSamples; ++index) {
+        const auto difference = static_cast<double>(on[index]) - off[index];
+        power += difference * difference;
+    }
+    const auto rmsDb = 10.0 * std::log10(power / static_cast<double>(numSamples - start) + 1.0e-30);
+    std::cout << "  flux contribution at 20 Hz rms=" << rmsDb << " dB\n";
+    require(rmsDb > -40.0, "flux DC blocker removed the sub band");
+}
+
 // Regression (review 2026-10-23): the flux integrator is already a
 // unity-DC-gain leaky lowpass, so an extra 48000/fs depth factor made the
 // injected low band 6 dB quieter per oversampling doubling (Eco vs High at a
@@ -1674,6 +1712,7 @@ int main() {
     testFrequencyShapingPreservesBass();
     testFluxLowBandSaturationContract();
     testFluxStageContributesToLowBand();
+    testFluxDcBlockerKeepsTheSubBand();
     testFluxContributionIsProcessingRateInvariant();
     testThermalDriftPeriodIsProcessingRateInvariant();
     testAnalogFinishDefaultOffAndDeterministic();

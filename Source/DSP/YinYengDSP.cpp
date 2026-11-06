@@ -264,7 +264,7 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
     sagCoefficient = onePoleLowpassCoefficient(sampleRate, 120.0f);
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
-    fluxBlockCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxBlockTimeMs);
+    fluxBlockCoefficient = envelopeCoefficient(sampleRate, kFluxBlockTimeMs);
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
