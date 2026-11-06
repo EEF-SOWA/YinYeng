@@ -1282,7 +1282,8 @@ void YinYengAudioProcessorEditor::resized() {
     const auto bottomCaptionHeight = 28;
     const auto captionSpan = topCaptionHeight + bottomCaptionHeight;
     const auto usable = stageArea.getWidth() - 2 * (meterWidth + meterGap) - centreGap;
-    const auto macroSide = juce::jmax(120, juce::jmin(usable / 2, stageArea.getHeight() - captionSpan));
+    // 85% of the available side keeps the captions inside the taiji field drawn behind the stage.
+    const auto macroSide = juce::jmax(120, juce::jmin(usable / 2, stageArea.getHeight() - captionSpan) * 85 / 100);
     const auto slack = juce::jmax(0, usable - macroSide * 2);
     const auto macroY = stageArea.getY() + topCaptionHeight
                       + juce::jmax(0, (stageArea.getHeight() - captionSpan - macroSide) / 2);
