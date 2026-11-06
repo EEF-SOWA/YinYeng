@@ -3,7 +3,6 @@
 #include <cmath>
 
 namespace {
-// One length for the quality crossfade and the input history sized around it, so they stay in step.
 constexpr double kQualityTransitionSeconds = 0.015;
 
 float getParam(const juce::AudioProcessorValueTreeState& state, const char* id) {
@@ -176,7 +175,7 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     bypassDelay.prepare({ sampleRate, static_cast<juce::uint32>(blockSize), static_cast<juce::uint32>(channels) });
     bypassDelay.reset();
     bypassDelay.setDelay(static_cast<float>(maximumLatency));
-    inputHistoryCapacity = blockSize + maximumLatency + juce::roundToInt(sampleRate * kQualityTransitionSeconds);
+    inputHistoryCapacity = blockSize; // primeQualityPath reads only the newest block
     inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
     inputHistoryWritePosition = 0;
     inputHistorySize = 0;

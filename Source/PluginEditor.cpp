@@ -400,6 +400,12 @@ juce::Image renderIronRod(float rodLen, float rRoot, float rTip, float rivetR,
         const auto raw = 0.50f * w1 + 0.35f * w2 + 0.15f * w3;
         return raw - 0.22f * raw * raw;
     };
+    const auto hammerWithSlope = [&hammer](float tx, float ty) noexcept {
+        constexpr auto eps = 0.08f;
+        return std::array<float, 3> { hammer(tx, ty),
+                                      (hammer(tx + eps, ty) - hammer(tx - eps, ty)) * (0.5f / eps),
+                                      (hammer(tx, ty + eps) - hammer(tx, ty - eps)) * (0.5f / eps) };
+    };
 
     const auto ironMaterial = [&](float wear) noexcept {
         const auto w = juce::jlimit(0.0f, 1.0f, wear);
@@ -436,11 +442,7 @@ juce::Image renderIronRod(float rodLen, float rRoot, float rTip, float rivetR,
                 auto nx = d > 1.0e-4f ? (dx / d) * radialSlope : 0.0f;
                 auto ny = d > 1.0e-4f ? (dy / d) * radialSlope : 0.0f;
 
-                const auto tx = ux * invScale, ty = uy * invScale;
-                const auto eps = 0.08f;
-                const auto hVal = hammer(tx, ty);
-                const auto dhdx = (hammer(tx + eps, ty) - hammer(tx - eps, ty)) * (0.5f / eps);
-                const auto dhdy = (hammer(tx, ty + eps) - hammer(tx, ty - eps)) * (0.5f / eps);
+                const auto [hVal, dhdx, dhdy] = hammerWithSlope(ux * invScale, uy * invScale);
                 const auto hammerAmp = 0.075f * detailFade * (1.0f - 0.55f * bevel);
                 nx -= hammerAmp * dhdx;
                 ny -= hammerAmp * dhdy;
@@ -468,11 +470,8 @@ juce::Image renderIronRod(float rodLen, float rRoot, float rTip, float rivetR,
                 auto nx = pr > 1.0e-4f ? (ux / pr) * rSlope : 0.0f;
                 auto ny = pr > 1.0e-4f ? (uy / pr) * rSlope : 0.0f;
 
-                const auto tx = ux * invScale * 0.9f + 3.7f, ty = uy * invScale * 0.9f - 2.1f;
-                const auto eps = 0.08f;
-                const auto hVal = hammer(tx, ty);
-                const auto dhdx = (hammer(tx + eps, ty) - hammer(tx - eps, ty)) * (0.5f / eps);
-                const auto dhdy = (hammer(tx, ty + eps) - hammer(tx, ty - eps)) * (0.5f / eps);
+                const auto [hVal, dhdx, dhdy] = hammerWithSlope(ux * invScale * 0.9f + 3.7f,
+                                                                uy * invScale * 0.9f - 2.1f);
                 const auto hammerAmp = 0.065f * detailFade * (1.0f - 0.6f * outerBevel);
                 nx -= hammerAmp * dhdx;
                 ny -= hammerAmp * dhdy;
@@ -1059,7 +1058,12 @@ void YinYengAudioProcessorEditor::bindMacroTextBoxes() {
     for (int i = 0; i < 2; ++i) {
         if (auto* label = sliderTextBox(*macros[i])) {
             label->onEditorShow = [this, i] { showMacroReadout(i); };
-            label->onEditorHide = [this, i] { showMacroReadout(i); };
+            label->onEditorHide = [this, i, label, slider = macros[i]] {
+                showMacroReadout(i);
+                // Otherwise focus stays on the box after it fades, with no focus ring on the knob.
+                if (label->hasKeyboardFocus(true))
+                    slider->grabKeyboardFocus();
+            };
         }
     }
     updateMacroReadouts(false);

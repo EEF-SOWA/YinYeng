@@ -112,7 +112,7 @@ target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY=${YINYENG_DRI
 # docs/validation/2026-09-29-even-path-decline/, and applying the depth to both
 # drives only moves it earlier: on the 2026-09-29 slope metric k=1.0 drops the
 # even slope to 0.085 against the shipped 0.385. 0 applies it to both drives.
-set(YINYENG_DRIVE_DENSITY_EVEN "1" CACHE STRING "Apply drive density to the YANG branch too (0 = YIN drive only)")
+set(YINYENG_DRIVE_DENSITY_EVEN "1" CACHE STRING "Drive density reach (1 = YIN drive only, 0 = both drives)")
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY_EVEN=${YINYENG_DRIVE_DENSITY_EVEN})
 
 # YIN fundamental compensation, exposed so the level-neutrality change can be
