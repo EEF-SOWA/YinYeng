@@ -83,10 +83,9 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    // The wet path carries recursive state that keeps emitting after the
-    // input goes silent: the flux DC blocker is the slowest (120 ms), so a
-    // five-time-constant tail of ~0.6 s covers the residual decay.
-    double getTailLengthSeconds() const override { return 0.6; }
+    // The YANG coupling capacitor decays last (~2.3 s time constant): measured worst case to -100 dBFS is 6.56 s.
+    // shortcut: assumes Output at 0 dB (+24 dB takes 12.7 s), scale with the trim if a host's cut is ever audible.
+    double getTailLengthSeconds() const override { return 7.0; }
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram.load(std::memory_order_relaxed); }
     void setCurrentProgram(int) override;

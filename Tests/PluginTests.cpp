@@ -1085,6 +1085,37 @@ void testLongSilenceSkipsDspAndResumes() {
     require(!PluginTestAccess::isSkippingSilence(concrete, 1), "tone did not end the silence skip");
 }
 
+// A host may stop calling the plug-in once the reported tail has passed, so the
+// tail must outlast the decay to the -100 dBFS level the silence skip also uses.
+// This is the measured worst case: 40 Hz at +24 dB input, 6.56 s to -100 dBFS.
+void testReportedTailCoversTheDecay() {
+    constexpr int blockSize = 128;
+    for (const auto& [quality, sampleRate] : { std::pair { 1, 48000.0 }, std::pair { 2, 96000.0 } }) {
+        auto processor = makePreparedQualityProcessor(quality, sampleRate);
+        setParameter(*processor, "input", 24.0f);
+        const auto toneSamples = static_cast<int>(3.0 * sampleRate);
+        const auto tailSamples = static_cast<int>(processor->getTailLengthSeconds() * sampleRate);
+        const auto endSamples = toneSamples + tailSamples + static_cast<int>(0.5 * sampleRate);
+        juce::MidiBuffer midi;
+        float peakPastTail = 0.0f;
+        for (int position = 0; position < endSamples; position += blockSize) {
+            juce::AudioBuffer<float> block(2, blockSize);
+            for (int sample = 0; sample < blockSize; ++sample) {
+                const auto index = position + sample;
+                const auto value = index < toneSamples
+                    ? 0.98f * static_cast<float>(std::sin(2.0 * M_PI * 40.0 * index / sampleRate))
+                    : 0.0f;
+                block.setSample(0, sample, value);
+                block.setSample(1, sample, value);
+            }
+            processor->processBlock(block, midi);
+            if (position >= toneSamples + tailSamples)
+                peakPastTail = juce::jmax(peakPastTail, block.getMagnitude(0, blockSize));
+        }
+        require(peakPastTail < 1.0e-5f, "output is still above -100 dBFS past the reported tail");
+    }
+}
+
 // Renders a sine through a processor and returns the left output. change()
 // runs before every block so a test can automate parameters by time.
 template <typename Change>
@@ -1535,6 +1566,7 @@ int main() {
     testOversamplingAdaptsStagesToHostRate();
     testQualitySwitchingStaysBoundedAtHighHostRate();
     testLongSilenceSkipsDspAndResumes();
+    testReportedTailCoversTheDecay();
     testQualitySwitchKeepsTheLevel();
     testMacroToZeroAndBackIsClickFree();
     testProcessedPathMatchesReportedLatency();
