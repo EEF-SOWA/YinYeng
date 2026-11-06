@@ -29,6 +29,8 @@ public:
         dryEnergy = other.dryEnergy;
         wetEnergy = other.wetEnergy;
         gain = other.gain;
+        heldTarget = other.heldTarget;
+        targetHold = other.targetHold;
     }
     float compensationDb() const noexcept;
 
@@ -39,6 +41,9 @@ private:
     double wetEnergy = 1.0e-9;
     // Double because at high oversampled rates the per-sample step rounds away in float, short of the target.
     double gain = 1.0;
+    float heldTarget = 1.0f;
+    int targetHold = 0;
+    int targetHoldSamples = 1;
     float analysisCoefficient = 0.0f;
     float gainCoefficient = 0.0f;
     double sampleRate = 48000.0;

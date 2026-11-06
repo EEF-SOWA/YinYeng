@@ -17,6 +17,9 @@ constexpr float kGainTimeMs = 500.0f;
 
 constexpr float kMinGain = 0.25f; // -12 dB
 constexpr float kMaxGain = 4.0f;  // +12 dB
+// The energies move over 400 ms, so the sqrt and divide need not run every oversampled
+// sample. Holding longer lags the gain during level changes: 0.33 ms moved output by -74 dBFS.
+constexpr double kTargetHoldSeconds = 40.0e-6;
 constexpr float kSilenceEnergyThreshold = 1.0e-7f;
 
 float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
@@ -29,6 +32,7 @@ void LevelMatcher::prepare(double newSampleRate) noexcept {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
     analysisCoefficient = onePoleCoefficient(sampleRate, kAnalysisTimeMs);
     gainCoefficient = onePoleCoefficient(sampleRate, kGainTimeMs);
+    targetHoldSamples = std::max(1, static_cast<int>(std::lround(sampleRate * kTargetHoldSeconds)));
     reset();
 }
 
@@ -36,6 +40,8 @@ void LevelMatcher::reset() noexcept {
     dryEnergy = 1.0e-9;
     wetEnergy = 1.0e-9;
     gain = 1.0;
+    heldTarget = 1.0f;
+    targetHold = 0;
 }
 
 void LevelMatcher::observe(float dry, float wet) noexcept {
@@ -57,22 +63,24 @@ void LevelMatcher::observeEnergy(double drySquared, double wetSquared) noexcept 
 }
 
 float LevelMatcher::processGain(bool enabled) noexcept {
-    float target = 1.0f;
-
-    if (enabled) {
-        const auto isSilent = dryEnergy < kSilenceEnergyThreshold && wetEnergy < kSilenceEnergyThreshold;
-        if (!isSilent) {
-            const auto ratio = dryEnergy / std::max(wetEnergy, 1.0e-12);
-            const auto rawTarget = std::sqrt(std::max(ratio, 0.0));
-            target = std::isfinite(rawTarget)
-                       ? static_cast<float>(std::clamp(rawTarget,
-                                                       static_cast<double>(kMinGain),
-                                                       static_cast<double>(kMaxGain)))
-                       : 1.0f;
+    if (--targetHold <= 0) {
+        targetHold = targetHoldSamples;
+        heldTarget = 1.0f;
+        if (enabled) {
+            const auto isSilent = dryEnergy < kSilenceEnergyThreshold && wetEnergy < kSilenceEnergyThreshold;
+            if (!isSilent) {
+                const auto ratio = dryEnergy / std::max(wetEnergy, 1.0e-12);
+                const auto rawTarget = std::sqrt(std::max(ratio, 0.0));
+                heldTarget = std::isfinite(rawTarget)
+                               ? static_cast<float>(std::clamp(rawTarget,
+                                                               static_cast<double>(kMinGain),
+                                                               static_cast<double>(kMaxGain)))
+                               : 1.0f;
+            }
         }
     }
 
-    gain = gainCoefficient * gain + (1.0f - gainCoefficient) * target;
+    gain = gainCoefficient * gain + (1.0f - gainCoefficient) * heldTarget;
     if (!std::isfinite(gain))
         gain = 1.0;
     gain = std::clamp(gain, static_cast<double>(kMinGain), static_cast<double>(kMaxGain));
