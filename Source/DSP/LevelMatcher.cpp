@@ -35,7 +35,7 @@ void LevelMatcher::prepare(double newSampleRate) noexcept {
 void LevelMatcher::reset() noexcept {
     dryEnergy = 1.0e-9;
     wetEnergy = 1.0e-9;
-    gain = 1.0f;
+    gain = 1.0;
 }
 
 void LevelMatcher::observe(float dry, float wet) noexcept {
@@ -74,13 +74,13 @@ float LevelMatcher::processGain(bool enabled) noexcept {
 
     gain = gainCoefficient * gain + (1.0f - gainCoefficient) * target;
     if (!std::isfinite(gain))
-        gain = 1.0f;
-    gain = std::clamp(gain, kMinGain, kMaxGain);
-    return gain;
+        gain = 1.0;
+    gain = std::clamp(gain, static_cast<double>(kMinGain), static_cast<double>(kMaxGain));
+    return static_cast<float>(gain);
 }
 
 float LevelMatcher::compensationDb() const noexcept {
-    return 20.0f * std::log10(std::max(gain, 1.0e-6f));
+    return 20.0f * std::log10(std::max(currentGain(), 1.0e-6f));
 }
 
 } // namespace yinyeng

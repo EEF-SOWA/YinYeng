@@ -24,7 +24,7 @@ public:
     // false the gain smoothly relaxes toward unity rather than snapping.
     float processGain(bool enabled) noexcept;
 
-    float currentGain() const noexcept { return gain; }
+    float currentGain() const noexcept { return static_cast<float>(gain); }
     void copyStateFrom(const LevelMatcher& other) noexcept {
         dryEnergy = other.dryEnergy;
         wetEnergy = other.wetEnergy;
@@ -37,7 +37,8 @@ private:
     // float energy accumulators can overflow on inputs above sqrt(FLT_MAX).
     double dryEnergy = 1.0e-9;
     double wetEnergy = 1.0e-9;
-    float gain = 1.0f;
+    // Double because at high oversampled rates the per-sample step rounds away in float, short of the target.
+    double gain = 1.0;
     float analysisCoefficient = 0.0f;
     float gainCoefficient = 0.0f;
     double sampleRate = 48000.0;

@@ -1,5 +1,6 @@
 #include "DSP/LevelMatcher.h"
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -74,6 +75,23 @@ void testRecoversAfterLargeFiniteSample() {
     require(std::abs(matcher.currentGain() - 0.5f) < 0.06f,
             "Auto Gain did not recover after a large finite sample");
 }
+
+// At 8x oversampling the smoother's per-sample step rounds to nothing in float
+// 0.099 dB short of its target, so Auto Gain settled differently per quality.
+void testGainReachesItsTargetAtEveryRate() {
+    for (const auto rate : { 48000.0, 192000.0, 384000.0 }) {
+        for (const auto [dry, wet, target] : { std::array { 0.2f, 0.4f, 0.5f }, std::array { 0.4f, 0.2f, 2.0f } }) {
+            yinyeng::LevelMatcher matcher;
+            matcher.prepare(rate);
+            for (int i = 0; i < static_cast<int>(rate * 10.0); ++i) { // 20 gain time constants
+                matcher.observe(dry, wet);
+                matcher.processGain(true);
+            }
+            require(std::abs(matcher.currentGain() - target) < 1.0e-4f,
+                    "Auto Gain stalled short of its target");
+        }
+    }
+}
 }
 
 int main() {
@@ -81,6 +99,7 @@ int main() {
     testDoesNotPumpOnTransients();
     testSilenceProducesFiniteUnityGain();
     testRecoversAfterLargeFiniteSample();
+    testGainReachesItsTargetAtEveryRate();
     std::cout << "PASS: bounded perceived level matching\n";
     return 0;
 }
