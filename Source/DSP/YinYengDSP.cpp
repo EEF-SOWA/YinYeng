@@ -128,6 +128,8 @@ constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
 constexpr double kParameterSmoothingSeconds = 0.010;
+// Intentionally fast for a sag envelope: the time constant is about 1.3 ms.
+constexpr float kSagFollowerCutoffHz = 120.0f;
 // Wave 2-b transformer-flux low band. A real output transformer integrates
 // the applied voltage (flux phi ~ integral of V dt) and its core saturates on
 // that integral, so 40 Hz sees roughly three times the flux density of
@@ -156,6 +158,7 @@ constexpr float kFluxBlockTimeMs = 120.0f;
 constexpr float kFinishOpenCutoffHz = 18000.0f;
 constexpr float kFinishDampedCutoffHz = 5000.0f;
 constexpr float kFinishNoiseAmplitude = 1.5e-4f; // voiced at Normal's 192 kHz internal rate
+constexpr double kFinishNoiseReferenceRateHz = 192000.0;
 constexpr std::uint32_t kFinishNoiseSeedLeft = 0x1D872B41u;
 constexpr std::uint32_t kFinishNoiseSeedRight = 0x2C19E5F3u;
 
@@ -264,14 +267,14 @@ void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleR
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
-    sagCoefficient = onePoleLowpassCoefficient(sampleRate, 120.0f);
+    sagCoefficient = onePoleLowpassCoefficient(sampleRate, kSagFollowerCutoffHz);
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
     fluxBlockCoefficient = envelopeCoefficient(sampleRate, kFluxBlockTimeMs);
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
     // White noise spreads over the whole internal band, so an equal in-band floor needs amplitude ~ sqrt(rate).
-    finishNoiseAmplitude = kFinishNoiseAmplitude * static_cast<float>(std::sqrt(sampleRate / 192000.0));
+    finishNoiseAmplitude = kFinishNoiseAmplitude * static_cast<float>(std::sqrt(sampleRate / kFinishNoiseReferenceRateHz));
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -513,9 +516,10 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         for (auto& engine : harmonicEngines)
             engine.setMacros(smoothed.yin, smoothed.yang);
 
-        // Stereo-linked power-supply sag envelope. A slow one-pole of the
-        // input magnitude gently attenuates the generated harmonic residual
-        // at hot sustained levels, reproducing valve-rectifier compression.
+        // Stereo-linked power-supply sag envelope. A 120 Hz one-pole follower
+        // (time constant about 1.3 ms) of the input magnitude gently attenuates
+        // the generated harmonic residual at hot levels, reproducing
+        // valve-rectifier compression.
         const auto safeLeft = std::isfinite(left[index]) ? std::abs(left[index]) : 0.0f;
         const auto safeRight = mono ? safeLeft
             : (std::isfinite(right[index]) ? std::abs(right[index]) : 0.0f);
