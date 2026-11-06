@@ -14,12 +14,14 @@ struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.captions; }
     static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.stageArea; }
+    static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.headerArea; }
+    static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.balanceCaptionArea(); }
     static juce::Font captionFont(const YinYengAudioProcessorEditor& editor, float size) {
         return editor.lookAndFeel.captionFont(size, true);
     }
     static constexpr int readoutHoldTicks = YinYengAudioProcessorEditor::readoutHoldFrames;
-    static void pressArrowKey(YinYengAudioProcessorEditor& editor) {
-        editor.yangWatcher.keyPressed(juce::KeyPress(juce::KeyPress::upKey), nullptr);
+    static void pressKeyOnYang(YinYengAudioProcessorEditor& editor, const juce::KeyPress& key) {
+        editor.yangWatcher.keyPressed(key, nullptr);
     }
 };
 
@@ -174,6 +176,8 @@ void testCaptionsAndLinkStayClearAtEverySize() {
         const juce::Point<int> emblemCentre { (yin->getRight() + yang->getX()) / 2, yin->getBounds().getCentreY() };
         require(link->getY() > emblemCentre.y + 40, "the LINK control covers the taiji emblem");
         require(link->getBottom() <= yin->getBottom() + 24, "the LINK control left the emblem's strip");
+        require(!link->getBounds().intersects(EditorTestAccess::balanceCaption(editor)),
+                "the LINK control covers the BALANCE caption");
     }
 }
 
@@ -346,6 +350,12 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
     raw->reset();
     yin->setValue(0.85, juce::sendNotificationSync);
     require(raw->covers(emblemGap), "changing yin did not invalidate the taiji emblem area");
+    // The stage field and the header stamp are painted from the macro values too.
+    const auto stage = EditorTestAccess::stageArea(editor);
+    require(raw->covers(stage.withHeight(1).translated(0, -(stage.getHeight() * 8 / 100))),
+            "changing yin left the taiji field stale");
+    require(raw->covers(EditorTestAccess::headerArea(editor).withWidth(34)),
+            "changing yin left the header stamp stale");
 
     raw->reset();
     yang->setValue(0.35, juce::sendNotificationSync);
@@ -395,33 +405,79 @@ void testMacroPercentOnlyShowsWhileMoving() {
     editor.setSize(980, 640);
     editor.resized();
 
-    const auto textBox = [&](const char* id) -> juce::Label* {
-        auto* slider = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, id));
-        require(slider != nullptr, "a macro control is missing");
-        for (auto* child : slider->getChildren())
-            if (auto* label = dynamic_cast<juce::Label*>(child))
-                return label;
-        return nullptr;
-    };
-    auto* yinText = textBox("yinMacro");
-    auto* yangText = textBox("yangMacro");
-    require(yinText != nullptr && yangText != nullptr, "a macro has no text box");
-    require(yinText->getAlpha() == 0.0f && yangText->getAlpha() == 0.0f,
-            "the macro percentage is visible at rest");
-
     auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
-    yin->onDragStart();
-    require(yinText->getAlpha() == 1.0f, "dragging did not show the percentage");
-    require(yangText->getAlpha() == 0.0f, "dragging one macro showed the other's percentage");
+    auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
+    auto* skin = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
+    require(yin != nullptr && yang != nullptr && skin != nullptr, "a control is missing");
 
-    EditorTestAccess::tick(editor);
-    require(yinText->getAlpha() == 1.0f, "the percentage did not hold after the movement");
-    for (int tick = 1; tick < EditorTestAccess::readoutHoldTicks; ++tick)
-        EditorTestAccess::tick(editor);
-    require(yinText->getAlpha() == 0.0f, "the percentage did not fade out after the movement");
+    // Looked up each time: a skin change recreates the box.
+    const auto textBox = [](juce::Slider& slider) -> juce::Label& {
+        for (auto* child : slider.getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child))
+                return *label;
+        require(false, "a macro has no text box");
+        std::abort();
+    };
+    const auto alpha = [&](juce::Slider& slider) { return textBox(slider).getAlpha(); };
+    const auto ticks = [&](int count) {
+        for (int tick = 0; tick < count; ++tick)
+            EditorTestAccess::tick(editor);
+    };
+    const auto hold = EditorTestAccess::readoutHoldTicks;
+    const juce::Point<float> onKnob { 150.0f, 130.0f };
+    const auto mouseAt = [&](juce::ModifierKeys modifiers) {
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), onKnob, modifiers,
+                                1.0f, 0.0f, 0.0f, 0.0f, 0.0f, yin, yin, now, onKnob, now, 1, false);
+    };
+    const auto press = [&] { yin->mouseDown(mouseAt(juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier))); };
+    const auto release = [&] { yin->mouseUp(mouseAt(juce::ModifierKeys())); };
 
-    EditorTestAccess::pressArrowKey(editor);
-    require(yangText->getAlpha() == 1.0f, "an arrow key did not show the percentage");
+    require(alpha(*yin) == 0.0f && alpha(*yang) == 0.0f, "the macro percentage is visible at rest");
+    const auto boxCentre = textBox(*yin).getBounds().getCentre();
+    require(yin->getComponentAt(boxCentre) == yin, "the hidden percentage box takes clicks at rest");
+
+    press();
+    require(alpha(*yin) == 1.0f, "dragging did not show the percentage");
+    require(alpha(*yang) == 0.0f, "dragging one macro showed the other's percentage");
+    ticks(hold * 5);
+    require(alpha(*yin) == 1.0f, "the percentage faded while the button was still down");
+    release();
+    require(yin->getComponentAt(boxCentre) != yin, "the visible percentage box does not take clicks");
+    ticks(hold);
+    require(alpha(*yin) == 0.0f, "the percentage did not fade out after the movement");
+    require(yin->getComponentAt(boxCentre) == yin, "the faded percentage box still takes clicks");
+
+    textBox(*yin).showEditor();
+    require(alpha(*yin) == 1.0f, "opening the text editor did not show the box");
+    ticks(hold * 5);
+    require(alpha(*yin) == 1.0f, "the box faded while its text was being edited");
+    textBox(*yin).hideEditor(true);
+    ticks(hold);
+    require(alpha(*yin) == 0.0f, "the box did not fade after the text editor closed");
+
+    EditorTestAccess::pressKeyOnYang(editor, juce::KeyPress(juce::KeyPress::pageUpKey));
+    require(alpha(*yang) == 0.0f, "a key that moves nothing showed the percentage");
+    EditorTestAccess::pressKeyOnYang(editor, juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
+    require(alpha(*yang) == 0.0f, "a modified arrow key showed the percentage");
+    EditorTestAccess::pressKeyOnYang(editor, juce::KeyPress(juce::KeyPress::upKey));
+    require(alpha(*yang) == 1.0f, "an arrow key did not show the percentage");
+    ticks(hold);
+
+    auto* link = processor.parameters.getParameter("link");
+    require(link != nullptr, "the link parameter is missing");
+    link->setValueNotifyingHost(1.0f);
+    yang->onDragStart();
+    require(alpha(*yang) == 0.0f, "a disabled YANG showed the percentage");
+    link->setValueNotifyingHost(0.0f);
+
+    skin->setSelectedId(5, juce::sendNotificationSync);
+    require(alpha(*yin) == 0.0f, "a skin change left the new percentage box visible");
+    press();
+    release();
+    require(alpha(*yin) == 1.0f, "the percentage box stopped responding after a skin change");
+    ticks(hold);
+    require(alpha(*yin) == 0.0f, "the percentage box stopped fading after a skin change");
 }
 }
 

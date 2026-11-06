@@ -115,13 +115,11 @@ private:
         bool centred = true;
     };
 
-    struct MacroInputWatcher final : juce::MouseListener, juce::KeyListener {
+    struct MacroInputWatcher final : juce::KeyListener {
         YinYengAudioProcessorEditor& owner;
         int macroIndex;
         MacroInputWatcher(YinYengAudioProcessorEditor& editor, int index)
             : owner(editor), macroIndex(index) {}
-        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-        void mouseDoubleClick(const juce::MouseEvent&) override;
         bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     };
 
@@ -136,6 +134,8 @@ private:
     void refreshPresetSelection();
     void promptSaveUserPreset();
     void applySkinFromSelector();
+    juce::Rectangle<float> emblemBounds() const;
+    juce::Rectangle<int> balanceCaptionArea() const;
     juce::Rectangle<int> emblemRepaintArea() const;
     void repaintEmblem();
 
