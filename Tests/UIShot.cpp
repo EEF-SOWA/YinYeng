@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
         if (!renderShot(*processor, directory, "yinyeng-ui", shot))
             return 1;
 
-    const std::array<const char*, 5> skinNames { "jade", "celadon", "vermilion", "moonlight", "trigram" };
+    const std::array<const char*, 5> skinNames { "yinyang", "celadon", "vermilion", "moonlight", "trigram" };
     for (std::size_t index = 0; index < skinNames.size(); ++index)
         if (!renderShot(*processor, directory, juce::String("yinyeng-skin-") + skinNames[index],
                         Shot { "default", 980, 640 }, static_cast<int>(index) + 1))

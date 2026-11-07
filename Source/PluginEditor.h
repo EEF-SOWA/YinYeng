@@ -30,7 +30,7 @@ struct YinYengPalette {
 class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     enum class Skin {
-        jade = 0,
+        yinYang = 0,
         celadon,
         vermilion,
         moonlight,
@@ -66,14 +66,14 @@ public:
 private:
     void applyPalette();
 
-    Skin skin = Skin::jade;
+    Skin skin = Skin::yinYang;
     YinYengPalette palette;
 
     // Pre-rendered knob bodies, one per macro role, rebuilt when size or skin change.
     struct KnobMaterial {
         juce::Image body;
         int pixels = 0;
-        Skin skin = Skin::jade;
+        Skin skin = Skin::yinYang;
     };
     std::array<KnobMaterial, 3> knobMaterials;
 };
@@ -83,6 +83,7 @@ class YinYengMeter final : public juce::Component {
 public:
     explicit YinYengMeter(bool isOutput);
     void setLevel(float linearPeak) noexcept;
+    float yForDb(float db) const noexcept;
     void paint(juce::Graphics&) override;
 
 private:
@@ -134,6 +135,9 @@ private:
     void refreshPresetSelection();
     void promptSaveUserPreset();
     void applySkinFromSelector();
+    float gwaeHalf() const;
+    std::array<juce::Point<float>, 4> gwaeCorners() const;
+    juce::Font captionFontFor(const Caption&) const;
     juce::Rectangle<float> emblemBounds() const;
     juce::Rectangle<int> balanceCaptionArea() const;
     juce::Rectangle<int> emblemRepaintArea() const;
@@ -161,6 +165,10 @@ private:
     juce::Label compensationReadout;
     YinYengMeter inputMeter { false };
     YinYengMeter outputMeter { true };
+    juce::Label inputReadout;
+    juce::Label outputReadout;
+    juce::Label deltaReadout;
+    int levelReadoutTicks = 0;
 
     std::unique_ptr<SliderAttachment> yinAttachment;
     std::unique_ptr<SliderAttachment> yangAttachment;
@@ -176,6 +184,7 @@ private:
     std::vector<Caption> captions;
     juce::Rectangle<int> headerArea;
     juce::Rectangle<int> stageArea;
+    juce::Rectangle<int> centreColumn;
     juce::Rectangle<int> stripArea;
     juce::StringArray userPresetNames;
     int presetItemCount = 0;
