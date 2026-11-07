@@ -1329,6 +1329,9 @@ void YinYengAudioProcessorEditor::resized() {
     strip.removeFromTop(10);
     const auto rotarySide = 76;
     const auto smallGap = 14;
+    // At the minimum width (the default size) MATCH moves under QUALITY so the toggle row keeps every
+    // caption; AUTO GAIN used to collapse to a bare lamp there.
+    const auto tight = strip.getWidth() < 900;
     auto left = strip.removeFromLeft(rotarySide * 3 + smallGap * 2);
     const char* trimIds[] = { "INPUT", "MIX", "OUTPUT" };
     juce::Slider* trims[] = { &inputTrim, &mix, &outputTrim };
@@ -1346,24 +1349,25 @@ void YinYengAudioProcessorEditor::resized() {
     const auto rowY = right.getCentreY() - rowHeight / 2;
     auto row = juce::Rectangle<int>(right.getX(), rowY, right.getWidth(), rowHeight);
 
-    const auto readoutWidth = juce::jlimit(120, 160, row.getWidth() / 4);
-    compensationReadout.setBounds(row.removeFromRight(readoutWidth));
-    row.removeFromRight(smallGap);
-    const auto qualityWidth = juce::jlimit(108, 140, row.getWidth() / 3);
-    quality.setBounds(row.removeFromRight(qualityWidth));
+    if (tight) {
+        quality.setBounds(row.removeFromRight(120));
+        compensationReadout.setBounds(quality.getBounds().translated(0, rowHeight + 2).withHeight(18));
+    } else {
+        const auto readoutWidth = juce::jlimit(120, 160, row.getWidth() / 4);
+        compensationReadout.setBounds(row.removeFromRight(readoutWidth));
+        row.removeFromRight(smallGap);
+        const auto qualityWidth = juce::jlimit(108, 140, row.getWidth() / 3);
+        quality.setBounds(row.removeFromRight(qualityWidth));
+    }
     row.removeFromRight(smallGap);
     captions.push_back({ "QUALITY", { quality.getX(), quality.getY() - 17, quality.getWidth(), 15 }, 11.0f, false });
 
-    // Equal pills keep every caption; when they get too narrow AUTO GAIN
-    // collapses to its lamp so ANALOG and BYPASS stay readable.
-    const auto evenWidth = (row.getWidth() - smallGap * 2) / 3;
-    const auto autoGainWidth = evenWidth >= 96 ? juce::jmin(118, evenWidth) : rowHeight;
-    const auto toggleWidth = juce::jmin(118, (row.getWidth() - smallGap * 2 - autoGainWidth) / 2);
+    const auto toggleWidth = juce::jmin(118, (row.getWidth() - smallGap * 2) / 3);
     bypass.setBounds(row.removeFromRight(toggleWidth));
     row.removeFromRight(smallGap);
     analogFinish.setBounds(row.removeFromRight(toggleWidth));
     row.removeFromRight(smallGap);
-    autoGain.setBounds(row.removeFromRight(autoGainWidth));
+    autoGain.setBounds(row.removeFromRight(toggleWidth));
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {

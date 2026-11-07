@@ -114,6 +114,21 @@ void testEditorExposesEveryRequiredControlAtAllSizes() {
     }
 }
 
+// 820x560 is the default size; AUTO GAIN once shrank there to a 30 px lamp with no caption.
+void testAutoGainKeepsItsCaptionAtAllSizes() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        editor.resized();
+        auto* autoGain = findByIdRecursive(editor, "autoGain");
+        auto* analog = findByIdRecursive(editor, "analogFinish");
+        require(autoGain != nullptr && analog != nullptr, "toggle pills are missing");
+        require(autoGain->getWidth() >= 96, "AUTO GAIN is too narrow for its caption");
+        require(autoGain->getRight() < analog->getX(), "AUTO GAIN overlaps ANALOG");
+    }
+}
+
 void testMacrosStayEqualAndBalancedAcrossSizes() {
     const std::vector<juce::Point<int>> sizes { { 820, 560 }, { 980, 640 }, { 1180, 760 } };
     for (const auto& size : sizes) {
@@ -659,6 +674,7 @@ void testMacroPercentOnlyShowsWhileMoving() {
 int main() {
     juce::ScopedJuceInitialiser_GUI initialiseGui;
     testEditorExposesEveryRequiredControlAtAllSizes();
+    testAutoGainKeepsItsCaptionAtAllSizes();
     testMacrosStayEqualAndBalancedAcrossSizes();
     testNoVisibleControlsOverlap();
     testCaptionsAndLinkStayClearAtEverySize();
