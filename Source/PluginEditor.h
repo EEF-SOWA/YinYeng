@@ -23,6 +23,7 @@ struct YinYengPalette {
     juce::Colour yinPanelTop;
     juce::Colour yinPanelBottom;
     juce::Colour toggleLampOff;
+    juce::Colour backdropBottom;
 };
 
 // Vector-only look and feel for the Yin & Yeng editor. Every control is drawn
@@ -30,11 +31,10 @@ struct YinYengPalette {
 class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     enum class Skin {
-        yinYang = 0,
-        celadon,
-        vermilion,
-        moonlight,
-        trigram
+        kilnPaper = 0,
+        yinYang,
+        cryoMagma,
+        lacquer
     };
 
     YinYengLookAndFeel();
@@ -69,7 +69,7 @@ public:
 private:
     void applyPalette();
 
-    Skin skin = Skin::yinYang;
+    Skin skin = Skin::kilnPaper;
     YinYengPalette palette;
     float linkedYangPosition = -1.0f;
 
@@ -77,7 +77,7 @@ private:
     struct KnobMaterial {
         juce::Image body;
         int pixels = 0;
-        Skin skin = Skin::yinYang;
+        Skin skin = Skin::kilnPaper;
     };
     std::array<KnobMaterial, 3> knobMaterials;
 };

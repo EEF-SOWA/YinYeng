@@ -4,6 +4,8 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -16,6 +18,7 @@ struct EditorTestAccess {
     static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.stageArea; }
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
     static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.headerArea; }
+    static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.stripArea; }
     static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.balanceCaptionArea(); }
     template <typename Caption>
     static juce::Font drawnFont(const YinYengAudioProcessorEditor& editor, const Caption& caption) {
@@ -245,6 +248,50 @@ void testHeaderControlsClearTheTaijiField() {
     }
 }
 
+void testTaijiFieldStaysAboveTheStrip() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        editor.resized();
+        const auto stage = EditorTestAccess::stageArea(editor).toFloat();
+        require(stage.getCentreY() + stage.getHeight() * 0.58f <= static_cast<float>(EditorTestAccess::stripArea(editor).getY()),
+                "the taiji background reaches the bottom strip");
+    }
+}
+
+void testKilnPaperIsTheReadableDefault() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
+    require(selector != nullptr, "skinSelector is missing");
+    require(selector->getText() == "KILN PAPER", "Kiln Paper is not the default skin");
+    const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&selector->getLookAndFeel());
+    require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
+    const auto& palette = lookAndFeel->getPalette();
+
+    const auto luminance = [](juce::Colour colour) {
+        const auto linear = [](float channel) {
+            return channel <= 0.04045f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
+        };
+        return 0.2126f * linear(colour.getFloatRed()) + 0.7152f * linear(colour.getFloatGreen())
+             + 0.0722f * linear(colour.getFloatBlue());
+    };
+    const auto contrast = [&](juce::Colour a, juce::Colour b) {
+        const auto la = luminance(a), lb = luminance(b);
+        return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
+    };
+    // The macro captions sit about three quarters of the way down the backdrop gradient.
+    const auto behindCaptions = palette.slate.interpolatedWith(palette.backdropBottom, 0.75f);
+    require(contrast(palette.yinTint, behindCaptions) >= 4.5f, "the YIN caption is unreadable");
+    require(contrast(palette.yangTint, behindCaptions) >= 4.5f, "the YANG caption is unreadable");
+    require(contrast(palette.muted, palette.backdropBottom) >= 4.5f, "the strip captions are unreadable");
+    require(contrast(palette.ink, palette.yangPaper) >= 7.0f, "the taiji lost its contrast");
+    require(palette.yangTint.getFloatRed() > 3.0f * palette.yangTint.getFloatGreen()
+                && palette.yangTint.getFloatRed() > 3.0f * palette.yangTint.getFloatBlue(),
+            "YANG is not red");
+}
+
 void testLinkDrivesTheYangKnob() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
@@ -422,7 +469,7 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
 
     auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
     require(selector != nullptr, "skinSelector is missing");
-    require(selector->getNumItems() == 5, "skinSelector does not expose five skins");
+    require(selector->getNumItems() == 4, "skinSelector does not expose four skins");
 
     std::vector<float> parametersBefore;
     for (auto* parameter : processor.getParameters())
@@ -431,7 +478,7 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
     require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
     const auto defaultSkin = lookAndFeel->getPalette();
 
-    for (const auto id : { 2, 3, 4, 5, 1 }) {
+    for (const auto id : { 2, 3, 4, 1 }) {
         selector->setSelectedId(id, juce::sendNotificationSync);
         require(static_cast<int>(lookAndFeel->getSkin()) == id - 1,
                 "skin selection did not activate the requested palette");
@@ -616,6 +663,8 @@ int main() {
     testNoVisibleControlsOverlap();
     testCaptionsAndLinkStayClearAtEverySize();
     testMacroTextStaysInsideTheTaijiField();
+    testTaijiFieldStaysAboveTheStrip();
+    testKilnPaperIsTheReadableDefault();
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
     testPresetBrowserListsTheFactoryBank();

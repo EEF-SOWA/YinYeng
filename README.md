@@ -10,7 +10,7 @@ intact while protected nonlinear paths add the harmonic residual.
 - Input, parallel mix, output, Auto Gain and bypass controls
 - Eco, Normal and High oversampling modes
 - 24 factory presets plus state-backed user presets
-- JADE, CELADON, VERMILION, MOONLIGHT and TRIGRAM editor skins
+- KILN PAPER, YIN YANG, CRYO MAGMA and LACQUER editor skins
 - VST3, Audio Unit and Standalone macOS targets
 
 ## Build and test
