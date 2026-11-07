@@ -145,6 +145,8 @@ private:
         float finishLowpass = 0.0f;
         std::uint32_t noiseState = 0;
         bool residualAtRest = true;
+        std::uint32_t silentSamples = 0;
+        float silenceGain = 1.0f;
     };
 
     Parameters parameters;
@@ -152,6 +154,9 @@ private:
     std::array<ShapingState, 2> shapingStates;
     LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
+    std::uint32_t silenceHoldSamples = 0;
+    float silenceFadeCoefficient = 0.0f;
+    float silenceRiseStep = 0.0f;
     float lowpassCoefficient = 0.0f;
     // Second-order Butterworth drive pre-filter coefficients, computed in
     // prepare() from the same adaptive cutoff law the one-pole used.

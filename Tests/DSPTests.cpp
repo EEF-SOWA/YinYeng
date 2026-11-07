@@ -662,6 +662,41 @@ void testDriveCutoffIgnoresTheSampleRate() {
     require(residual96k < 0.027f, "the drive cutoff widened at a high sample rate");
 }
 
+// A note's mean (YANG's squared terms are all positive) and the circuit's coupling capacitor outlive the
+// note. Played back after a cut to digital silence that was a thump of up to -3 dBFS lasting tens of ms.
+void testNoteEndLeavesNoThump() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t tone = 14400;
+    constexpr std::size_t gap = 4800;
+    constexpr std::size_t numSamples = 2 * tone + gap + 14400;
+
+    yinyeng::Parameters parameters;
+    parameters.yang = 1.0f;
+    parameters.inputDb = 12.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(parameters);
+    std::vector<float> left(numSamples, 0.0f);
+    for (const auto start : { std::size_t { 0 }, tone + gap })
+        for (std::size_t index = 0; index < tone; ++index)
+            left[start + index] = 0.5f * std::sin(2.0f * static_cast<float>(M_PI) * 200.0f
+                                                  * static_cast<float>(index) / sampleRateHz);
+    auto right = left;
+    processor.processStereo(left.data(), right.data(), numSamples);
+
+    // 10 ms after the cut is past the click of the cut itself.
+    const auto afterCut = peakMagnitude(left, tone + 480, gap - 480);
+    std::cout << "  peak 10 ms after a cut=" << afterCut << '\n';
+    require(afterCut < 0.05f, "a note's end leaves a thump behind");
+
+    // The fade-out must not outlast the silence: the second note matches the first.
+    const auto firstRms = rms(left, tone - 4800, 4800);
+    const auto secondRms = rms(left, tone + gap + tone - 4800, 4800);
+    require(std::abs(20.0f * std::log10(secondRms / firstRms)) < 0.5f, "the note after a silence plays quieter");
+}
+
 // YANG has to move kick-like material: a shared drive left its 100% setting 54 dB below the signal.
 // 10 kHz repeats its sampled peaks every 2 kHz, so any follower ripple on the
 // compensation shows up as 2 kHz-spaced sidebands of the fundamental at every quality.
@@ -1915,6 +1950,7 @@ int main() {
     testAnalogFinishDefaultOffAndDeterministic();
     testDriveCutoffIgnoresTheSampleRate();
     testCompensationDoesNotModulateTheFundamental();
+    testNoteEndLeavesNoThump();
     testYangReachesLowTransients();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();

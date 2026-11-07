@@ -126,6 +126,11 @@ constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
 constexpr double kParameterSmoothingSeconds = 0.010;
+// Digital silence plays back what the engine still holds of the note (its mean and the circuit's coupling
+// capacitor) as a thump of up to tens of ms. Fading the generated part out hides it in the click of the cut.
+constexpr double kSilenceHoldSeconds = 0.0005;
+constexpr float kSilenceFadeMs = 2.0f;
+constexpr double kSilenceRiseSeconds = 0.001;
 // Intentionally fast for a sag envelope: the time constant is about 1.3 ms.
 constexpr float kSagFollowerCutoffHz = 120.0f;
 // Wave 2-b transformer-flux low band. A real output transformer integrates
@@ -251,6 +256,9 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
     // White noise spreads over the whole internal band, so an equal in-band floor needs amplitude ~ sqrt(rate).
     finishNoiseAmplitude = kFinishNoiseAmplitude * static_cast<float>(std::sqrt(sampleRate / kFinishNoiseReferenceRateHz));
+    silenceHoldSamples = static_cast<std::uint32_t>(std::llround(sampleRate * kSilenceHoldSeconds));
+    silenceFadeCoefficient = envelopeCoefficient(sampleRate, kSilenceFadeMs);
+    silenceRiseStep = static_cast<float>(1.0 / (sampleRate * kSilenceRiseSeconds));
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -474,7 +482,11 @@ Processor::ShapedSample Processor::shapeChannel(float input,
 
         // Power-supply sag attenuates the generated harmonic residual only;
         // the dry path stays bit-transparent at any level.
-        const auto saggedResidual = sagGain * residual;
+        shaping.silentSamples = std::abs(driven) < 1.0e-9f ? shaping.silentSamples + 1 : 0;
+        shaping.silenceGain = shaping.silentSamples >= silenceHoldSamples
+            ? shaping.silenceGain * silenceFadeCoefficient
+            : std::min(1.0f, shaping.silenceGain + silenceRiseStep);
+        const auto saggedResidual = sagGain * shaping.silenceGain * residual;
         wet = std::isfinite(saggedResidual) ? dry + saggedResidual : dry;
     }
     return ShapedSample{ dry, wet, driveMagnitude };
