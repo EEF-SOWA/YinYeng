@@ -6,32 +6,27 @@
 namespace {
 YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
     switch (skin) {
-        case YinYengLookAndFeel::Skin::celadon:
-            return { juce::Colour(0xff17231f), juce::Colour(0xff425d53), juce::Colour(0xfff5f2df),
-                     juce::Colour(0xffa8b4a4), juce::Colour(0xff2f9f88), juce::Colour(0xffcce7a7),
-                     juce::Colour(0xffe8efd0), juce::Colour(0x33343a34), juce::Colour(0xffb86e48),
-                     juce::Colour(0xffc8b279),
-                     juce::Colour(0xff30483e), juce::Colour(0xff617c58), juce::Colour(0xff304c40), juce::Colour(0xff14231c), juce::Colour(0xff344a3e) };
-        case YinYengLookAndFeel::Skin::vermilion:
-            return { juce::Colour(0xff120b0b), juce::Colour(0xff2b1717), juce::Colour(0xffffeee5),
-                     juce::Colour(0xffc9a59b), juce::Colour(0xffffb35a), juce::Colour(0xffff7768),
-                     juce::Colour(0xffffd3c7), juce::Colour(0x33fff0e8), juce::Colour(0xffd84b3f),
-                     juce::Colour(0xffd7ae67),
-                     juce::Colour(0xff392326), juce::Colour(0xff89554b), juce::Colour(0xff381f20), juce::Colour(0xff170c10), juce::Colour(0xff42282b) };
-        case YinYengLookAndFeel::Skin::moonlight:
-            return { juce::Colour(0xff080b1a), juce::Colour(0xff161f3d), juce::Colour(0xffe8eeff),
-                     juce::Colour(0xff8c9bc1), juce::Colour(0xff7de3ff), juce::Colour(0xffc0b4ff),
-                     juce::Colour(0xffd9d6ff), juce::Colour(0x333d4b70), juce::Colour(0xffb15cff),
-                     juce::Colour(0xffb5a7e8),
-                     juce::Colour(0xff273252), juce::Colour(0xff605d89), juce::Colour(0xff202e52), juce::Colour(0xff090e24), juce::Colour(0xff2b3556) };
-        case YinYengLookAndFeel::Skin::trigram:
-            // docs/ui-concepts/2026-10-17/05-trigram-night: indigo night field,
-            // moon-pale glyphs, muted slate for secondary text.
-            return { juce::Colour(0xff0a0e19), juce::Colour(0xff1c2440), juce::Colour(0xffe9e4d3),
-                     juce::Colour(0xff9aa5c2), juce::Colour(0xffe9e4d3), juce::Colour(0xfffbf7ea),
-                     juce::Colour(0xffcfc9b4), juce::Colour(0x552a3350), juce::Colour(0xffb24a35),
-                     juce::Colour(0xff9aa5c2),
-                     juce::Colour(0xff2a3350), juce::Colour(0xffcfc9b4), juce::Colour(0xff161d33), juce::Colour(0xff0a0e19), juce::Colour(0xff4a5878) };
+        case YinYengLookAndFeel::Skin::kilnPaper:
+            // Sumi ink stays dark on a light paper backdrop, so the taiji keeps its contrast.
+            return { juce::Colour(0xff1a1613), juce::Colour(0xffece5d8), juce::Colour(0xff1a1613),
+                     juce::Colour(0xff52483e), juce::Colour(0xff185894), juce::Colour(0xffae1a1a),
+                     juce::Colour(0xfffbf8f2), juce::Colour(0x28261e16), juce::Colour(0xffd92b1e),
+                     juce::Colour(0xff87662a),
+                     juce::Colour(0xff8ea5bb), juce::Colour(0xffdab3a8), juce::Colour(0xff2e2a26), juce::Colour(0xff181614), juce::Colour(0xff9c9080), juce::Colour(0xffd2c8b6) };
+        case YinYengLookAndFeel::Skin::cryoMagma:
+            // Gunmetal: ice cyan yin against vacuum-tube copper yang.
+            return { juce::Colour(0xff090d12), juce::Colour(0xff161f28), juce::Colour(0xffebf3f7),
+                     juce::Colour(0xff7e93a3), juce::Colour(0xff33d4f5), juce::Colour(0xffff762e),
+                     juce::Colour(0xfff5e5d6), juce::Colour(0x24b8e4ff), juce::Colour(0xffff334b),
+                     juce::Colour(0xff8ca2b3),
+                     juce::Colour(0xff103340), juce::Colour(0xff3d2112), juce::Colour(0xff1f2a36), juce::Colour(0xff10161d), juce::Colour(0xff364452), juce::Colour(0xff090d12) };
+        case YinYengLookAndFeel::Skin::lacquer:
+            // Oxblood lacquer: celadon jade yin against saffron gold yang.
+            return { juce::Colour(0xff14070a), juce::Colour(0xff2b1016), juce::Colour(0xfff7efea),
+                     juce::Colour(0xffa8898e), juce::Colour(0xff3dd6a8), juce::Colour(0xfff5ae35),
+                     juce::Colour(0xfff5ebd6), juce::Colour(0x28ffd4dc), juce::Colour(0xffff382e),
+                     juce::Colour(0xffc99b52),
+                     juce::Colour(0xff12382d), juce::Colour(0xff422b10), juce::Colour(0xff2e151b), juce::Colour(0xff17090c), juce::Colour(0xff4f2830), juce::Colour(0xff14070a) };
         case YinYengLookAndFeel::Skin::yinYang:
         default:
             // Ink and paper: yin is cold moonlit silver, yang is warm sunlit gold.
@@ -39,7 +34,7 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
                      juce::Colour(0xffa39c8d), juce::Colour(0xff5aa6f5), juce::Colour(0xfff7b82b),
                      juce::Colour(0xfff8e7b8), juce::Colour(0x22ffffff), juce::Colour(0xffd13b2e),
                      juce::Colour(0xffdba53c),
-                     juce::Colour(0xff1b2c44), juce::Colour(0xff7d5c14), juce::Colour(0xff17171b), juce::Colour(0xff08080a), juce::Colour(0xff55524b) };
+                     juce::Colour(0xff1b2c44), juce::Colour(0xff7d5c14), juce::Colour(0xff17171b), juce::Colour(0xff08080a), juce::Colour(0xff55524b), juce::Colour(0xff050506) };
     }
 }
 
@@ -76,69 +71,6 @@ juce::Path trigramGlyph(float half, const char* bits) {
         }
     }
     return glyph;
-}
-
-// Trigram-night macro dial: eight upright trigrams as the scale (lit up to
-// the value), a moon disc body, and a moon-bead indicator. Radii are the
-// concept's fractions of the dial radius.
-void drawTrigramDial(juce::Graphics& g, juce::Point<float> centre, float radius,
-                     float sliderPos, float startAngle, float endAngle,
-                     int role, const YinYengPalette& palette, bool focused) {
-    static const char* order[8] = { "000", "100", "010", "110", "001", "101", "011", "111" };
-    const bool yin = role == YinYengLookAndFeel::macroYin;
-    for (int i = 0; i < 8; ++i) {
-        const auto proportion = static_cast<float>(i) / 7.0f;
-        const auto tickAngle = startAngle + proportion * (endAngle - startAngle);
-        const auto bits = order[yin || startAngle > endAngle ? i : 7 - i];
-        const auto lit = proportion <= sliderPos + 1.0e-6f;
-        const auto pos = centre + juce::Point<float>(std::sin(tickAngle),
-                                                     -std::cos(tickAngle)) * (radius * 1.066f);
-        g.setColour(palette.porcelain.withAlpha(lit ? 0.95f : 0.28f));
-        g.fillPath(trigramGlyph(radius * 0.082f, bits),
-                   juce::AffineTransform::translation(pos));
-    }
-
-    const auto discRadius = radius * 0.803f;
-    const auto disc = juce::Rectangle<float>(discRadius * 2.0f, discRadius * 2.0f).withCentre(centre);
-    const auto faceTop = yin ? palette.slate.brighter(0.12f) : palette.yangTint;
-    const auto faceBottom = yin ? palette.ink : palette.yangPaper;
-    juce::ColourGradient face(faceTop, centre.x - discRadius * 0.25f, centre.y - discRadius * 0.3f,
-                              faceBottom, centre.x + discRadius * 0.5f, centre.y + discRadius * 0.6f, false);
-    g.setGradientFill(face);
-    g.fillEllipse(disc);
-    if (yin) {
-        g.setColour(palette.porcelain.withAlpha(0.5f));
-        g.drawEllipse(disc, 1.0f);
-    }
-
-    const auto angle = startAngle + sliderPos * (endAngle - startAngle);
-    const auto indicator = yin ? palette.porcelain : palette.ink.brighter(0.06f);
-    const auto arcRadius = radius * 0.721f;
-    juce::Path value;
-    value.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
-    g.setColour(indicator.withAlpha(0.22f));
-    g.strokePath(value, juce::PathStrokeType(radius * 0.041f, juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
-    g.setColour(indicator);
-    g.strokePath(value, juce::PathStrokeType(radius * 0.018f, juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
-
-    const auto tip = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * (radius * 0.639f);
-    g.setColour(indicator.withAlpha(0.3f));
-    g.drawEllipse(juce::Rectangle<float>(radius * 0.164f, radius * 0.164f).withCentre(tip), radius * 0.008f);
-    g.setColour(indicator);
-    g.fillEllipse(juce::Rectangle<float>(radius * 0.098f, radius * 0.098f).withCentre(tip));
-    g.setColour(faceTop.withAlpha(0.9f));
-    g.fillEllipse(juce::Rectangle<float>(radius * 0.030f, radius * 0.030f).withCentre(tip));
-    const auto rimA = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * (radius * 0.787f);
-    const auto rimB = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * arcRadius;
-    g.setColour(indicator);
-    g.drawLine({ rimA, rimB }, radius * 0.020f);
-
-    if (focused) {
-        g.setColour(palette.porcelain.withAlpha(0.55f));
-        g.drawEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre).reduced(1.0f), 1.4f);
-    }
 }
 
 // The yin comma-half of a taiji glyph, centred at the origin with radius r.
@@ -221,7 +153,7 @@ void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotati
     // the eye reads the S-curve, while the controls remain the visual focus.
     g.setColour(palette.yangPaper.withAlpha(0.045f + 0.02f * yang01));
     g.fillEllipse(circle);
-    g.setColour(palette.ink.withAlpha(0.12f + 0.025f * yin01));
+    g.setColour(palette.backdropBottom.darker(0.35f).withAlpha(0.12f + 0.025f * yin01));
     g.fillPath(light, transform);
 
     // The eyes are the only brighter marks in this watermark. Their opposing
@@ -524,7 +456,7 @@ void YinYengLookAndFeel::setSkin(Skin requestedSkin) {
 
 void YinYengLookAndFeel::applyPalette() {
     palette = paletteFor(skin);
-    setColour(juce::ResizableWindow::backgroundColourId, palette.ink);
+    setColour(juce::ResizableWindow::backgroundColourId, palette.backdropBottom);
     setColour(juce::Label::textColourId, palette.porcelain);
     setColour(juce::Slider::textBoxTextColourId, palette.porcelain);
     setColour(juce::Slider::textBoxHighlightColourId, palette.yinTint.withAlpha(0.35f));
@@ -537,7 +469,7 @@ void YinYengLookAndFeel::applyPalette() {
     setColour(juce::PopupMenu::backgroundColourId, palette.slate);
     setColour(juce::PopupMenu::textColourId, palette.porcelain);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, palette.yinTint.withAlpha(0.25f));
-    setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+    setColour(juce::PopupMenu::highlightedTextColourId, palette.porcelain);
     setColour(juce::PopupMenu::headerTextColourId, palette.muted);
     setColour(juce::TooltipWindow::backgroundColourId, palette.slate);
     setColour(juce::TooltipWindow::textColourId, palette.porcelain);
@@ -564,14 +496,6 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     const auto tint = roleTint(role, palette);
     const auto angle = startAngle + sliderPos * (endAngle - startAngle);
     const auto trackWidth = isSmall ? juce::jmax(2.2f, radius * 0.080f) : juce::jmax(2.8f, radius * 0.065f);
-
-    if (skin == Skin::trigram && role != macroNone) {
-        // The trigram ticks live outside the dial radius; shrinking the whole
-        // dial keeps the 3/9-o'clock glyphs inside the slider bounds.
-        drawTrigramDial(g, centre, radius * 0.86f, sliderPos, startAngle, endAngle,
-                        role, palette, slider.hasKeyboardFocus(false));
-        return;
-    }
 
     const auto trackRadius = radius - trackWidth * 0.70f;
     juce::Path track;
@@ -750,7 +674,7 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     label->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
     label->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     label->setColour(juce::Label::outlineWhenEditingColourId, roleTint(roleOf(slider), palette).withAlpha(0.7f));
-    label->setColour(juce::Label::backgroundWhenEditingColourId, palette.ink.brighter(0.04f));
+    label->setColour(juce::Label::backgroundWhenEditingColourId, palette.slate);
     label->setColour(juce::Label::textWhenEditingColourId, palette.porcelain);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
@@ -1226,13 +1150,13 @@ void YinYengAudioProcessorEditor::buildPresetBrowser() {
 
 void YinYengAudioProcessorEditor::buildSkinSelector() {
     skinSelector.clear(juce::dontSendNotification);
-    skinSelector.addItemList({ "YIN YANG", "CELADON", "VERMILION", "MOONLIGHT", "TRIGRAM" }, 1);
+    skinSelector.addItemList({ "KILN PAPER", "YIN YANG", "CRYO MAGMA", "LACQUER" }, 1);
     skinSelector.setSelectedId(static_cast<int>(lookAndFeel.getSkin()) + 1,
                                juce::dontSendNotification);
 }
 
 void YinYengAudioProcessorEditor::applySkinFromSelector() {
-    const auto selected = juce::jlimit(1, 5, skinSelector.getSelectedId());
+    const auto selected = juce::jlimit(1, 4, skinSelector.getSelectedId());
     lookAndFeel.setSkin(static_cast<YinYengLookAndFeel::Skin>(selected - 1));
     // A skin is an editor-only preference, so it deliberately does not enter
     // APVTS state or alter the audio processor's parameter contract.
@@ -1335,7 +1259,8 @@ void YinYengAudioProcessorEditor::resized() {
     headerArea = content.removeFromTop(58);
     content.removeFromTop(14);
     stripArea = content.removeFromBottom(96);
-    content.removeFromBottom(14);
+    // The taiji field overhangs the stage by 8%, so this gap keeps it off the strip.
+    content.removeFromBottom(content.getHeight() * 8 / 100);
     stageArea = content;
 
     // Header: title on the left, preset and editor-only skin selectors on the right.
@@ -1446,7 +1371,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     const auto bounds = getLocalBounds().toFloat();
 
     juce::ColourGradient backdrop(palette.slate.brighter(0.04f), bounds.getCentreX(), bounds.getY(),
-                                  palette.ink, bounds.getCentreX(), bounds.getBottom(), false);
+                                  palette.backdropBottom, bounds.getCentreX(), bounds.getBottom(), false);
     g.setGradientFill(backdrop);
     g.fillRect(bounds);
 
