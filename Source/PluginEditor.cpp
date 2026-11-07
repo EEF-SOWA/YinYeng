@@ -971,7 +971,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     setResizable(true, true);
     setResizeLimits(820, 560, 1180, 760);
     getConstrainer()->setFixedAspectRatio(0.0);
-    setSize(980, 640);
+    setSize(820, 560);
     startTimerHz(30);
 }
 
