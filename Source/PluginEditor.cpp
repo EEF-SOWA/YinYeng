@@ -551,6 +551,8 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
     const auto side = juce::jmin(bounds.getWidth(), bounds.getHeight());
     const auto role = roleOf(slider);
+    if (role == macroYang && linkedYangPosition >= 0.0f)
+        sliderPos = linkedYangPosition;
     const auto isMacro = (role != macroNone);
     const auto isSmall = !isMacro || (side < 90.0f);
 
@@ -983,10 +985,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     bypassAttachment = std::make_unique<ButtonAttachment>(state, "bypass", bypass);
 
     linkAttachment = std::make_unique<ButtonAttachment>(state, "link", linkKnob);
-    linkKnob.onStateChange = [this] {
-        yangMacro.setEnabled(! linkKnob.getToggleState());
-    };
-    yangMacro.setEnabled(! linkKnob.getToggleState());
+    syncLinkedYang();
 
     // Commercial-grade readouts: normalised controls read as percentages, trims as
     // signed decibels. Attachments install their own formatters, so override after.
@@ -1126,9 +1125,7 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     slider.setTitle(title);
     slider.setTooltip(tooltip);
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    const auto rStart = (macroRole == YinYengLookAndFeel::macroYang) ? rotaryEnd : rotaryStart;
-    const auto rEnd   = (macroRole == YinYengLookAndFeel::macroYang) ? rotaryStart : rotaryEnd;
-    slider.setRotaryParameters(rStart, rEnd, true);
+    slider.setRotaryParameters(rotaryStart, rotaryEnd, true);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 96, 20);
     slider.setWantsKeyboardFocus(true);
     slider.setMouseDragSensitivity(220);
@@ -1152,6 +1149,23 @@ juce::Font YinYengAudioProcessorEditor::captionFontFor(const Caption& caption) c
     return caption.text == "YIN" || caption.text == "YANG"
         ? juce::Font(juce::FontOptions("Songti SC", "Black", caption.size))
         : lookAndFeel.captionFont(caption.size, true);
+}
+
+// Timer-driven because presets and automation change the toggle without a click.
+void YinYengAudioProcessorEditor::syncLinkedYang() {
+    const auto linked = linkKnob.getToggleState();
+    yangMacro.setEnabled(!linked);
+    // The stored YANG value stays put for unlinking; only the drawn knob follows YIN.
+    const auto position = linked ? static_cast<float>(yinMacro.valueToProportionOfLength(yinMacro.getValue())) : -1.0f;
+    if (position != lookAndFeel.getLinkedYangPosition()) {
+        lookAndFeel.setLinkedYangPosition(position);
+        yangMacro.repaint();
+        repaintEmblem();
+    }
+}
+
+double YinYengAudioProcessorEditor::audibleYang() const {
+    return linkKnob.getToggleState() ? yinMacro.getValue() : yangMacro.getValue();
 }
 
 juce::Rectangle<float> YinYengAudioProcessorEditor::emblemBounds() const {
@@ -1309,6 +1323,7 @@ void YinYengAudioProcessorEditor::timerCallback() {
                                 juce::dontSendNotification);
     refreshPresetSelection();
     updateMacroReadouts(true);
+    syncLinkedYang();
 }
 
 void YinYengAudioProcessorEditor::resized() {
@@ -1451,7 +1466,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         const auto stage = stageArea.toFloat();
         const auto field = stage.withHeight(stage.getHeight() * 1.16f).withCentre(stage.getCentre());
         const auto yinValue = static_cast<float>(yinMacro.getValue());
-        const auto yangValue = static_cast<float>(yangMacro.getValue());
+        const auto yangValue = static_cast<float>(audibleYang());
         drawTaijiField(g, field, juce::MathConstants<float>::halfPi, palette, yinValue, yangValue);
     }
 
@@ -1475,7 +1490,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     const auto stamp = juce::Rectangle<float>(34.0f, 34.0f)
                            .withCentre({ header.getX() + 18.0f, header.getCentreY() - 1.0f });
         drawTaiji(g, stamp, juce::MathConstants<float>::halfPi, palette,
-                  static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
+                  static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
 
     g.setColour(palette.porcelain);
     g.setFont(lookAndFeel.titleFont(30.0f, true));
@@ -1525,9 +1540,9 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         g.setGradientFill(aura);
         g.fillEllipse(emblem.expanded(side * 0.55f));
 
-        const auto balance = static_cast<float>(yangMacro.getValue() - yinMacro.getValue());
+        const auto balance = static_cast<float>(audibleYang() - yinMacro.getValue());
         drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f, palette,
-                 static_cast<float>(yinMacro.getValue()), static_cast<float>(yangMacro.getValue()));
+                 static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
 
         const auto ringRadius = emblem.getWidth() * 0.70f;
         for (const auto& item : gwae) {
