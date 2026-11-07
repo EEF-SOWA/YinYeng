@@ -170,6 +170,9 @@ constexpr float kFundCompScale = static_cast<float>(YINYENG_COMP_SCALE);
 // rising edges, fast enough to settle inside the steady-state measurement
 // warmups the contracts use (~170 ms at 48 kHz).
 constexpr float kFundCompCalMs = 150.0f;
+// The peak follower's release is a sawtooth between peaks; on the compensation it became sidebands of the fundamental.
+// Short on purpose: its slower ripple gives low notes part of YIN's H3, which 10 ms cut by 15 dB at 55 Hz.
+constexpr float kPeakSmoothMs = 0.3f;
 // Bounds on the tracked measured/analytic ratio. The upper clamp keeps the
 // analytic term strictly a fallback — where the measured envelope reads
 // higher than the sine model (clipped xOdd carries harmonics, so its RMS
@@ -270,6 +273,7 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
+    peakSmoothCoefficient = onePoleCoefficient(sampleRate, kPeakSmoothMs);
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
     circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate,
@@ -582,6 +586,9 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // applied instead of a static tanh guess.
     state.inputPeakEnv = std::max(std::abs(input),
                                   state.inputPeakEnv * envelopeReleaseCoefficient);
+    state.inputPeakSmooth = state.inputPeakEnv >= state.inputPeakSmooth
+        ? state.inputPeakEnv
+        : peakSmoothCoefficient * state.inputPeakSmooth + (1.0f - peakSmoothCoefficient) * state.inputPeakEnv;
     state.oddDriveEnv = std::max(std::abs(xOdd),
                                  state.oddDriveEnv * envelopeReleaseCoefficient);
     // Mean-square follower for xOdd's fundamental amplitude estimate. A peak
@@ -793,7 +800,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     auto oddFund = measuredOddFund;
     if constexpr (kFundComp > 0.0f) {
         const auto analyticOddFund = kAnalyticDerate
-            * tanhDriveFundamental(oddDrive * state.inputPeakEnv);
+            * tanhDriveFundamental(oddDrive * state.inputPeakSmooth);
         // Near silence there is no measurement to calibrate against; relax
         // back to the neutral model so the next attack starts fully engaged.
         const auto calTarget = analyticOddFund > 1.0e-5f
@@ -828,8 +835,8 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // bias still shapes the residual itself; only the estimate ignores it.
     const auto compTriode = std::min(
         1.2f - 0.405f * envAmp2 + 0.114f * envAmp2 * envAmp2, 1.1f);
-    const auto driveRatio = state.inputPeakEnv > 1.0e-6f
-        ? std::min(oddFund / state.inputPeakEnv, 4.0f)
+    const auto driveRatio = state.inputPeakSmooth > 1.0e-6f
+        ? std::min(oddFund / state.inputPeakSmooth, 4.0f)
         : oddDrive;
     // Lag-matched fundamental basis. The residual's fundamental reaches the
     // output roughly 1.1-1.2 samples behind the input (drive-ADAA plus the
@@ -852,7 +859,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // the dry fundamental exactly neutralized there is nothing left to mask
     // that dip, so a share of the residual fundamental is deliberately left
     // in at hot levels, the way the uncompensated unit masked it.
-    const auto taperArg = 0.55f / std::max(state.inputPeakEnv, 0.55f);
+    const auto taperArg = 0.55f / std::max(state.inputPeakSmooth, 0.55f);
     // taperArg is 1.0 at or below the reference band, where most program
     // sits; pow(1, p) is exactly 1 so the libm call only pays off above it.
     const auto compEff = taperArg >= 1.0f
@@ -860,7 +867,10 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         : std::clamp(std::pow(taperArg,
             static_cast<float>(YINYENG_COMP_TAPER)), 0.15f, 1.0f);
     const auto compScale = kFundComp * kFundCompScale * driveRatio * compEff;
-    const auto oddDelta = yinMacro * programWeight
+    // AUTO GAIN removes YIN's level lift, leaving H3 about 20 dB under YANG's H2 at -18 dBFS.
+    // Gain rather than drive: more drive pushes the hot end of the macro into the H3 null.
+    constexpr float kOddGain = 2.0f;
+    const auto oddDelta = kOddGain * yinMacro * programWeight
                         * (oddResidual + kTriodeSatTrim * triodeResidual
                            - compScale * compTotal * fundBasis);
     const auto polynomialEven = evenResidual;
