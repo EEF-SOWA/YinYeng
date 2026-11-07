@@ -83,9 +83,9 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    // The YANG coupling capacitor decays last (~2.3 s time constant): measured worst case to -100 dBFS is 6.56 s.
-    // shortcut: assumes Output at 0 dB (+24 dB takes 12.7 s), scale with the trim if a host's cut is ever audible.
-    double getTailLengthSeconds() const override { return 7.0; }
+    // The YANG coupling capacitor decays last (~2.3 s time constant): measured worst case to -100 dBFS is 9.17 s.
+    // shortcut: assumes Output at 0 dB (+24 dB adds about 6 s), scale with the trim if a host's cut is ever audible.
+    double getTailLengthSeconds() const override { return 9.5; }
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram.load(std::memory_order_relaxed); }
     void setCurrentProgram(int) override;

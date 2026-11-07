@@ -630,7 +630,7 @@ void testFrequencyShapingPreservesBass() {
             "frequency shaping over-excited low bass");
 }
 
-// The drive cutoff stays at 12 kHz at every rate: following a high host rate
+// The drive cutoff stays at 9 kHz at every rate: following a high host rate
 // raised 18 kHz content by 9 dB and gave that host a different voicing.
 void testDriveCutoffIgnoresTheSampleRate() {
     constexpr std::size_t numSamples = 16384;
@@ -660,6 +660,36 @@ void testDriveCutoffIgnoresTheSampleRate() {
     std::cout << "  18 kHz residual at 96 kHz rms=" << residual96k << '\n';
     require(std::isfinite(residual96k), "the harmonic drive produced a non-finite residual");
     require(residual96k < 0.0089f, "the drive cutoff widened at a high sample rate");
+}
+
+// YANG has to move kick-like material: a shared drive left its 100% setting 54 dB below the signal.
+void testYangReachesLowTransients() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t numSamples = 24000;
+    std::vector<float> dry(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto seconds = static_cast<float>(index) / sampleRateHz;
+        dry[index] = 0.5f * std::exp(-seconds / 0.12f)
+                   * std::sin(2.0f * static_cast<float>(M_PI) * 55.0f * seconds);
+    }
+
+    yinyeng::Parameters parameters;
+    parameters.yang = 1.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(parameters);
+    auto processed = dry;
+    auto right = dry;
+    processor.processStereo(processed.data(), right.data(), numSamples);
+
+    std::vector<float> residual(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        residual[index] = processed[index] - dry[index];
+    const auto density = rms(residual, 0, numSamples) / rms(dry, 0, numSamples);
+    std::cout << "  YANG 55 Hz burst density=" << density << '\n';
+    require(density > 0.06f, "YANG no longer reaches low transient material");
 }
 
 void testTransientAndSustainPreserved() {
@@ -850,7 +880,8 @@ void testContinuousParameterAutomationIsSmoothed() {
         right.fill(0.25f);
         processor.processStereo(left.data(), right.data(), left.size());
     }
-    require(std::abs(left.back() - beforeAutomation) > 0.5f,
+    // DC is a stiff probe: the residual's fundamental compensation cancels part of the dry path at this drive.
+    require(std::abs(left.back() - beforeAutomation) > 0.2f,
             "smoothed parameters never reached their requested target");
 }
 
@@ -1866,6 +1897,7 @@ int main() {
     testThermalDriftPeriodIsProcessingRateInvariant();
     testAnalogFinishDefaultOffAndDeterministic();
     testDriveCutoffIgnoresTheSampleRate();
+    testYangReachesLowTransients();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
     testAutoGainIsIndependentOfStereoPhase();

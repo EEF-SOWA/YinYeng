@@ -436,7 +436,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     return fallback;
 }
 
-float HarmonicEngine::process(float input) noexcept {
+float HarmonicEngine::process(float input, float evenInput) noexcept {
     advanceDrift();
 
     // Program-dependent drive: louder input drives the waveshaper harder,
@@ -571,7 +571,7 @@ float HarmonicEngine::process(float input) noexcept {
     constexpr bool kDriveDensityOnEven =
         YINYENG_DRIVE_DENSITY_EVEN == 0;
     const auto tOdd = input * oddDrive * driveLevelGain;
-    const auto tEven = input * evenDrive
+    const auto tEven = evenInput * evenDrive
                      * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
     const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
     const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
@@ -900,7 +900,7 @@ float HarmonicEngine::process(float input) noexcept {
     // The WDF circuit's tanh drive gets the same interval-averaged treatment:
     // the diode solver has no analytic antiderivative of its own, so the
     // cleanest alias reduction available is an antialiased drive signal.
-    const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f))
+    const auto tCircuit = evenInput * (evenDrive + state.yangBias * (2.0f / 3.0f))
                         * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
     const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
 
@@ -987,8 +987,9 @@ float HarmonicEngine::process(float input) noexcept {
     state.in1 = input;
 
     // Fixed makeup so the two macros feel comparable in level; presence gain
-    // is applied later in the processor's mix stage, not here.
-    constexpr float kResidualGain = 0.6f;
+    // is applied later in the processor's mix stage, not here. Tripled from the
+    // 0.6 matched to the UAD 610 reference, where program material barely changed.
+    constexpr float kResidualGain = 1.8f;
     return input + kResidualGain * (blockedOdd + blockedEven);
 }
 

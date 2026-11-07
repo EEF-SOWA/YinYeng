@@ -27,7 +27,9 @@ public:
         yangMacro = std::clamp(yang, 0.0f, 1.0f);
     }
 
-    float process(float input) noexcept;
+    float process(float input) noexcept { return process(input, input); }
+    // evenInput drives the YANG path only, so it can keep low end and attack the YIN path gives up.
+    float process(float input, float evenInput) noexcept;
 
     // Circuit-tolerance detune for this engine's YANG path. The processor
     // applies it to the right-channel engine only, so channel 0 keeps the

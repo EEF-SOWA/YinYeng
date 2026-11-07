@@ -119,8 +119,9 @@ constexpr float kLowBandGain = 0.72f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
 // intermodulation without dulling the direct path. The cutoff is fixed so every
-// host rate keeps one voicing.
-constexpr float kHarmonicDriveLowpassHz = 12000.0f;
+// host rate keeps one voicing. 12 kHz left the 14 kHz alias probe 12 dB higher, which capped the residual gain.
+constexpr float kHarmonicDriveLowpassHz = 9000.0f;
+constexpr float kPlateLowpassHz = 18000.0f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
@@ -237,9 +238,8 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     driveLpB2 = driveLp.b2;
     driveLpA1 = driveLp.a1;
     driveLpA2 = driveLp.a2;
-    // The output-stage bandwidth limit sits half an octave above the drive
-    // cutoff: residual hash is trimmed without dulling the audible band.
-    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kHarmonicDriveLowpassHz * 1.5f);
+    // The output-stage bandwidth limit trims residual hash without dulling the audible band.
+    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kPlateLowpassHz);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
@@ -408,7 +408,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         // Guarded because the value is shared with the other channel: one
         // non-finite sample here must not poison both engines.
         driveMagnitude = std::isfinite(shapedInput) ? std::abs(shapedInput) : 0.0f;
-        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput);
+        // YANG skips the low cut and attack hold: with them its 100% setting moved a kick by only -54 dB.
+        // The low band sits far below the drive lowpass, so it is restored after that filter.
+        const auto evenInput = safeFiltered + kLowBandGain * shaping.lowpass;
+        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, evenInput);
         auto residual = shapedWet - shapedInput;
 
         // Wave 2-b transformer-flux low band. The low band of the driven signal
@@ -459,7 +462,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
 
         // Output-stage bandwidth limit. Real plate/transformer chains stop
         // producing energy far above the audible band, so the generated
-        // residual is rolled off at half an octave over the drive cutoff;
+        // residual is rolled off at 18 kHz;
         // remaining folded hash lands in the same stopband. The dry signal
         // is untouched and digital silence keeps the state at exactly zero.
         shaping.plateLowpass = plateLowpassCoefficient * shaping.plateLowpass
