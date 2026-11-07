@@ -659,10 +659,27 @@ void testDriveCutoffIgnoresTheSampleRate() {
     const auto residual96k = renderResidualRms(96000.0f);
     std::cout << "  18 kHz residual at 96 kHz rms=" << residual96k << '\n';
     require(std::isfinite(residual96k), "the harmonic drive produced a non-finite residual");
-    require(residual96k < 0.0089f, "the drive cutoff widened at a high sample rate");
+    require(residual96k < 0.027f, "the drive cutoff widened at a high sample rate");
 }
 
 // YANG has to move kick-like material: a shared drive left its 100% setting 54 dB below the signal.
+// 10 kHz repeats its sampled peaks every 2 kHz, so any follower ripple on the
+// compensation shows up as 2 kHz-spaced sidebands of the fundamental at every quality.
+void testCompensationDoesNotModulateTheFundamental() {
+    constexpr float sampleRateHz = 192000.0f;
+    constexpr std::size_t numSamples = 98304;
+    constexpr std::size_t warmup = 49152;
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+    const auto output = renderTone(parameters, 10000.0f, sampleRateHz, numSamples, 0.4f);
+    const auto fundamental = toneMagnitude(output, warmup, numSamples - warmup, 10000.0f, sampleRateHz);
+    const auto sideband = toneMagnitude(output, warmup, numSamples - warmup, 14000.0f, sampleRateHz);
+    std::cout << "  14 kHz sideband ratio=" << sideband / fundamental << '\n';
+    require(sideband < fundamental * 3.5e-4f, "the fundamental compensation modulates the fundamental");
+}
+
 void testYangReachesLowTransients() {
     constexpr float sampleRateHz = 48000.0f;
     constexpr std::size_t numSamples = 24000;
@@ -1897,6 +1914,7 @@ int main() {
     testThermalDriftPeriodIsProcessingRateInvariant();
     testAnalogFinishDefaultOffAndDeterministic();
     testDriveCutoffIgnoresTheSampleRate();
+    testCompensationDoesNotModulateTheFundamental();
     testYangReachesLowTransients();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();

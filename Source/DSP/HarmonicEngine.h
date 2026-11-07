@@ -119,6 +119,7 @@ private:
         // the drive path's true gain at the program frequency. in1/in2 are
         // the input delay line feeding the lag-matched subtraction basis.
         float inputPeakEnv = 0.0f;
+        float inputPeakSmooth = 0.0f;
         float oddDriveEnv = 0.0f;
         float oddPowerEnv = 0.0f;
         // Calibration for the analytic fundamental predictor: slowly tracks
@@ -148,6 +149,7 @@ private:
     // Calibration tracker pole for the analytic fundamental estimate,
     // precomputed in prepare().
     float oddFundCalCoefficient = 0.0f;
+    float peakSmoothCoefficient = 0.0f;
     // Wave 3 triode grid-conduction coefficients, precomputed in prepare().
     float gridAttackCoefficient = 0.0f;
     float gridReleaseCoefficient = 0.0f;
