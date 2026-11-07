@@ -20,7 +20,7 @@ constexpr std::array<FactoryPreset, 24> kPresets {{
     { "Mix Presence",     PresetCategory::bus,        0.34f, 0.15f,  0.0f, 0.61f, -0.1f, true,  2 },
     { "Gentle Density",   PresetCategory::bus,        0.41f, 0.11f, -0.6f, 0.56f,  0.0f, true,  1 },
     { "Clean Excitement", PresetCategory::bus,        0.18f, 0.39f,  0.2f, 0.52f, -0.2f, true,  2 },
-    { "Cohesive Heat",    PresetCategory::bus,        0.55f, 0.28f, -0.4f, 0.64f, -0.3f, true,  1 },
+    { "Cohesive Heat",    PresetCategory::bus,        0.55f, 0.25f, -0.4f, 0.64f, -0.3f, true,  1 },
     { "Bass Definition",  PresetCategory::instrument, 0.49f, 0.12f, -1.0f, 0.58f, -0.1f, true,  1 },
     { "Guitar Forward",   PresetCategory::instrument, 0.52f, 0.24f,  0.0f, 0.74f, -0.2f, true,  2 },
     { "Keys Shine",       PresetCategory::instrument, 0.23f, 0.44f,  0.3f, 0.67f, -0.3f, true,  2 },

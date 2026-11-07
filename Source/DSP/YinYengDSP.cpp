@@ -116,6 +116,12 @@ float finalSafetyCeiling(float value) noexcept {
 // generation during transient attacks so drum/pluck impacts stay intact.
 constexpr float kLowpassCutoffHz = 200.0f;
 constexpr float kLowBandGain = 0.72f;
+// Bass weight comes as gain on the generated residual below this corner, not as drive: a lower YIN low cut
+// pushed the hot end of the macro into the H3 null (375 Hz, amp 0.8: H3 -22 dB at 100% fell to -43 dB at 90%),
+// and more YANG low-band drive tipped seven lean-YIN presets to the even family.
+// At 1.5 and above the YIN-vs-YANG separation test fails.
+constexpr float kLowResidualHz = 250.0f;
+constexpr float kLowResidualBoost = 1.2f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
 // intermodulation without dulling the direct path. The cutoff is fixed so every
@@ -245,6 +251,7 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     driveLpA2 = driveLp.a2;
     // The output-stage bandwidth limit trims residual hash without dulling the audible band.
     plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kPlateLowpassHz);
+    lowResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kLowResidualHz);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
@@ -441,6 +448,9 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             shaping.fluxDcBlock = 0.0f;
         if (fluxStageEnabled)
             residual += fluxResidual;
+        shaping.residualLow = lowResidualCoefficient * shaping.residualLow
+                            + (1.0f - lowResidualCoefficient) * residual;
+        residual += kLowResidualBoost * shaping.residualLow;
 
         // Wave 4 analog finish (Parameters::analogFinish; default off skips
         // both stages entirely, preserving bit-identical legacy
