@@ -42,6 +42,9 @@ public:
     void setSkin(Skin skin);
     Skin getSkin() const noexcept { return skin; }
     const YinYengPalette& getPalette() const noexcept { return palette; }
+    // Dial position the YANG knob draws while linked, or negative for its own value.
+    void setLinkedYangPosition(float position) noexcept { linkedYangPosition = position; }
+    float getLinkedYangPosition() const noexcept { return linkedYangPosition; }
 
     void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
@@ -68,6 +71,7 @@ private:
 
     Skin skin = Skin::yinYang;
     YinYengPalette palette;
+    float linkedYangPosition = -1.0f;
 
     // Pre-rendered knob bodies, one per macro role, rebuilt when size or skin change.
     struct KnobMaterial {
@@ -142,6 +146,8 @@ private:
     juce::Rectangle<int> balanceCaptionArea() const;
     juce::Rectangle<int> emblemRepaintArea() const;
     void repaintEmblem();
+    void syncLinkedYang();
+    double audibleYang() const;
 
     YinYengAudioProcessor& processor;
     YinYengLookAndFeel lookAndFeel;

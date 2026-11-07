@@ -14,6 +14,7 @@ struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.captions; }
     static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.stageArea; }
+    static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
     static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.headerArea; }
     static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.balanceCaptionArea(); }
     template <typename Caption>
@@ -123,6 +124,12 @@ void testMacrosStayEqualAndBalancedAcrossSizes() {
         require(yin != nullptr && yang != nullptr, "macro controls are missing");
         require(yin->getWidth() == yang->getWidth() && yin->getHeight() == yang->getHeight(),
                 "Yin and Yang macros are not the same size");
+        const auto yinRotary = dynamic_cast<juce::Slider*>(yin)->getRotaryParameters();
+        const auto yangRotary = dynamic_cast<juce::Slider*>(yang)->getRotaryParameters();
+        require(yinRotary.startAngleRadians < yinRotary.endAngleRadians
+                    && yangRotary.startAngleRadians == yinRotary.startAngleRadians
+                    && yangRotary.endAngleRadians == yinRotary.endAngleRadians,
+                "the Yin and Yang macros do not turn the same way");
         require(yin->getWidth() >= size.x / 5, "macros are too small to be the visual centre");
 
         const auto yinBounds = editor.getLocalArea(yin->getParentComponent(), yin->getBounds());
@@ -236,6 +243,35 @@ void testHeaderControlsClearTheTaijiField() {
             require(dx * dx + dy * dy > 1.0f, "a header control touches the taiji background");
         }
     }
+}
+
+void testLinkDrivesTheYangKnob() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.setVisible(true);
+    editor.resized();
+    auto* link = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "link"));
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
+    require(link != nullptr && yin != nullptr && yang != nullptr, "a link control is missing");
+    require(editor.getComponentAt(link->getBounds().getCentre()) == link, "something covers the LINK button");
+
+    yin->setValue(0.8, juce::sendNotificationSync);
+    yang->setValue(0.2, juce::sendNotificationSync);
+    link->setToggleState(true, juce::sendNotificationSync);
+    EditorTestAccess::tick(editor);
+    require(!yang->isEnabled(), "LINK did not hand the YANG knob over to YIN");
+    require(std::abs(EditorTestAccess::linkedYangPosition(editor) - 0.8f) < 1.0e-3f,
+            "the linked YANG knob does not draw the YIN position");
+    require(std::abs(processor.parameters.getRawParameterValue("yang")->load() - 0.2f) < 1.0e-3f,
+            "LINK overwrote the stored YANG value");
+
+    // A preset or host turns LINK off with no click on the button.
+    processor.parameters.getParameter("link")->setValueNotifyingHost(0.0f);
+    EditorTestAccess::tick(editor);
+    require(yang->isEnabled(), "unlinking from the host left the YANG knob disabled");
+    require(EditorTestAccess::linkedYangPosition(editor) < 0.0f, "the unlinked YANG knob kept drawing YIN");
 }
 
 void testLevelReadoutsFollowThePeaks() {
@@ -557,9 +593,11 @@ void testMacroPercentOnlyShowsWhileMoving() {
     auto* link = processor.parameters.getParameter("link");
     require(link != nullptr, "the link parameter is missing");
     link->setValueNotifyingHost(1.0f);
+    EditorTestAccess::tick(editor);
     yang->onDragStart();
     require(alpha(*yang) == 0.0f, "a disabled YANG showed the percentage");
     link->setValueNotifyingHost(0.0f);
+    EditorTestAccess::tick(editor);
 
     skin->setSelectedId(5, juce::sendNotificationSync);
     require(alpha(*yin) == 0.0f, "a skin change left the new percentage box visible");
@@ -586,6 +624,7 @@ int main() {
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testMacroPercentOnlyShowsWhileMoving();
     testLevelReadoutsFollowThePeaks();
+    testLinkDrivesTheYangKnob();
     testGwaeStayOutsideTheTaijiField();
     testHeaderControlsClearTheTaijiField();
     std::cout << "PASS: editor contract\n";
