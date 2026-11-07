@@ -630,6 +630,31 @@ void testFrequencyShapingPreservesBass() {
             "frequency shaping over-excited low bass");
 }
 
+// The low-residual boost lifts the 2nd and 3rd harmonic of a bass note (55 Hz: H2 -21 -> -15.5 dBc,
+// H3 -36 -> -31 dBc), which is what carries it on small speakers.
+void testBassNotesCarryTheirLowHarmonics() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 55.0f;
+    constexpr std::size_t numSamples = 16384;
+    constexpr std::size_t warmup = 8192;
+    constexpr std::size_t analysis = numSamples - warmup;
+
+    yinyeng::Parameters both;
+    both.yin = 1.0f;
+    both.yang = 1.0f;
+    both.mix = 1.0f;
+    both.autoGain = false;
+
+    const auto wet = renderTone(both, toneHz, sampleRateHz, numSamples);
+    const auto fundamental = toneMagnitudeHann(wet, warmup, analysis, toneHz, sampleRateHz);
+    const auto second = toneMagnitudeHann(wet, warmup, analysis, 2.0f * toneHz, sampleRateHz);
+    const auto third = toneMagnitudeHann(wet, warmup, analysis, 3.0f * toneHz, sampleRateHz);
+    std::cout << "  55 Hz H2=" << 20.0f * std::log10(second / fundamental)
+              << " dBc H3=" << 20.0f * std::log10(third / fundamental) << " dBc\n";
+    require(second > fundamental * 0.126f, "bass note lost its 2nd harmonic");
+    require(third > fundamental * 0.022f, "bass note lost its 3rd harmonic");
+}
+
 // The drive cutoff stays at 9 kHz at every rate: following a high host rate
 // raised 18 kHz content by 9 dB and gave that host a different voicing.
 void testDriveCutoffIgnoresTheSampleRate() {
@@ -1942,6 +1967,7 @@ int main() {
     testMacroHarmonicGrowthIsMonotonic();
     testYinMacroIsLevelNeutral();
     testFrequencyShapingPreservesBass();
+    testBassNotesCarryTheirLowHarmonics();
     testFluxLowBandSaturationContract();
     testFluxStageContributesToLowBand();
     testFluxDcBlockerKeepsTheSubBand();

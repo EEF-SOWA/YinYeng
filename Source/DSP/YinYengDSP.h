@@ -132,6 +132,8 @@ private:
         // Output-stage bandwidth limit (plate/transformer rolloff) applied
         // to the generated residual only; the dry path stays full-band.
         float plateLowpass = 0.0f;
+        // Low part of the residual, added back once for bass weight.
+        float residualLow = 0.0f;
         float fastEnvelope = 0.0f;
         float slowEnvelope = 0.0f;
         // Wave 2-b transformer flux state: leaky core-flux integrator over the
@@ -166,6 +168,7 @@ private:
     float driveLpA1 = 0.0f;
     float driveLpA2 = 0.0f;
     float plateLowpassCoefficient = 0.0f;
+    float lowResidualCoefficient = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;
