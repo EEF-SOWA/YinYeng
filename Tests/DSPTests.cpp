@@ -722,6 +722,38 @@ void testNoteEndLeavesNoThump() {
     require(std::abs(20.0f * std::log10(secondRms / firstRms)) < 0.5f, "the note after a silence plays quieter");
 }
 
+// A faded note never reaches digital silence, so the silence fade does not cover it: the bass boost must
+// not amplify what the engine still holds. Boosting the whole low band left 0.30 here; the sub cut leaves 0.10.
+void testFadedNoteLeavesNoBoostedThump() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t tone = 24000;
+    constexpr std::size_t fade = 9600;
+    constexpr std::size_t numSamples = tone + 24000;
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.yang = 1.0f;
+    parameters.inputDb = 12.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(parameters);
+    // A -140 dBFS floor after the fade keeps the input off exact zero.
+    std::vector<float> left(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        left[index] = index < tone
+            ? 0.5f * std::min(1.0f, static_cast<float>(tone - index) / static_cast<float>(fade))
+                   * std::sin(2.0f * static_cast<float>(M_PI) * 200.0f * static_cast<float>(index) / sampleRateHz)
+            : (index % 2 == 0 ? 1.0e-7f : -1.0e-7f);
+    auto right = left;
+    processor.processStereo(left.data(), right.data(), numSamples);
+
+    const auto afterFade = peakMagnitude(left, tone + 240, numSamples - tone - 240);
+    std::cout << "  peak after a faded note=" << afterFade << '\n';
+    require(afterFade < 0.15f, "the bass boost amplifies the thump after a faded note");
+}
+
 // YANG has to move kick-like material: a shared drive left its 100% setting 54 dB below the signal.
 // 10 kHz repeats its sampled peaks every 2 kHz, so any follower ripple on the
 // compensation shows up as 2 kHz-spaced sidebands of the fundamental at every quality.
@@ -1977,6 +2009,7 @@ int main() {
     testDriveCutoffIgnoresTheSampleRate();
     testCompensationDoesNotModulateTheFundamental();
     testNoteEndLeavesNoThump();
+    testFadedNoteLeavesNoBoostedThump();
     testYangReachesLowTransients();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();

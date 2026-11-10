@@ -122,6 +122,9 @@ constexpr float kLowBandGain = 0.72f;
 // At 1.5 and above the YIN-vs-YANG separation test fails.
 constexpr float kLowResidualHz = 250.0f;
 constexpr float kLowResidualBoost = 1.2f;
+// The boost leaves out what sits below this corner: a faded note's leftover mean and the coupling capacitor's
+// seconds-long decay live there, and boosting them made that thump 7 dB louder and the tail 1.8 s longer.
+constexpr float kSubResidualHz = 30.0f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
 // intermodulation without dulling the direct path. The cutoff is fixed so every
@@ -252,6 +255,7 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     // The output-stage bandwidth limit trims residual hash without dulling the audible band.
     plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kPlateLowpassHz);
     lowResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kLowResidualHz);
+    subResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kSubResidualHz);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
@@ -450,7 +454,9 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             residual += fluxResidual;
         shaping.residualLow = lowResidualCoefficient * shaping.residualLow
                             + (1.0f - lowResidualCoefficient) * residual;
-        residual += kLowResidualBoost * shaping.residualLow;
+        shaping.residualSub = subResidualCoefficient * shaping.residualSub
+                            + (1.0f - subResidualCoefficient) * shaping.residualLow;
+        residual += kLowResidualBoost * (shaping.residualLow - shaping.residualSub);
 
         // Wave 4 analog finish (Parameters::analogFinish; default off skips
         // both stages entirely, preserving bit-identical legacy
