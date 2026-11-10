@@ -144,7 +144,7 @@ constexpr double kParameterSmoothingSeconds = 0.010;
 // Digital silence plays back what the engine still holds of the note (its mean and the circuit's coupling
 // capacitor) as a thump of up to tens of ms. Fading the generated part out hides it in the click of the cut.
 constexpr double kSilenceHoldSeconds = 0.0005;
-constexpr float kSilenceFadeMs = 2.0f;
+constexpr float kSilenceFadeMs = 1.0f;
 constexpr double kSilenceRiseSeconds = 0.001;
 // Intentionally fast for a sag envelope: the time constant is about 1.3 ms.
 constexpr float kSagFollowerCutoffHz = 120.0f;

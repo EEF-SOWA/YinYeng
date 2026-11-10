@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
     processor->prepareToPlay(48000.0, 512);
 
     const std::array<Shot, 3> shots { Shot { "min", 820, 560 },
-                                      Shot { "default", 980, 640 },
+                                      Shot { "default", 820, 560 },
                                       Shot { "max", 1180, 760 } };
     for (const auto& shot : shots)
         if (!renderShot(*processor, directory, "yinyeng-ui", shot))
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     const std::array<const char*, 4> skinNames { "kilnpaper", "yinyang", "cryomagma", "lacquer" };
     for (std::size_t index = 0; index < skinNames.size(); ++index)
         if (!renderShot(*processor, directory, juce::String("yinyeng-skin-") + skinNames[index],
-                        Shot { "default", 980, 640 }, static_cast<int>(index) + 1))
+                        Shot { "default", 820, 560 }, static_cast<int>(index) + 1))
             return 1;
 
     processor->releaseResources();
