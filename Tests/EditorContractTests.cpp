@@ -116,7 +116,7 @@ void testEditorExposesEveryRequiredControlAtAllSizes() {
 
 // 820x560 is the default size; AUTO GAIN once shrank there to a 30 px lamp with no caption.
 void testAutoGainKeepsItsCaptionAtAllSizes() {
-    for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 944, 620 }, { 979, 640 }, { 980, 640 }, { 1180, 760 } }) {
         YinYengAudioProcessor processor;
         YinYengAudioProcessorEditor editor(processor);
         editor.setSize(size.x, size.y);
