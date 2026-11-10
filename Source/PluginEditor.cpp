@@ -1329,9 +1329,9 @@ void YinYengAudioProcessorEditor::resized() {
     strip.removeFromTop(10);
     const auto rotarySide = 76;
     const auto smallGap = 14;
-    // At the minimum width (the default size) MATCH moves under QUALITY so the toggle row keeps every
+    // Below 980 px wide (the default size is 820) MATCH moves under QUALITY so the toggle row keeps every
     // caption; AUTO GAIN used to collapse to a bare lamp there.
-    const auto tight = strip.getWidth() < 900;
+    const auto tight = strip.getWidth() < 936;
     auto left = strip.removeFromLeft(rotarySide * 3 + smallGap * 2);
     const char* trimIds[] = { "INPUT", "MIX", "OUTPUT" };
     juce::Slider* trims[] = { &inputTrim, &mix, &outputTrim };
@@ -1351,7 +1351,8 @@ void YinYengAudioProcessorEditor::resized() {
 
     if (tight) {
         quality.setBounds(row.removeFromRight(120));
-        compensationReadout.setBounds(quality.getBounds().translated(0, rowHeight + 2).withHeight(18));
+        // Wider than QUALITY: "MATCH -24.0 dB" needs about 130 px at this font.
+        compensationReadout.setBounds(quality.getBounds().translated(0, rowHeight + 2).withHeight(18).expanded(14, 0));
     } else {
         const auto readoutWidth = juce::jlimit(120, 160, row.getWidth() / 4);
         compensationReadout.setBounds(row.removeFromRight(readoutWidth));
