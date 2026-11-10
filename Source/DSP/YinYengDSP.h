@@ -78,6 +78,7 @@ public:
         for (std::size_t channel = 0; channel < shapingStates.size(); ++channel) {
             shapingStates[channel].fastEnvelope = other.shapingStates[channel].fastEnvelope;
             shapingStates[channel].slowEnvelope = other.shapingStates[channel].slowEnvelope;
+            shapingStates[channel].lowEnvelope = other.shapingStates[channel].lowEnvelope;
             shapingStates[channel].fluxDcBlock = other.shapingStates[channel].fluxDcBlock;
         }
         sagEnvelope = other.sagEnvelope;
@@ -137,6 +138,8 @@ private:
         float residualSub = 0.0f;
         float fastEnvelope = 0.0f;
         float slowEnvelope = 0.0f;
+        // Envelope of the low band alone; against slowEnvelope it says how much of the input is bass.
+        float lowEnvelope = 0.0f;
         // Wave 2-b transformer flux state: leaky core-flux integrator over the
         // low band plus a DC blocker for its saturated waveform. Zero on reset
         // keeps renders deterministic and digital silence bit-silent.

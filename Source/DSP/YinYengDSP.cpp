@@ -125,6 +125,12 @@ constexpr float kLowResidualBoost = 1.2f;
 // The boost leaves out what sits below this corner: a faded note's leftover mean and the coupling capacitor's
 // seconds-long decay live there, and boosting them made that thump 7 dB louder and the tail 1.8 s longer.
 constexpr float kSubResidualHz = 30.0f;
+// The boost follows the bass share of the input. Low residual made by higher notes is their difference tone
+// (1000+1100 Hz gives 100 Hz), and boosting that too muddied chords by 6 dB. Full boost from a 0.5 share
+// (a note under ~350 Hz), none under 0.2 (content over ~1 kHz). 200 Hz sits clear of the slope on purpose:
+// on it a freshly primed quality path read a different share and the switch changed the level.
+constexpr float kBassShareFull = 0.5f;
+constexpr float kBassShareNone = 0.2f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
 // intermodulation without dulling the direct path. The cutoff is fixed so every
@@ -396,6 +402,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         shaping.slowEnvelope = rectified > shaping.slowEnvelope
             ? slowEnvelopeAttackCoefficient * shaping.slowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectified
             : envelopeReleaseCoefficient * shaping.slowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
+        const auto rectifiedLow = std::abs(shaping.lowpass);
+        shaping.lowEnvelope = rectifiedLow > shaping.lowEnvelope
+            ? slowEnvelopeAttackCoefficient * shaping.lowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectifiedLow
+            : envelopeReleaseCoefficient * shaping.lowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectifiedLow;
         if (!std::isfinite(shaping.fastEnvelope))
             shaping.fastEnvelope = 0.0f;
         if (!std::isfinite(shaping.slowEnvelope))
@@ -456,7 +466,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
                             + (1.0f - lowResidualCoefficient) * residual;
         shaping.residualSub = subResidualCoefficient * shaping.residualSub
                             + (1.0f - subResidualCoefficient) * shaping.residualLow;
-        residual += kLowResidualBoost * (shaping.residualLow - shaping.residualSub);
+        const auto bassShare = shaping.lowEnvelope / std::max(shaping.slowEnvelope, 1.0e-9f);
+        const auto bassBoost = kLowResidualBoost
+            * std::clamp((bassShare - kBassShareNone) / (kBassShareFull - kBassShareNone), 0.0f, 1.0f);
+        residual += bassBoost * (shaping.residualLow - shaping.residualSub);
 
         // Wave 4 analog finish (Parameters::analogFinish; default off skips
         // both stages entirely, preserving bit-identical legacy
