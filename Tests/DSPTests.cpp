@@ -626,7 +626,9 @@ void testFrequencyShapingPreservesBass() {
 
     const auto lowResidualRms = rms(lowResidual, warmup, analysis);
     const auto presenceResidualRms = rms(presenceResidual, warmup, analysis);
-    require(lowResidualRms < presenceResidualRms * 0.65f,
+    std::cout << "  80 Hz residual / 2 kHz residual=" << lowResidualRms / presenceResidualRms << '\n';
+    // 0.65 until the bass boost stopped reaching the 2 kHz residual: the 80 Hz side is the same, the ratio reads 0.67.
+    require(lowResidualRms < presenceResidualRms * 0.75f,
             "frequency shaping over-excited low bass");
 }
 
@@ -752,6 +754,34 @@ void testFadedNoteLeavesNoBoostedThump() {
     const auto afterFade = peakMagnitude(left, tone + 240, numSamples - tone - 240);
     std::cout << "  peak after a faded note=" << afterFade << '\n';
     require(afterFade < 0.15f, "the bass boost amplifies the thump after a faded note");
+}
+
+// Two notes a semitone-ish apart make a difference tone in the bass (1000 + 1100 Hz gives 100 Hz). The bass
+// boost must leave it alone: with the boost applied to everything it read 0.195 here, now it reads 0.094.
+void testBassBoostSkipsDifferenceTones() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t numSamples = 48000;
+    constexpr std::size_t warmup = 24000;
+
+    yinyeng::Parameters parameters;
+    parameters.yang = 1.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    processor.setParameters(parameters);
+    std::vector<float> left(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto t = 2.0f * static_cast<float>(M_PI) * static_cast<float>(index) / sampleRateHz;
+        left[index] = 0.125f * (std::sin(1000.0f * t) + std::sin(1100.0f * t));
+    }
+    auto right = left;
+    processor.processStereo(left.data(), right.data(), numSamples);
+
+    const auto ratio = toneMagnitudeHann(left, warmup, numSamples - warmup, 100.0f, sampleRateHz)
+                     / toneMagnitudeHann(left, warmup, numSamples - warmup, 1000.0f, sampleRateHz);
+    std::cout << "  100 Hz difference tone / 1 kHz=" << ratio << '\n';
+    require(ratio < 0.13f, "the bass boost amplifies difference tones");
 }
 
 // YANG has to move kick-like material: a shared drive left its 100% setting 54 dB below the signal.
@@ -2010,6 +2040,7 @@ int main() {
     testCompensationDoesNotModulateTheFundamental();
     testNoteEndLeavesNoThump();
     testFadedNoteLeavesNoBoostedThump();
+    testBassBoostSkipsDifferenceTones();
     testYangReachesLowTransients();
     testTransientAndSustainPreserved();
     testTransientTimingIsSampleRateInvariant();
