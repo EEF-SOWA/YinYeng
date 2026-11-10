@@ -17,7 +17,7 @@ constexpr std::array<FactoryPreset, 24> kPresets {{
     { "Drum Bus Glue",    PresetCategory::drum,       0.43f, 0.37f,  0.0f, 0.76f, -0.3f, true,  2 },
     { "Room Energy",      PresetCategory::drum,       0.31f, 0.48f,  0.4f, 0.63f, -0.1f, true,  1 },
     { "Parallel Smash",   PresetCategory::drum,       0.78f, 0.66f, -1.2f, 0.47f, -0.4f, true,  2 },
-    { "Mix Presence",     PresetCategory::bus,        0.34f, 0.15f,  0.0f, 0.61f, -0.1f, true,  2 },
+    { "Mix Presence",     PresetCategory::bus,        0.34f, 0.14f,  0.0f, 0.61f, -0.1f, true,  2 },
     { "Gentle Density",   PresetCategory::bus,        0.41f, 0.11f, -0.6f, 0.56f,  0.0f, true,  1 },
     { "Clean Excitement", PresetCategory::bus,        0.18f, 0.39f,  0.2f, 0.52f, -0.2f, true,  2 },
     { "Cohesive Heat",    PresetCategory::bus,        0.55f, 0.25f, -0.4f, 0.64f, -0.3f, true,  1 },
