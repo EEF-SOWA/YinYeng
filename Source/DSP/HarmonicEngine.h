@@ -190,6 +190,8 @@ private:
     struct AdaaPair {
         Adaa2State odd;
         Adaa2State even;
+        // The even residual with the hot knee; its own history because its curve is fixed.
+        Adaa2State evenHot;
         // Wave 3 triode push-pull saturation residual shares the same
         // first-order antialiasing treatment.
         AdaaState triode;
@@ -241,6 +243,14 @@ private:
     // is flattest. An estimate outside the residual's output bound is still
     // rejected as numerical error by definition — the residuals are bounded
     // by construction.
+    // Advance a residual history without evaluating it; the next evaluation recomputes its cache.
+    static float skipResidual(Adaa2State& state, float x) noexcept {
+        state.x0 = state.x1;
+        state.x1 = x;
+        state.antiderivativesValid = false;
+        return 0.0f;
+    }
+
     template <typename Residual, typename First, typename Second>
     float antialiasResidual(Adaa2State& state, float x2, float fallback,
                             Residual residual,
