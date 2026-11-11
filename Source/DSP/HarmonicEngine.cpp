@@ -52,8 +52,36 @@ constexpr double kAdaa2OutputBound = 2.5;
 // in double: the ADAA-2 three-point stencil amplifies rounding error.
 // Odd residual 0.75 t^3 + 0.25 t^5 -> F1 = 0.1875 t^4 + t^6 / 24
 //                                  -> F2 = 0.0375 t^5 + t^7 / 168.
-// Even residual 1.5 t^2 + 0.5 t^4 -> F1 = 0.5 t^3 + 0.1 t^5
-//                                 -> F2 = 0.125 t^4 + t^6 / 60.
+// Even residual kEvenPoly (1.5 t^2 + 0.5 t^4) + kEvenUpper u(t)
+//   -> F1 = kEvenPoly (0.5 t^3 + 0.1 t^5) + kEvenUpper U1(t)
+//   -> F2 = kEvenPoly (0.125 t^4 + t^6 / 60) + kEvenUpper U2(t).
+// The polynomial alone left YANG with almost no upper series (H4 45 dB, H6 52 dB under H2 at macro 1,
+// -18 dBFS): its t^4 term falls with amplitude^2. The soft full-wave rectifier u carries the |sin|
+// series (H4 -14, H6 -21 dB re H2) above its knee and is quadratic below it. The 0.02 knee is a
+// voicing choice for the upper series: at macro 1, -18 dBFS it gives H14 -74, H16 -77 dBc (0.08 gave
+// -92, -95) and costs level tracking, with quiet H2 (macro 0.5, -36 dBFS) 14 dB above the polynomial
+// alone. Below 0.02 the series stops growing (|t| falls as 1/k^2). A smaller polynomial share cost
+// a hot 55 Hz bass note its H2 (testBassNotesCarryTheirLowHarmonics).
+constexpr double kEvenUpper = 0.25;
+constexpr double kEvenPoly = 0.7;
+constexpr double kEvenKnee = 0.02;
+
+// Soft full-wave rectifier sqrt(t^2 + e^2) - e: even, zero at t = 0, |u| < 1 on [-1, 1].
+double evenUpper(double t) noexcept {
+    return std::sqrt(t * t + kEvenKnee * kEvenKnee) - kEvenKnee;
+}
+
+double evenUpperFirst(double t) noexcept {
+    const auto root = std::sqrt(t * t + kEvenKnee * kEvenKnee);
+    return 0.5 * (t * root + kEvenKnee * kEvenKnee * std::asinh(t / kEvenKnee)) - kEvenKnee * t;
+}
+
+double evenUpperSecond(double t) noexcept {
+    const auto root = std::sqrt(t * t + kEvenKnee * kEvenKnee);
+    return 0.5 * (root * root * root / 3.0 + kEvenKnee * kEvenKnee * (t * std::asinh(t / kEvenKnee) - root))
+         - 0.5 * kEvenKnee * t * t;
+}
+
 double adaaOddFirstAntiderivative(double t) noexcept {
     const auto t2 = t * t;
     return 0.1875 * t2 * t2 + (t2 * t2 * t2) / 24.0;
@@ -67,12 +95,12 @@ double adaaOddSecondAntiderivative(double t) noexcept {
 
 double adaaEvenFirstAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return 0.5 * t2 * t + 0.1 * t2 * t2 * t;
+    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t);
 }
 
 double adaaEvenSecondAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return 0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0;
+    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t);
 }
 
 // The residuals themselves, in double, used only for the centroid evaluation
@@ -85,7 +113,7 @@ double adaaOddResidual(double t) noexcept {
 
 double adaaEvenResidual(double t) noexcept {
     const auto t2 = t * t;
-    return 1.5 * t2 + 0.5 * t2 * t2;
+    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t);
 }
 
 // Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
@@ -631,7 +659,8 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // untouched. With antialiasing disabled the expressions reduce to the
     // exact previous direct evaluations.
     const auto oddDirect = 0.75f * odd3 + 0.25f * odd5;
-    const auto evenDirect = 0.75f * even2 + 0.25f * even4;
+    const auto evenDirect = static_cast<float>(kEvenPoly) * (0.75f * even2 + 0.25f * even4)
+                          + static_cast<float>(kEvenUpper * evenUpper(xEven));
     auto oddResidual = oddDirect;
     auto evenResidual = evenDirect;
     if (antialias) {
