@@ -58,7 +58,7 @@ public:
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getPopupMenuFont() override;
 
-    // House faces for every skin: Optima for captions, Didot for the wordmark.
+    // House face for every skin: Hiragino Mincho ProN, tracked for captions.
     juce::Font captionFont(float size, bool bold = false) const;
     juce::Font titleFont(float size, bool bold = false) const;
 
@@ -168,6 +168,7 @@ private:
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
     juce::ToggleButton linkKnob { "LINK" };
+    juce::ToggleButton punish;
     juce::Label compensationReadout;
     YinYengMeter inputMeter { false };
     YinYengMeter outputMeter { true };
@@ -186,6 +187,7 @@ private:
     std::unique_ptr<ButtonAttachment> analogFinishAttachment;
     std::unique_ptr<ButtonAttachment> bypassAttachment;
     std::unique_ptr<ButtonAttachment> linkAttachment;
+    std::unique_ptr<ButtonAttachment> punishAttachment;
 
     std::vector<Caption> captions;
     juce::Rectangle<int> headerArea;

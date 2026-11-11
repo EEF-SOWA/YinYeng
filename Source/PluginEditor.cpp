@@ -42,6 +42,14 @@ constexpr float rotaryStart = juce::MathConstants<float>::pi * 1.25f;
 constexpr float rotaryEnd   = juce::MathConstants<float>::pi * 2.75f;
 
 
+// JUCE lays text out horizontally only, so a column is one centred cell per character.
+void drawVerticalText(juce::Graphics& g, const juce::String& text, juce::Point<float> centre, float cell) {
+    auto y = centre.y - cell * static_cast<float>(text.length()) * 0.5f;
+    for (int i = 0; i < text.length(); ++i, y += cell)
+        g.drawText(text.substring(i, i + 1), juce::Rectangle<float>(centre.x - cell, y, cell * 2.0f, cell),
+                   juce::Justification::centred, false);
+}
+
 juce::Colour roleTint(int role, const YinYengPalette& palette) {
     if (role == YinYengLookAndFeel::macroYin)
         return palette.yinTint;
@@ -609,7 +617,8 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
     const auto& palette = this->palette;
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
-    const auto accent = button.getComponentID() == "bypass" ? palette.yangTint : palette.yinTint;
+    const auto& id = button.getComponentID();
+    const auto accent = id == "punish" ? palette.vermilion : id == "bypass" ? palette.yangTint : palette.yinTint;
 
     g.setColour(on ? accent.withAlpha(0.18f) : palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
@@ -704,8 +713,10 @@ juce::Font YinYengLookAndFeel::getPopupMenuFont() {
 
 // shortcut: Hiragino Sans and Hiragino Mincho ProN ship with macOS 11+; bundle fonts when Windows ships.
 juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
-    // Hiragino Sans names its weights W0-W9; a plain "bold" flag falls back to the thin W3.
-    return juce::Font(juce::FontOptions("Hiragino Sans", bold ? "W6" : "W3", juce::jmax(11.0f, size)));
+    // Mincho W3 hairlines vanish at caption sizes, so small text takes W6 either way.
+    return juce::Font(juce::FontOptions("Hiragino Mincho ProN", bold || size < 13.0f ? "W6" : "W3",
+                                        juce::jmax(11.0f, size)))
+        .withExtraKerningFactor(0.05f);
 }
 
 juce::Font YinYengLookAndFeel::titleFont(float size, bool bold) const {
@@ -796,7 +807,8 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
                     "Parallel blend between the dry signal and the harmonically enhanced signal.",
                     YinYengLookAndFeel::macroNone);
     configureRotary(outputTrim, "output", "Output trim in decibels",
-                    "Final output trim applied after auto gain compensation.",
+                    "Final output trim applied after auto gain compensation. Above 0 dB it drives a tape stage: "
+                    "loud material rounds off and compresses, quiet material passes at full gain.",
                     YinYengLookAndFeel::macroNone);
 
     // Suffixes are supplied by the custom text formatters below.
@@ -848,6 +860,14 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     bypass.setTooltip("Latency-aligned soft bypass for click-free A/B comparison.");
     bypass.setWantsKeyboardFocus(true);
     addAndMakeVisible(bypass);
+
+    punish.setComponentID("punish");
+    punish.setButtonText(juce::String::fromUTF8("逆鱗"));
+    punish.setTitle(juce::String::fromUTF8("역린 (Punish)"));
+    punish.setTooltip(juce::String::fromUTF8("역린 · PUNISH - drives the harmonic stage 12 dB harder and takes it back off the "
+                                             "generated colour, so the dry signal and Auto Gain level stay put."));
+    punish.setWantsKeyboardFocus(true);
+    addAndMakeVisible(punish);
 
     linkKnob.setComponentID("link");
     linkKnob.setTitle("Link");
@@ -907,6 +927,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     autoGainAttachment = std::make_unique<ButtonAttachment>(state, "autoGain", autoGain);
     analogFinishAttachment = std::make_unique<ButtonAttachment>(state, "analogFinish", analogFinish);
     bypassAttachment = std::make_unique<ButtonAttachment>(state, "bypass", bypass);
+    punishAttachment = std::make_unique<ButtonAttachment>(state, "punish", punish);
 
     linkAttachment = std::make_unique<ButtonAttachment>(state, "link", linkKnob);
     syncLinkedYang();
@@ -1280,6 +1301,9 @@ void YinYengAudioProcessorEditor::resized() {
                                      controlsArea.getWidth(), 16 }, 11.0f, false });
     captions.push_back({ "SKIN", { skinArea.getX(), selectorY - 16,
                                    skinArea.getWidth(), 16 }, 11.0f, false });
+    // 역린 sits in the header gap left of PRESET; the 820 px toggle strip has no room for a fourth pill.
+    punish.setBounds(controlsArea.getX() - 12 - 84, selectorY, 84, selectorHeight);
+    captions.push_back({ "PUNISH", { punish.getX(), selectorY - 16, punish.getWidth(), 16 }, 11.0f, false });
 
     // Stage: two macros either side of a column holding the emblem, LINK and the meters.
     const auto columnWidth = juce::jlimit(132, 160, bounds.getWidth() * 16 / 100);
@@ -1422,10 +1446,44 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         drawTaiji(g, stamp, juce::MathConstants<float>::halfPi, palette,
                   static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
 
+    const auto wordmarkFont = lookAndFeel.titleFont(30.0f, true);
     g.setColour(palette.porcelain);
-    g.setFont(lookAndFeel.titleFont(30.0f, true));
+    g.setFont(wordmarkFont);
     g.drawFittedText("YIN & YENG", header.withTrimmedLeft(48),
                      juce::Justification::centredLeft, 1);
+
+    // Vermilion name seal after the wordmark, the one saturated accent on the sheet.
+    const auto seal = juce::Rectangle<float>(20.0f, 36.0f)
+                          .withCentre({ header.getX() + 48.0f + juce::GlyphArrangement::getStringWidth(wordmarkFont, "YIN & YENG") + 24.0f,
+                                        header.getCentreY() - 1.0f });
+    g.setColour(palette.vermilion.withAlpha(0.92f));
+    g.fillRoundedRectangle(seal, 3.0f);
+    g.setColour(palette.yangPaper);
+    g.setFont(lookAndFeel.titleFont(14.0f, true));
+    drawVerticalText(g, juce::String::fromUTF8("陰陽"), seal.getCentre(), 15.0f);
+
+    // Ruled lines as on a mounted scroll: one under the header with a deliberate
+    // break, one over the strip parted by a lozenge.
+    {
+        const auto rule = palette.antiqueGold.withAlpha(0.55f);
+        const auto left = static_cast<float>(headerArea.getX());
+        const auto right = static_cast<float>(headerArea.getRight());
+        const auto headerY = static_cast<float>(headerArea.getBottom()) + 6.0f;
+        const auto gapX = left + (right - left) * 0.70f;
+        g.setColour(rule);
+        g.fillRect(left, headerY - 1.0f, 96.0f, 2.0f);
+        g.fillRect(left, headerY, gapX - left, 1.0f);
+        g.fillRect(gapX + 28.0f, headerY, right - gapX - 28.0f, 1.0f);
+
+        const auto stripY = static_cast<float>(stripArea.getY()) + 2.0f;
+        const auto centreX = (left + right) * 0.5f;
+        g.fillRect(left, stripY, centreX - 40.0f - left, 1.0f);
+        g.fillRect(centreX + 40.0f, stripY, right - centreX - 40.0f, 1.0f);
+        juce::Path lozenge;
+        lozenge.addQuadrilateral(centreX, stripY - 4.0f, centreX + 5.0f, stripY + 0.5f,
+                                 centreX, stripY + 5.0f, centreX - 5.0f, stripY + 0.5f);
+        g.fillPath(lozenge);
+    }
 
 
     // Central taiji emblem between the two macros. This is the live balance
@@ -1460,6 +1518,33 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
                                                        palette.antiqueGold.darker(0.75f),
                                                        corner.x + glyphHalf, corner.y + glyphHalf, false));
                 g.fillPath(glyph, place);
+            }
+        }
+
+        // Pillar couplets down the stage edges, between the corner gwae: the
+        // family in its own tint, its harmonic order (odd / even) beneath.
+        {
+            const auto glyphHalf = gwaeHalf();
+            const auto corners = gwaeCorners();
+            const auto big = glyphHalf * 1.25f;
+            const auto small = juce::jmax(11.0f, glyphHalf * 0.62f);
+            const auto centreY = static_cast<float>(stageArea.getCentreY());
+            const auto top = centreY - big * 0.5f - 12.0f;
+            const auto bottom = centreY + big * 0.5f + small + 16.0f;
+            const auto reach = glyphHalf * 1.8f;
+            struct Pillar { float x; const char* family; const char* order; juce::Colour tint; };
+            for (const auto& pillar : { Pillar { corners[0].x, "陰", "奇", palette.yinTint },
+                                        Pillar { corners[1].x, "陽", "偶", palette.yangTint } }) {
+                g.setColour(pillar.tint.withAlpha(0.90f));
+                g.setFont(lookAndFeel.titleFont(big, true));
+                drawVerticalText(g, juce::String::fromUTF8(pillar.family), { pillar.x, centreY }, big);
+                g.setColour(palette.muted);
+                g.setFont(lookAndFeel.titleFont(small, true));
+                drawVerticalText(g, juce::String::fromUTF8(pillar.order),
+                                 { pillar.x, centreY + big * 0.5f + 6.0f + small * 0.5f }, small);
+                g.setColour(palette.antiqueGold.withAlpha(0.45f));
+                g.fillRect(pillar.x - 0.5f, corners[0].y + reach, 1.0f, juce::jmax(0.0f, top - corners[0].y - reach));
+                g.fillRect(pillar.x - 0.5f, bottom, 1.0f, juce::jmax(0.0f, corners[3].y - reach - bottom));
             }
         }
 

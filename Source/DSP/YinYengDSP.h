@@ -26,6 +26,8 @@ struct Parameters {
     bool bypass = false;
     // Wave 4 analog finish (dynamic HF damping + gated noise floor).
     bool analogFinish = false;
+    // 역린 (Punish): fixed extra drive into the harmonic branch, made up on its residual; dry untouched.
+    bool punish = false;
     // Antiderivative antialiasing for the analytic YIN/YANG shapers. Leaves
     // the WDF circuit residual and every public parameter untouched.
     bool antialias = true;
@@ -103,6 +105,7 @@ private:
         float inputGain = 1.0f;
         float mix = 1.0f;
         float outputGain = 1.0f;
+        float punishGain = 1.0f;
     };
 
     struct ShapedSample {
@@ -150,6 +153,12 @@ private:
         // bit-silent even with the finish enabled.
         float finishLowpass = 0.0f;
         std::uint32_t noiseState = 0;
+        // Tape output stage, one lowpass per branch so dry and wet keep separate paths into the mix.
+        float tapeDry = 0.0f;
+        float tapeWet = 0.0f;
+        // Previous tape input per branch, for the antiderivative-antialiased curve.
+        float tapeDryInput = 0.0f;
+        float tapeWetInput = 0.0f;
         bool residualAtRest = true;
         std::uint32_t silentSamples = 0;
         float silenceGain = 1.0f;
@@ -192,6 +201,12 @@ private:
     // load. Fixed internal behaviour; no public parameter, dry path and level
     // matcher untouched.
     float sagEnvelope = 0.0f;
+    // Tape output stage (engages above 0 dB output): stereo-linked level envelope and the
+    // one-pole coefficient of its HF damping, precomputed in prepare().
+    float tapeEnvelope = 0.0f;
+    float tapeAttackCoefficient = 0.0f;
+    float tapeReleaseCoefficient = 0.0f;
+    float tapeDampedCoefficient = 0.0f;
     float sagCoefficient = 0.0f;
     // Shared program magnitude for both harmonic engines: the previous
     // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.
@@ -219,6 +234,7 @@ private:
     LinearSmoother inputGainSmoother;
     LinearSmoother mixSmoother;
     LinearSmoother outputGainSmoother;
+    LinearSmoother punishSmoother;
 };
 
 } // namespace yinyeng

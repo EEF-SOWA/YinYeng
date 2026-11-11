@@ -140,11 +140,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::creat
     result.push_back(std::make_unique<Float>("input", "Input", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f, "dB"));
     result.push_back(std::make_unique<Float>("mix", "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 1.0f));
     result.push_back(std::make_unique<Float>("output", "Output", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f, "dB"));
-    result.push_back(std::make_unique<SnappedAudioParameterBool>("autoGain", "Auto Gain", true));
+    result.push_back(std::make_unique<SnappedAudioParameterBool>("autoGain", "Auto Gain", false));
     result.push_back(std::make_unique<juce::AudioParameterChoice>("quality", "Quality", juce::StringArray { "Eco", "Normal", "High" }, 1));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("analogFinish", "Analog Finish", false));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("bypass", "Bypass", false));
     result.push_back(std::make_unique<SnappedAudioParameterBool>("link", "Link", false));
+    // Appended last so saved sessions and host automation keep their indexes.
+    result.push_back(std::make_unique<SnappedAudioParameterBool>("punish", "Punish", false));
     return { result.begin(), result.end() };
 }
 
@@ -364,6 +366,7 @@ yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     values.outputDb = getParam(parameters, "output");
     values.autoGain = getParam(parameters, "autoGain") >= 0.5f;
     values.analogFinish = getParam(parameters, "analogFinish") >= 0.5f;
+    values.punish = getParam(parameters, "punish") >= 0.5f;
     values.bypass = getParam(parameters, "bypass") >= 0.5f;
     return values;
 }
@@ -459,6 +462,7 @@ void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& p
     setParameterValue("autoGain", preset.autoGain ? 1.0f : 0.0f);
     setParameterValue("quality", static_cast<float>(preset.quality));
     setParameterValue("analogFinish", 0.0f);
+    setParameterValue("punish", 0.0f);
     setParameterValue("bypass", 0.0f);
     // Factory presets store independent yin/yang values. An engaged link
     // reroutes yin onto the yang path and would silently replace the preset's
@@ -488,7 +492,7 @@ void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
     }
     juce::ValueTree preset("PRESET");
     preset.setProperty("name", name, nullptr);
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" })
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish" })
         preset.setProperty(id, getParam(parameters, id), nullptr);
     presetTree.addChild(preset, -1, nullptr);
 }
@@ -499,7 +503,7 @@ bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
         const auto preset = presetTree.getChild(index);
         if (preset.getType() != juce::Identifier("PRESET") || preset.getProperty("name").toString() != name)
             continue;
-        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" })
+        for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish" })
             setParameterValue(id, static_cast<float>(preset.getProperty(id, getParam(parameters, id))));
         return true;
     }
@@ -545,7 +549,7 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
                           nullptr);
     }
 
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" }) {
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish" }) {
         if (sanitized.hasProperty(id)) {
             if (const auto* parameter = parameters.getParameter(id)) {
                 sanitized.setProperty(id, sanitize(*parameter, static_cast<float>(sanitized.getProperty(id))),
@@ -559,7 +563,7 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
         for (auto preset : presetTree) {
             if (preset.getType() != juce::Identifier("PRESET"))
                 continue;
-            for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" }) {
+            for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish" }) {
                 if (const auto* parameter = parameters.getParameter(id)) {
                     const auto fallback = parameter->convertFrom0to1(parameter->getDefaultValue());
                     const auto actual = static_cast<float>(preset.getProperty(id, fallback));

@@ -70,7 +70,7 @@ void require(bool condition, const char* message) {
 void testExactPublicHostParameterIds() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const std::vector<juce::String> expected {
-        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link"
+        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish"
     };
     const auto& actual = processor->getParameters();
 
@@ -152,6 +152,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
     setParameter(*source, "quality", 2.0f);
     setParameter(*source, "analogFinish", 1.0f);
     setParameter(*source, "bypass", 1.0f);
+    setParameter(*source, "punish", 1.0f);
 
     juce::MemoryBlock stateData;
     source->getStateInformation(stateData);
@@ -161,7 +162,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
 
     std::unique_ptr<juce::AudioProcessor> restored(createPluginFilter());
     restored->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" }) {
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish" }) {
         const auto& expected = parameterWithId(*source, id);
         const auto& actual = parameterWithId(*restored, id);
         require(std::abs(expected.getValue() - actual.getValue()) < 1.0e-6f,
@@ -421,6 +422,7 @@ void testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue() {
 void testBoolParametersSnapFractionalHostValues() {
     YinYengAudioProcessor processor;
     auto& autoGain = parameterWithId(processor, "autoGain");
+    require(autoGain.getValue() == 0.0f && autoGain.getDefaultValue() == 0.0f, "Auto Gain does not start off");
     autoGain.setValueNotifyingHost(0.758133f);
     require(autoGain.getValue() == 1.0f, "autoGain kept a fractional host value");
     autoGain.setValueNotifyingHost(0.25f);
