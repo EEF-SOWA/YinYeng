@@ -57,29 +57,36 @@ constexpr double kAdaa2OutputBound = 2.5;
 //   -> F2 = kEvenPoly (0.125 t^4 + t^6 / 60) + kEvenUpper U2(t).
 // The polynomial alone left YANG with almost no upper series (H4 45 dB, H6 52 dB under H2 at macro 1,
 // -18 dBFS): its t^4 term falls with amplitude^2. The soft full-wave rectifier u carries the |sin|
-// series (H4 -14, H6 -21 dB re H2) above its knee and is quadratic below it. The 0.02 knee is a
-// voicing choice for the upper series: at macro 1, -18 dBFS it gives H14 -74, H16 -77 dBc (0.08 gave
-// -92, -95) and costs level tracking, with quiet H2 (macro 0.5, -36 dBFS) 14 dB above the polynomial
-// alone. Below 0.02 the series stops growing (|t| falls as 1/k^2). A smaller polynomial share cost
-// a hot 55 Hz bass note its H2 (testBassNotesCarryTheirLowHarmonics).
+// series (H4 -14, H6 -21 dB re H2) above its knee and is quadratic below it, so the knee sets how
+// far down in level the upper series reaches. A fixed 0.08 knee kept quiet passages clean but left
+// H14/H16 at -92/-95 dBc at macro 1, -18 dBFS; a fixed 0.02 knee lifted them to -74/-77 but put quiet
+// H2 (macro 0.5, -36 dBFS) 8 dB higher, flattening the level law. So the knee follows the program:
+// the residual crossfades from the 0.08 form to the 0.02 form by w from the program envelope.
+// ADAA is linear in the residual, so each form keeps its own fixed-curve ADAA history and w only
+// mixes their outputs; a knee that moved inside one ADAA history would divide antiderivatives
+// of two different curves. Below 0.02 the series stops growing (|t| falls as 1/k^2). A smaller
+// polynomial share cost a hot 55 Hz bass note its H2 (testBassNotesCarryTheirLowHarmonics).
 constexpr double kEvenUpper = 0.25;
 constexpr double kEvenPoly = 0.7;
-constexpr double kEvenKnee = 0.02;
+constexpr double kEvenKnee = 0.08;
+constexpr double kEvenKneeHot = 0.02;
+// Program envelope where the hot knee starts and is fully in: -33 and -21 dBFS (it reads under a sine peak).
+constexpr float kHotKneeStart = 0.0224f;
+constexpr float kHotKneeFull = 0.0891f;
 
 // Soft full-wave rectifier sqrt(t^2 + e^2) - e: even, zero at t = 0, |u| < 1 on [-1, 1].
-double evenUpper(double t) noexcept {
-    return std::sqrt(t * t + kEvenKnee * kEvenKnee) - kEvenKnee;
+double evenUpper(double t, double e) noexcept {
+    return std::sqrt(t * t + e * e) - e;
 }
 
-double evenUpperFirst(double t) noexcept {
-    const auto root = std::sqrt(t * t + kEvenKnee * kEvenKnee);
-    return 0.5 * (t * root + kEvenKnee * kEvenKnee * std::asinh(t / kEvenKnee)) - kEvenKnee * t;
+double evenUpperFirst(double t, double e) noexcept {
+    const auto root = std::sqrt(t * t + e * e);
+    return 0.5 * (t * root + e * e * std::asinh(t / e)) - e * t;
 }
 
-double evenUpperSecond(double t) noexcept {
-    const auto root = std::sqrt(t * t + kEvenKnee * kEvenKnee);
-    return 0.5 * (root * root * root / 3.0 + kEvenKnee * kEvenKnee * (t * std::asinh(t / kEvenKnee) - root))
-         - 0.5 * kEvenKnee * t * t;
+double evenUpperSecond(double t, double e) noexcept {
+    const auto root = std::sqrt(t * t + e * e);
+    return 0.5 * (root * root * root / 3.0 + e * e * (t * std::asinh(t / e) - root)) - 0.5 * e * t * t;
 }
 
 double adaaOddFirstAntiderivative(double t) noexcept {
@@ -95,12 +102,12 @@ double adaaOddSecondAntiderivative(double t) noexcept {
 
 double adaaEvenFirstAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t);
+    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t, kEvenKnee);
 }
 
 double adaaEvenSecondAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t);
+    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t, kEvenKnee);
 }
 
 // The residuals themselves, in double, used only for the centroid evaluation
@@ -113,7 +120,23 @@ double adaaOddResidual(double t) noexcept {
 
 double adaaEvenResidual(double t) noexcept {
     const auto t2 = t * t;
-    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t);
+    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKnee);
+}
+
+// The same even residual with the hot knee, and its antiderivatives.
+double evenHotResidual(double t) noexcept {
+    const auto t2 = t * t;
+    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKneeHot);
+}
+
+double evenHotFirst(double t) noexcept {
+    const auto t2 = t * t;
+    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t, kEvenKneeHot);
+}
+
+double evenHotSecond(double t) noexcept {
+    const auto t2 = t * t;
+    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t, kEvenKneeHot);
 }
 
 // Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
@@ -659,8 +682,12 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // untouched. With antialiasing disabled the expressions reduce to the
     // exact previous direct evaluations.
     const auto oddDirect = 0.75f * odd3 + 0.25f * odd5;
-    const auto evenDirect = static_cast<float>(kEvenPoly) * (0.75f * even2 + 0.25f * even4)
-                          + static_cast<float>(kEvenUpper * evenUpper(xEven));
+    const auto hotKnee = std::clamp((state.envelope - kHotKneeStart) / (kHotKneeFull - kHotKneeStart),
+                                    0.0f, 1.0f);
+    const auto evenPoly = static_cast<float>(kEvenPoly) * (0.75f * even2 + 0.25f * even4);
+    const auto evenBaseDirect = evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKnee));
+    const auto evenHotDirect = evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKneeHot));
+    const auto evenDirect = evenBaseDirect + hotKnee * (evenHotDirect - evenBaseDirect);
     auto oddResidual = oddDirect;
     auto evenResidual = evenDirect;
     if (antialias) {
@@ -675,14 +702,19 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
             adaa.odd.antiderivativesValid = false;
         }
         if (yangMacro > 0.0f) {
-            evenResidual = antialiasResidual(adaa.even, xEven, evenDirect,
-                                             adaaEvenResidual,
-                                             adaaEvenFirstAntiderivative,
-                                             adaaEvenSecondAntiderivative);
+            // A form at zero weight only advances its history, which saves its antiderivatives.
+            const auto base = hotKnee < 1.0f
+                ? antialiasResidual(adaa.even, xEven, evenBaseDirect, adaaEvenResidual,
+                                    adaaEvenFirstAntiderivative, adaaEvenSecondAntiderivative)
+                : skipResidual(adaa.even, xEven);
+            const auto hot = hotKnee > 0.0f
+                ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, evenHotResidual,
+                                    evenHotFirst, evenHotSecond)
+                : skipResidual(adaa.evenHot, xEven);
+            evenResidual = base + hotKnee * (hot - base);
         } else {
-            adaa.even.x0 = adaa.even.x1;
-            adaa.even.x1 = xEven;
-            adaa.even.antiderivativesValid = false;
+            skipResidual(adaa.even, xEven);
+            skipResidual(adaa.evenHot, xEven);
         }
     } else {
         // Keep the residual input history current so re-enabling
@@ -693,6 +725,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         adaa.even.x1 = xEven;
         adaa.odd.antiderivativesValid = false;
         adaa.even.antiderivativesValid = false;
+        skipResidual(adaa.evenHot, xEven);
     }
 #if YINYENG_ODD_TOPOLOGY == 1
     {

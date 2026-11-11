@@ -2210,6 +2210,61 @@ void testYangCarriesAnUpperEvenSeries() {
         require(std::abs(withAdaa[k] - direct[k]) < 1.0f, "YANG ADAA disagrees with the direct even curve");
 }
 
+// The YANG knee follows the program envelope: quiet input keeps the 0.08 knee's level law (H2 at
+// macro 0.5, -36 dBFS measured -52.9 dBc with the fixed 0.08 knee, -45 with a fixed 0.02 knee) while
+// a -18 dBFS tone still reaches the 0.02 knee's upper series.
+void testYangKneeFollowsTheProgram() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 220.0f;
+    constexpr std::size_t numSamples = 48000;
+    constexpr std::size_t warmup = 24000;
+    const auto relativeDb = [&](float macro, float amplitude, float order) {
+        yinyeng::Parameters parameters;
+        parameters.yang = macro;
+        parameters.autoGain = false;
+        const auto output = renderTone(parameters, toneHz, sampleRateHz, numSamples, amplitude);
+        return 20.0f * std::log10(
+            toneMagnitudeHann(output, warmup, numSamples - warmup, order * toneHz, sampleRateHz)
+            / toneMagnitudeHann(output, warmup, numSamples - warmup, toneHz, sampleRateHz));
+    };
+    const auto quietH2 = relativeDb(0.5f, 0.0158f, 2.0f);
+    const auto hotH14 = relativeDb(1.0f, 0.125f, 14.0f);
+    std::cout << "  yang knee: quiet H2=" << quietH2 << " dBc, -18 dBFS H14=" << hotH14 << " dBc\n";
+    require(quietH2 < -51.0f, "quiet YANG lost its level law to the hot knee");
+    require(hotH14 > -80.0f, "YANG at -18 dBFS lost the hot knee's upper series");
+}
+
+// The hot-knee weight moves every sample under a level ramp. Each knee keeps its own ADAA history, so
+// the antialiased output must stay as smooth as the direct one; a history shared across a moving knee
+// would divide antiderivatives of two different curves and spike.
+void testYangKneeRampKeepsAdaaSmooth() {
+    constexpr double sampleRateHz = 48000.0;
+    constexpr std::size_t numSamples = 48000;
+    const auto maxStep = [&](bool antialias) {
+        yinyeng::HarmonicEngine engine;
+        engine.prepare(sampleRateHz);
+        engine.setAntialiasing(antialias);
+        engine.setMacros(0.0f, 1.0f);
+        float previous = 0.0f;
+        float largest = 0.0f;
+        for (std::size_t index = 0; index < numSamples; ++index) {
+            const auto progress = static_cast<float>(index) / static_cast<float>(numSamples);
+            const auto amplitude = 0.01f * std::pow(30.0f, progress);  // -40 to -10.5 dBFS
+            const auto value = engine.process(amplitude * std::sin(
+                2.0f * static_cast<float>(M_PI) * 110.0f * static_cast<float>(index)
+                / static_cast<float>(sampleRateHz)));
+            if (index > 0)
+                largest = std::max(largest, std::abs(value - previous));
+            previous = value;
+        }
+        return largest;
+    };
+    const auto withAdaa = maxStep(true);
+    const auto direct = maxStep(false);
+    std::cout << "  yang knee ramp max step: adaa=" << withAdaa << " direct=" << direct << "\n";
+    require(withAdaa < 1.1f * direct, "YANG ADAA spiked while the knee moved");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -2227,6 +2282,8 @@ int main() {
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();
     testYangCarriesAnUpperEvenSeries();
+    testYangKneeFollowsTheProgram();
+    testYangKneeRampKeepsAdaaSmooth();
     testAnalogFinishToggleAppliesLiveAfterAudioStarted();
     testHarmonicGrowthIsBoundedAtHighLevel();
     testHarmonicDensityTracksInputLevel();
