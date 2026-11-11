@@ -141,6 +141,11 @@ constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
 constexpr double kParameterSmoothingSeconds = 0.010;
+// 역린 (Punish): 12 dB more drive into the shapers, taken back off the generated residual so the
+// fundamental does not swell past Auto Gain's -12 dB floor. 18-20 dB left max macros on a -6 dBFS
+// tone 5 dB louder after Auto Gain; 12 dB keeps every measured case within about 1 dB.
+constexpr float kPunishDb = 12.0f;
+const float kPunishGain = std::pow(10.0f, kPunishDb / 20.0f);
 // Digital silence plays back what the engine still holds of the note (its mean and the circuit's coupling
 // capacitor) as a thump of up to tens of ms. Fading the generated part out hides it in the click of the cut.
 constexpr double kSilenceHoldSeconds = 0.0005;
@@ -173,12 +178,39 @@ constexpr float kFluxBlockTimeMs = 120.0f;
 // same envelope: digital silence keeps the envelope at exactly zero, so the
 // finish stays bit-silent even when enabled. Deterministic seed keeps every
 // render reproducible.
+// Tape output stage. Output gain above 0 dB drives a tape curve that fades in by +6 dB and
+// saturates under the 0.8 colour-ceiling knee, so tape, not the ceilings, owns the clipping.
+// Its highs dull as the boosted level rises, the self-erasure loss that reads as tape compression;
+// quiet material skips the lowpass so it keeps its full bandwidth.
+constexpr float kTapeFullGain = 2.0f;
+constexpr float kTapeHeadroom = 0.8f;
+constexpr float kTapeDampedCutoffHz = 7000.0f;
+constexpr float kTapeDampingKnee = 0.25f;
+constexpr float kTapeDampingSpan = 0.75f;
+constexpr float kTapeAttackMs = 5.0f;
+constexpr float kTapeReleaseMs = 150.0f;
 constexpr float kFinishOpenCutoffHz = 18000.0f;
 constexpr float kFinishDampedCutoffHz = 5000.0f;
 constexpr float kFinishNoiseAmplitude = 1.5e-4f; // voiced at Normal's 192 kHz internal rate
 constexpr double kFinishNoiseReferenceRateHz = 192000.0;
 constexpr std::uint32_t kFinishNoiseSeedLeft = 0x1D872B41u;
 constexpr std::uint32_t kFinishNoiseSeedRight = 0x2C19E5F3u;
+
+// K*tanh(x/K) with first-order antiderivative antialiasing: plain tanh at +12 dB output folded
+// to -42 dB in Eco's 2x path. The antiderivative K^2*log(cosh(x/K)) is written overflow-free, and
+// in double: at +24 dB it reaches ~12, where a float difference over a small span is mostly rounding.
+double tapeAntiderivative(double value) noexcept {
+    constexpr double headroom = kTapeHeadroom;
+    const auto u = std::abs(value / headroom);
+    return headroom * headroom * (u + std::log1p(std::exp(-2.0 * u)) - 0.6931471805599453);
+}
+
+float tapeCurve(float value, float previous) noexcept {
+    const auto span = static_cast<double>(value) - static_cast<double>(previous);
+    if (std::abs(span) < 1.0e-6)
+        return kTapeHeadroom * std::tanh(0.5f * (value + previous) / kTapeHeadroom);
+    return static_cast<float>((tapeAntiderivative(value) - tapeAntiderivative(previous)) / span);
+}
 
 float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
@@ -268,6 +300,9 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     sagCoefficient = onePoleLowpassCoefficient(sampleRate, kSagFollowerCutoffHz);
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
     fluxBlockCoefficient = envelopeCoefficient(sampleRate, kFluxBlockTimeMs);
+    tapeAttackCoefficient = envelopeCoefficient(sampleRate, kTapeAttackMs);
+    tapeReleaseCoefficient = envelopeCoefficient(sampleRate, kTapeReleaseMs);
+    tapeDampedCoefficient = onePoleLowpassCoefficient(sampleRate, kTapeDampedCutoffHz);
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
@@ -291,6 +326,7 @@ void Processor::reset() {
         state = ShapingState{};
     levelMatcher.reset();
     sagEnvelope = 0.0f;
+    tapeEnvelope = 0.0f;
     linkedDriveMagnitude = 0.0f;
     driftCacheBlock = std::numeric_limits<std::uint64_t>::max();
     for (std::size_t finishChannel = 0; finishChannel < shapingStates.size(); ++finishChannel)
@@ -332,6 +368,7 @@ void Processor::setParameters(const Parameters& newParameters) {
             outputGainTarget = dbToGain(cachedOutputDb);
         }
         outputGainSmoother.setTarget(outputGainTarget, smoothingSamples);
+        punishSmoother.setTarget(parameters.punish ? kPunishGain : 1.0f, smoothingSamples);
     }
 }
 
@@ -349,6 +386,7 @@ void Processor::initializeSmoothers() noexcept {
     cachedOutputDb = parameters.outputDb;
     outputGainTarget = dbToGain(cachedOutputDb);
     outputGainSmoother.setCurrentAndTarget(outputGainTarget);
+    punishSmoother.setCurrentAndTarget(parameters.punish ? kPunishGain : 1.0f);
     smoothersInitialized = true;
     analogFinish = parameters.analogFinish;
 }
@@ -362,7 +400,8 @@ Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
         yangSmoother.next(),
         inputGainSmoother.next(),
         mixSmoother.next(),
-        outputGainSmoother.next()
+        outputGainSmoother.next(),
+        punishSmoother.next()
     };
 }
 
@@ -378,7 +417,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
     // signal through the output ceiling merely because the drive is high.
     // The driven copy below still receives the full input trim.
     const auto dry = safeInput;
-    const auto driven = multiplyFinite(safeInput, smoothed.inputGain);
+    const auto driven = multiplyFinite(safeInput, smoothed.inputGain * smoothed.punishGain);
     float wet = dry;
     // When the harmonic path is disengaged the engine has no drive signal, so
     // the program tracker keeps running on the driven magnitude instead of
@@ -515,7 +554,7 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         shaping.silenceGain = shaping.silentSamples >= silenceHoldSamples
             ? shaping.silenceGain * silenceFadeCoefficient
             : std::min(1.0f, shaping.silenceGain + silenceRiseStep);
-        const auto saggedResidual = sagGain * shaping.silenceGain * residual;
+        const auto saggedResidual = sagGain * shaping.silenceGain * residual / smoothed.punishGain;
         wet = std::isfinite(saggedResidual) ? dry + saggedResidual : dry;
     }
     return ShapedSample{ dry, wet, driveMagnitude };
@@ -604,10 +643,43 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
         const auto ceilingAmount = std::min(1.0f, kCeilingMacroSlope * std::max(smoothed.yin, smoothed.yang));
-        const auto finishChannel = [smoothed, compensation, ceilingAmount](const ShapedSample& shaped) noexcept {
+        const auto tapeAmount = std::clamp((smoothed.outputGain - 1.0f) / (kTapeFullGain - 1.0f), 0.0f, 1.0f);
+        auto tapeDamping = 0.0f;
+        if (tapeAmount > 0.0f) {
+            // Linked across channels so the damping cannot shift the stereo image.
+            auto level = std::max(std::abs(leftShaped.dry), std::abs(compensation * leftShaped.wet));
+            if (!mono)
+                level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
+            level = std::isfinite(level) ? level * smoothed.outputGain : 0.0f;
+            const auto envelopeCoefficient = level > tapeEnvelope ? tapeAttackCoefficient : tapeReleaseCoefficient;
+            tapeEnvelope = envelopeCoefficient * tapeEnvelope + (1.0f - envelopeCoefficient) * level;
+            if (!std::isfinite(tapeEnvelope))
+                tapeEnvelope = 0.0f;
+            tapeDamping = std::clamp((tapeEnvelope - kTapeDampingKnee) / kTapeDampingSpan, 0.0f, 1.0f);
+        } else {
+            tapeEnvelope = 0.0f;
+        }
+        // Blending by the amount keeps the stage continuous as it engages and exactly linear at 0 dB and below.
+        const auto tape = [this, tapeAmount, tapeDamping](float value, float& state, float& previous) noexcept {
+            if (tapeAmount == 0.0f) {
+                state = value;
+                previous = value;
+                return value;
+            }
+            const auto saturated = tapeCurve(value, previous);
+            previous = value;
+            state = tapeDampedCoefficient * state + (1.0f - tapeDampedCoefficient) * saturated;
+            if (!std::isfinite(state))
+                state = 0.0f;
+            const auto taped = saturated + tapeDamping * (state - saturated);
+            return value + tapeAmount * (taped - value);
+        };
+        const auto finishChannel = [smoothed, compensation, ceilingAmount, &tape](const ShapedSample& shaped,
+                                                                                  ShapingState& state) noexcept {
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
-            const auto outputDry = multiplyFinite(shaped.dry, smoothed.outputGain);
-            const auto outputWet = multiplyFinite(compensatedWet, smoothed.outputGain);
+            const auto outputDry = tape(multiplyFinite(shaped.dry, smoothed.outputGain), state.tapeDry, state.tapeDryInput);
+            const auto outputWet = tape(multiplyFinite(compensatedWet, smoothed.outputGain), state.tapeWet,
+                                        state.tapeWetInput);
             const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
@@ -616,9 +688,9 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             return finalSafetyCeiling(mixed);
         };
 
-        left[index] = finishChannel(leftShaped);
+        left[index] = finishChannel(leftShaped, shapingStates[0]);
         if (!mono)
-            right[index] = finishChannel(rightShaped);
+            right[index] = finishChannel(rightShaped, shapingStates[1]);
     }
 }
 

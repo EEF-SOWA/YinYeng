@@ -22,7 +22,8 @@ flowchart LR
     AF --> PL[Plate/output-stage residual lowpass]
     PL --> S[Stereo power-sag attenuation]
     S --> L[Power-linked Auto Gain]
-    L --> M[Soft ceiling + wet/dry mix + 0.98 safety]
+    L --> TP[Output gain; above 0 dB a tape stage: ADAA 0.8 tanh + level-tracked HF loss]
+    TP --> M[Soft ceiling + wet/dry mix + 0.98 safety]
     M --> H
 ```
 

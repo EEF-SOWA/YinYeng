@@ -1917,7 +1917,8 @@ void testColourCeilingFollowsTheMacros() {
     off.outputDb = 24.0f;
     const auto guarded = peakMagnitude(renderTone(off, toneHz, sampleRateHz, numSamples, amplitude),
                                        warmup, numSamples - warmup);
-    require(guarded >= 0.98f && guarded <= 0.999f, "final safety ceiling no longer bounds a disengaged path");
+    // Output gain above 0 dB now drives the tape stage, which saturates at 0.8 before the safety ceiling.
+    require(guarded >= 0.75f && guarded <= 0.81f, "tape stage no longer bounds a boosted disengaged path");
 
     const auto thirdHarmonic = [&](float yang) {
         yinyeng::Parameters parameters;
@@ -2000,6 +2001,184 @@ void testAnalogFinishNoiseIsProcessingRateInvariant() {
     require(std::abs(normal - 4.41e-5f) < 1.0e-6f, "analog finish noise level moved at the voiced 192 kHz rate");
 }
 
+// 역린 (Punish) renders: a 110 Hz tone through the full processor, reporting
+// the Auto Gain compensation it settled on.
+std::vector<float> renderPunish(yinyeng::Parameters parameters, float amplitude, bool toggleMidway,
+                                float& compensationDb) {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t numSamples = 192000; // Auto Gain glides over ~1 s, so leave it 4 s to settle
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, 512);
+    processor.setParameters(parameters);
+    std::vector<float> left(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        left[index] = amplitude * std::sin(2.0f * static_cast<float>(M_PI) * 110.0f
+                                           * static_cast<float>(index) / sampleRateHz);
+    auto right = left;
+    for (std::size_t start = 0; start < numSamples; start += 512) {
+        if (toggleMidway && start == numSamples / 2 - numSamples / 2 % 512) {
+            parameters.punish = !parameters.punish;
+            processor.setParameters(parameters);
+        }
+        processor.processStereo(left.data() + start, right.data() + start, std::min<std::size_t>(512, numSamples - start));
+    }
+    compensationDb = processor.getAutoGainCompensationDb();
+    return left;
+}
+
+void testPunishDrivesTheHarmonicsHarder() {
+    constexpr std::size_t numSamples = 192000;
+    for (const auto macro : { 0.3f, 1.0f }) {
+        for (const auto amplitude : { 0.125f, 0.5f }) {
+            yinyeng::Parameters parameters;
+            parameters.yin = macro;
+            parameters.yang = macro;
+            float offComp = 0.0f;
+            float onComp = 0.0f;
+            const auto off = renderPunish(parameters, amplitude, false, offComp);
+            parameters.punish = true;
+            const auto on = renderPunish(parameters, amplitude, false, onComp);
+            const auto offDensity = harmonicDensity(off, numSamples * 3 / 4, numSamples / 4, 110.0f, 48000.0f);
+            const auto onDensity = harmonicDensity(on, numSamples * 3 / 4, numSamples / 4, 110.0f, 48000.0f);
+            const auto levelDb = 20.0f * std::log10(rms(on, numSamples * 3 / 4, numSamples / 4)
+                                                    / rms(off, numSamples * 3 / 4, numSamples / 4));
+            const auto onPeak = peakMagnitude(on, numSamples * 3 / 4, numSamples / 4);
+            std::cout << "  punish macro=" << macro << " amp=" << amplitude
+                      << " density off=" << offDensity << " on=" << onDensity
+                      << " comp off=" << offComp << " on=" << onComp << " dB level on-off=" << levelDb
+                      << " dB peak on=" << onPeak << '\n';
+            require(std::isfinite(onPeak) && onPeak <= 0.999f, "punish broke the output ceiling");
+            // Max macros on a -6 dBFS tone pin Auto Gain at its -12 dB floor (INPUT +12 dB does too), and the
+            // pinned gain keeps the wet under the colour ceiling that was adding its harmonics.
+            if (onComp > -11.9f)
+                require(onDensity > offDensity * 1.5f, "punish did not drive the harmonics harder");
+            // Auto Gain may reach its -12 dB floor on hot input, but the result must still
+            // match, or punish reads as a volume jump in an A/B.
+            require(std::abs(levelDb) < 1.5f, "punish changed the auto-gained level");
+        }
+    }
+}
+
+void testPunishSurvivesFullInputDrive() {
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.yang = 1.0f;
+    parameters.inputDb = 24.0f;
+    parameters.autoGain = false;
+    parameters.punish = true;
+    float compensation = 0.0f;
+    const auto output = renderPunish(parameters, 0.9f, false, compensation);
+    for (const auto sample : output)
+        require(std::isfinite(sample) && std::abs(sample) <= 0.999f, "punish at +24 dB input broke the output ceiling");
+}
+
+// The input smoother caches its dB target; a toggle that left the cache untouched did nothing until INPUT moved.
+void testPunishToggleAppliesLive() {
+    constexpr std::size_t numSamples = 192000;
+    yinyeng::Parameters parameters;
+    parameters.yin = 0.5f;
+    parameters.yang = 0.5f;
+    parameters.autoGain = false;
+    float compensation = 0.0f;
+    const auto output = renderPunish(parameters, 0.125f, true, compensation);
+    const auto before = harmonicDensity(output, numSamples / 4, numSamples / 8, 110.0f, 48000.0f);
+    const auto after = harmonicDensity(output, numSamples * 3 / 4, numSamples / 8, 110.0f, 48000.0f);
+    require(after > before * 1.5f, "punish toggled mid-stream did not take effect");
+}
+
+// Tape output stage: output gain above 0 dB saturates and compresses loud material, not quiet material.
+float tapeToneDb(float outputDb, float amplitude, float& thirdHarmonic) {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 375.0f;
+    // Whole periods (128 samples each) so the RMS reference is exact.
+    constexpr std::size_t numSamples = 24064;
+    constexpr std::size_t warmup = 12032;
+    yinyeng::Parameters parameters;
+    parameters.outputDb = outputDb;
+    parameters.autoGain = false;
+    const auto output = renderTone(parameters, toneHz, sampleRateHz, numSamples, amplitude);
+    const auto fundamental = toneMagnitudeHann(output, warmup, numSamples - warmup, toneHz, sampleRateHz);
+    thirdHarmonic = toneMagnitudeHann(output, warmup, numSamples - warmup, 3.0f * toneHz, sampleRateHz) / fundamental;
+    return 20.0f * std::log10(rms(output, warmup, numSamples - warmup) / (amplitude / std::sqrt(2.0f)));
+}
+
+void testOutputGainDrivesTheTapeStage() {
+    float h3 = 0.0f;
+    // At 0 dB the stage is out of the path, so a hot tone below the safety knee passes untouched.
+    const auto unity = tapeToneDb(0.0f, 0.9f, h3);
+    std::cout << "  tape 0 dB level=" << unity << " h3=" << h3 << '\n';
+    require(std::abs(unity) < 1.0e-3f && h3 < 1.0e-5f, "tape stage engaged at 0 dB output");
+    float quietH3 = 0.0f;
+    float loudH3Six = 0.0f;
+    float loudH3Twelve = 0.0f;
+    const auto quiet = tapeToneDb(12.0f, 0.01f, quietH3);
+    const auto loudSix = tapeToneDb(6.0f, 0.5f, loudH3Six);
+    const auto loudTwelve = tapeToneDb(12.0f, 0.5f, loudH3Twelve);
+    std::cout << "  tape quiet +12=" << quiet << " dB h3=" << quietH3 << "  loud +6=" << loudSix << " dB h3=" << loudH3Six
+              << "  loud +12=" << loudTwelve << " dB h3=" << loudH3Twelve << '\n';
+    require(quiet > 11.0f, "tape stage compressed a quiet signal");
+    require(loudSix < 5.0f && loudTwelve < loudSix + 3.0f, "tape stage did not compress a loud signal");
+    require(loudH3Twelve > loudH3Six && loudH3Six > 0.01f, "tape saturation did not grow with output gain");
+}
+
+// Gain of a tone through the tape stage, measured at Eco's 96 kHz internal rate.
+float tapeToneGainDb(float outputDb, float toneHz, float amplitude) {
+    constexpr float sampleRateHz = 96000.0f;
+    constexpr std::size_t numSamples = 96000;
+    constexpr std::size_t warmup = 48000;
+    yinyeng::Parameters parameters;
+    parameters.outputDb = outputDb;
+    parameters.autoGain = false;
+    const auto taped = renderTone(parameters, toneHz, sampleRateHz, numSamples, amplitude);
+    const auto clean = renderTone(yinyeng::Parameters {}, toneHz, sampleRateHz, numSamples, amplitude);
+    return 20.0f * std::log10(toneMagnitudeHann(taped, warmup, numSamples - warmup, toneHz, sampleRateHz)
+                              / toneMagnitudeHann(clean, warmup, numSamples - warmup, toneHz, sampleRateHz));
+}
+
+void testTapeKeepsQuietHighsAndDullsLoudOnes() {
+    for (const auto outputDb : { 3.0f, 6.0f, 12.0f }) {
+        for (const auto toneHz : { 1000.0f, 10000.0f, 15000.0f }) {
+            const auto gain = tapeToneGainDb(outputDb, toneHz, 0.01f);
+            std::cout << "  tape quiet " << toneHz << " Hz +" << outputDb << " dB -> " << gain << " dB\n";
+            // ADAA averages adjacent samples, a known top-octave cost at Eco's rate (reported, not pinned at 15 kHz).
+            if (toneHz <= 10000.0f)
+                require(std::abs(gain - outputDb) < 0.5f, "tape stage changed the level of a quiet tone");
+        }
+    }
+    // Loud material: the highs give up more than the mids, the self-erasure loss of hot tape.
+    const auto loudLow = tapeToneGainDb(12.0f, 1000.0f, 0.5f);
+    const auto loudHigh = tapeToneGainDb(12.0f, 10000.0f, 0.5f);
+    std::cout << "  tape loud +12 dB 1 kHz=" << loudLow << " dB 10 kHz=" << loudHigh << " dB\n";
+    require(loudHigh < loudLow - 2.0f, "tape stage did not dull loud highs");
+}
+
+void testOutputGainRampIntoTapeIsSmooth() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t numSamples = 24000;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    yinyeng::Parameters parameters;
+    parameters.yin = 0.5f;
+    parameters.autoGain = false;
+    processor.setParameters(parameters);
+    std::vector<float> left(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        left[index] = 0.6f * std::sin(2.0f * static_cast<float>(M_PI) * 40.0f * static_cast<float>(index) / sampleRateHz);
+    auto right = left;
+    processor.processStereo(left.data(), right.data(), numSamples / 2);
+    parameters.outputDb = 6.0f;
+    processor.setParameters(parameters);
+    processor.processStereo(left.data() + numSamples / 2, right.data() + numSamples / 2, numSamples / 2);
+    float largestStep = 0.0f;
+    for (std::size_t index = 1; index < numSamples; ++index) {
+        require(std::isfinite(left[index]) && std::abs(left[index]) <= 0.999f, "tape stage broke the output bound");
+        largestStep = std::max(largestStep, std::abs(left[index] - left[index - 1]));
+    }
+    // The 40 Hz tone moves at most ~0.006 per sample at +6 dB and the 10 ms gain ramp adds ~0.001.
+    std::cout << "  tape ramp largest step=" << largestStep << '\n';
+    require(largestStep < 0.01f, "tape stage stepped as output gain ramped up");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -2052,6 +2231,12 @@ int main() {
     testAdaaIsWellConditionedAtTurningPoints();
     testColourCeilingFollowsTheMacros();
     testAnalogFinishNoiseIsProcessingRateInvariant();
+    testOutputGainDrivesTheTapeStage();
+    testOutputGainRampIntoTapeIsSmooth();
+    testTapeKeepsQuietHighsAndDullsLoudOnes();
+    testPunishDrivesTheHarmonicsHarder();
+    testPunishSurvivesFullInputDrive();
+    testPunishToggleAppliesLive();
     std::cout << "PASS: two-macro DSP parameter contract and normalization\n";
     return EXIT_SUCCESS;
 }
