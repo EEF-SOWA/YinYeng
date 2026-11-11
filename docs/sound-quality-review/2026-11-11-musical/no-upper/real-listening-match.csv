@@ -1,0 +1,13 @@
+label,source_basename,source_sha256,start_seconds,duration_seconds,character,match_gain_db,post_match_difference_db,safety_scale
+drums,2 Drums.wav,90e85a82612e3948a494a4e86af10609144a0db05c977849c49dff869323d9bb,60.0,10.0,yin,-2.535017,0.0,1.0
+drums,2 Drums.wav,90e85a82612e3948a494a4e86af10609144a0db05c977849c49dff869323d9bb,60.0,10.0,yang,-0.019943,0.0,1.0
+drums,2 Drums.wav,90e85a82612e3948a494a4e86af10609144a0db05c977849c49dff869323d9bb,60.0,10.0,balanced,-2.125326,-0.0,1.0
+bass,3 Bass.wav,83245d0bdbe75fbdcb8837acb2fb42eb3f17517ccb320141800799f54e9c79f9,60.0,10.0,yin,-2.539825,0.0,1.0
+bass,3 Bass.wav,83245d0bdbe75fbdcb8837acb2fb42eb3f17517ccb320141800799f54e9c79f9,60.0,10.0,yang,-0.033637,-0.0,1.0
+bass,3 Bass.wav,83245d0bdbe75fbdcb8837acb2fb42eb3f17517ccb320141800799f54e9c79f9,60.0,10.0,balanced,-2.14217,-0.0,1.0
+vocal-guide,Aoi Yume guide2.wav,e25ab3f3ac1d80645c977a00a3be3f638e063478901f561d0edfd9f9aea7eab1,30.0,10.0,yin,-5.307623,-0.0,0.969387736
+vocal-guide,Aoi Yume guide2.wav,e25ab3f3ac1d80645c977a00a3be3f638e063478901f561d0edfd9f9aea7eab1,30.0,10.0,yang,-0.221625,0.0,0.969387736
+vocal-guide,Aoi Yume guide2.wav,e25ab3f3ac1d80645c977a00a3be3f638e063478901f561d0edfd9f9aea7eab1,30.0,10.0,balanced,-4.955243,0.0,0.969387736
+personal-mix,SERO_REBOUND_113 Db.wav,e3ff98907977f02d1c65f98e656824815974ef0674652072fadc1a2986cc8155,60.0,10.0,yin,-4.491477,0.0,1.0
+personal-mix,SERO_REBOUND_113 Db.wav,e3ff98907977f02d1c65f98e656824815974ef0674652072fadc1a2986cc8155,60.0,10.0,yang,-0.046805,0.0,1.0
+personal-mix,SERO_REBOUND_113 Db.wav,e3ff98907977f02d1c65f98e656824815974ef0674652072fadc1a2986cc8155,60.0,10.0,balanced,-3.835257,0.0,1.0
