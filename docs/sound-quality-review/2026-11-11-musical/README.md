@@ -30,8 +30,22 @@ guide (30 s), and the SERO Rebound mix (60 s).
 - CPU on a 20 s High render: unchanged on steady tones outside the crossfade, +17% on a tone held
   inside it, and +6% on the drumbus fixture.
 
-The -33/-21 dBFS crossfade points were set on a steady sine's envelope. Where the knee lands on drums
-and vocals is not measured; these packs are where it shows.
+The -33/-21 dBFS crossfade points were set on a steady sine's envelope. The table below shows where the
+hot-knee weight w lands on the excerpts at Input 0 dB. It comes from a 48 kHz model of `shapeChannel`'s
+YANG drive chain and the engine envelope, not the plug-in itself; on sines the model gives w 0 at -36
+dBFS and 0.8 at -18 dBFS, matching the measured H14 gap.
+
+| Excerpt | w = 0 | 0 < w < 1 | w = 1 | mean w |
+|---|---|---|---|---|
+| drums stem | 50% | 50% | 0% | 0.22 |
+| bass stem | 10% | 90% | 0% | 0.22 |
+| vocal guide | 0% | 0% | 100% | 1.00 |
+| SERO mix | 0% | 3% | 97% | 1.00 |
+
+So on a loud mix or vocal the program knee behaves like the fixed 0.02 knee, and `before` and
+`after-knee` should sound alike there. The difference lives on quieter stems, and the thresholds are
+absolute, so Input trim moves them. The renders agree: the `B-yang` difference between `before` and
+`after-knee`, re signal RMS, is -73 dB on the mix, -88 dB on the vocal, -53 dB on drums and -44 dB on bass.
 
 ## What to listen for
 
