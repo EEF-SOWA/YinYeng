@@ -2179,6 +2179,37 @@ void testOutputGainRampIntoTapeIsSmooth() {
     require(largestStep < 0.01f, "tape stage stepped as output gain ramped up");
 }
 
+// YANG's soft full-wave rectifier term carries an upper even series; before it, H4 sat 45 dB and H6
+// 52 dB under H2 at macro 1, -18 dBFS. ADAA must reproduce the direct curve at a low tone, or the
+// rectifier's antiderivatives (F1, F2) disagree with it.
+void testYangCarriesAnUpperEvenSeries() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 220.0f;
+    constexpr std::size_t numSamples = 48000;
+    constexpr std::size_t warmup = 24000;
+    const auto orders = [&](bool antialias) {
+        yinyeng::Parameters parameters;
+        parameters.yang = 1.0f;
+        parameters.autoGain = false;
+        parameters.antialias = antialias;
+        const auto output = renderTone(parameters, toneHz, sampleRateHz, numSamples, 0.125f);
+        std::array<float, 4> db {};
+        const auto h2 = toneMagnitudeHann(output, warmup, numSamples - warmup, 2.0f * toneHz, sampleRateHz);
+        for (int k = 0; k < 4; ++k)
+            db[static_cast<std::size_t>(k)] = 20.0f * std::log10(
+                toneMagnitudeHann(output, warmup, numSamples - warmup, (2.0f * k + 2.0f) * toneHz, sampleRateHz) / h2);
+        return db;
+    };
+    const auto withAdaa = orders(true);
+    const auto direct = orders(false);
+    std::cout << "  yang upper series re H2: H4=" << withAdaa[1] << " H6=" << withAdaa[2] << " H8=" << withAdaa[3]
+              << " dB (direct H4=" << direct[1] << " H6=" << direct[2] << ")\n";
+    require(withAdaa[1] > -30.0f && withAdaa[2] > -45.0f && withAdaa[3] > -55.0f,
+            "YANG lost its upper even series");
+    for (std::size_t k = 1; k < 3; ++k)
+        require(std::abs(withAdaa[k] - direct[k]) < 1.0f, "YANG ADAA disagrees with the direct even curve");
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
@@ -2195,6 +2226,7 @@ int main() {
     testYangDcResponseIsSampleRateInvariant();
     testYinFavorsOddHarmonics();
     testYangFavorsEvenHarmonics();
+    testYangCarriesAnUpperEvenSeries();
     testAnalogFinishToggleAppliesLiveAfterAudioStarted();
     testHarmonicGrowthIsBoundedAtHighLevel();
     testHarmonicDensityTracksInputLevel();
