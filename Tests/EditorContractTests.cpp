@@ -587,6 +587,30 @@ void testUserPresetSelectionSurvivesRefreshAndFactoryReapplies() {
             "re-selecting the previous factory preset after a user recall did not re-apply it");
 }
 
+// A host program change while a user preset owns the browser must release the
+// sentinel; otherwise the browser stays on the user entry indefinitely.
+void testHostProgramChangeReleasesUserPresetSentinel() {
+    YinYengAudioProcessor processor;
+    auto& yinParameter = *processor.parameters.getParameter("yin");
+    yinParameter.setValueNotifyingHost(yinParameter.convertTo0to1(0.9f));
+    processor.saveUserPreset("Mine");
+
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(browser != nullptr, "presetBrowser is missing");
+    browser->setSelectedId(1000, juce::sendNotificationSync);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == 1000, "setup: user preset was not selected");
+
+    const auto hostProgram = (processor.getCurrentProgram() + 1) % processor.getNumPrograms();
+    processor.setCurrentProgram(hostProgram);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == hostProgram + 1,
+            "host program change left the browser stuck on the user preset");
+}
+
 void testMacroPercentOnlyShowsWhileMoving() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
@@ -687,6 +711,7 @@ int main() {
     testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
+    testHostProgramChangeReleasesUserPresetSentinel();
     testMacroPercentOnlyShowsWhileMoving();
     testLevelReadoutsFollowThePeaks();
     testLinkDrivesTheYangKnob();
