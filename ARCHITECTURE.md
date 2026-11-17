@@ -57,7 +57,7 @@ flowchart LR
 ## Oversampling and quality tiers
 
 Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
-stages from the pinned eon-platform eon::Oversampler (v0.1.6-yinyeng2, 4-lane
+stages from the pinned eon-platform eon::Oversampler (v0.1.7, folded 4-accumulator
 half-band FIR;
 eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
 QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
@@ -90,7 +90,7 @@ parameter-level reroute that leaves stored values intact.
 
 ## Dependency contract
 
-- eon-platform is fetched at pinned tag v0.1.6-yinyeng2 (cmake/Platform.cmake,
+- eon-platform is fetched at pinned tag v0.1.7 (cmake/Platform.cmake,
   EON_PLATFORM_REF) and supplies Dsp/Oversampling.h plus the shared DSP
   primitives under Dsp/.
 - chowdsp_wdf is fetched at pinned commit
