@@ -2105,6 +2105,33 @@ float tapeToneDb(float outputDb, float amplitude, float& thirdHarmonic) {
     return 20.0f * std::log10(rms(output, warmup, numSamples - warmup) / (amplitude / std::sqrt(2.0f)));
 }
 
+// Regression: copyProgramStateFrom() omitted the tape follower, so switching
+// quality at a hot output restarted HF damping from zero and brightened the
+// signal for ~150 ms after the crossfade.
+void testQualityTakeoverCarriesTapeEnvelope() {
+    constexpr double sampleRate = 48000.0;
+    constexpr std::size_t block = 128;
+    yinyeng::Parameters hot;
+    hot.outputDb = 12.0f;
+
+    yinyeng::Processor source;
+    source.prepare(sampleRate, block);
+    source.setParameters(hot);
+    std::vector<float> left(block, 0.7f), right(block, 0.7f);
+    for (int i = 0; i < 200; ++i)
+        source.processStereo(left.data(), right.data(), block);
+    const auto expected = source.getTapeEnvelope();
+    require(expected > 0.01f, "test setup did not develop a tape envelope");
+
+    yinyeng::Processor target;
+    target.prepare(sampleRate, block);
+    target.setParameters(hot);
+    require(target.getTapeEnvelope() == 0.0f, "fresh path unexpectedly has a tape envelope");
+    target.copyProgramStateFrom(source);
+    require(std::abs(target.getTapeEnvelope() - expected) < 1.0e-6f,
+            "quality takeover did not carry the tape envelope");
+}
+
 void testOutputGainDrivesTheTapeStage() {
     float h3 = 0.0f;
     // At 0 dB the stage is out of the path, so a hot tone below the safety knee passes untouched.
@@ -2324,6 +2351,7 @@ int main() {
     testAdaaIsWellConditionedAtTurningPoints();
     testColourCeilingFollowsTheMacros();
     testAnalogFinishNoiseIsProcessingRateInvariant();
+    testQualityTakeoverCarriesTapeEnvelope();
     testOutputGainDrivesTheTapeStage();
     testOutputGainRampIntoTapeIsSmooth();
     testTapeKeepsQuietHighsAndDullsLoudOnes();
