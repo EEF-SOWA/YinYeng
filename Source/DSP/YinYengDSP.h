@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace yinyeng {
 
@@ -25,6 +26,8 @@ struct Parameters {
     bool bypass = false;
     // Wave 4 analog finish (dynamic HF damping + gated noise floor).
     bool analogFinish = false;
+    // 역린 (Punish): fixed extra drive into the harmonic branch, made up on its residual; dry untouched.
+    bool punish = false;
     // Antiderivative antialiasing for the analytic YIN/YANG shapers. Leaves
     // the WDF circuit residual and every public parameter untouched.
     bool antialias = true;
@@ -33,11 +36,7 @@ struct Parameters {
 class Processor {
 public:
     Processor();
-    // hostSampleRate distinguishes a real high-rate host from the internal
-    // oversampling rate used by a quality path. When omitted, the processing
-    // rate is treated as the host rate (the standalone DSP/test case).
-    void prepare(double sampleRate, std::size_t maxBlockSize,
-                 double hostSampleRate = 0.0);
+    void prepare(double sampleRate, std::size_t maxBlockSize);
     void reset();
     void setParameters(const Parameters& parameters);
     const Parameters& getParameters() const noexcept { return parameters; }
@@ -64,12 +63,28 @@ public:
         analogFinish = enable;
         parameters.analogFinish = enable;
     }
-    bool getAnalogFinish() const noexcept { return analogFinish; }
 
     // Test hook: gates the wave-2b flux injection so its contribution can
     // be measured in isolation. The integrator and DC-blocker states keep
     // tracking while gated. Not a public parameter.
     void setFluxStageEnabled(bool enable) noexcept { fluxStageEnabled = enable; }
+
+    // Take over the program-tracking state (envelopes, auto gain, DC blockers)
+    // of the audible quality path, so a freshly primed path joins the
+    // crossfade at the same level instead of from silence.
+    void copyProgramStateFrom(const Processor& other) noexcept {
+        levelMatcher.copyStateFrom(other.levelMatcher);
+        for (std::size_t channel = 0; channel < harmonicEngines.size(); ++channel)
+            harmonicEngines[channel].copyStateFrom(other.harmonicEngines[channel]);
+        for (std::size_t channel = 0; channel < shapingStates.size(); ++channel) {
+            shapingStates[channel].fastEnvelope = other.shapingStates[channel].fastEnvelope;
+            shapingStates[channel].slowEnvelope = other.shapingStates[channel].slowEnvelope;
+            shapingStates[channel].lowEnvelope = other.shapingStates[channel].lowEnvelope;
+            shapingStates[channel].fluxDcBlock = other.shapingStates[channel].fluxDcBlock;
+        }
+        sagEnvelope = other.sagEnvelope;
+        linkedDriveMagnitude = other.linkedDriveMagnitude;
+    }
 
 private:
     struct LinearSmoother {
@@ -89,6 +104,7 @@ private:
         float inputGain = 1.0f;
         float mix = 1.0f;
         float outputGain = 1.0f;
+        float punishGain = 1.0f;
     };
 
     struct ShapedSample {
@@ -119,8 +135,13 @@ private:
         // Output-stage bandwidth limit (plate/transformer rolloff) applied
         // to the generated residual only; the dry path stays full-band.
         float plateLowpass = 0.0f;
+        // Low part of the residual, added back once for bass weight; residualSub is the part below it that is left out.
+        float residualLow = 0.0f;
+        float residualSub = 0.0f;
         float fastEnvelope = 0.0f;
         float slowEnvelope = 0.0f;
+        // Envelope of the low band alone; against slowEnvelope it says how much of the input is bass.
+        float lowEnvelope = 0.0f;
         // Wave 2-b transformer flux state: leaky core-flux integrator over the
         // low band plus a DC blocker for its saturated waveform. Zero on reset
         // keeps renders deterministic and digital silence bit-silent.
@@ -131,6 +152,15 @@ private:
         // bit-silent even with the finish enabled.
         float finishLowpass = 0.0f;
         std::uint32_t noiseState = 0;
+        // Tape output stage, one lowpass per branch so dry and wet keep separate paths into the mix.
+        float tapeDry = 0.0f;
+        float tapeWet = 0.0f;
+        // Previous tape input per branch, for the antiderivative-antialiased curve.
+        float tapeDryInput = 0.0f;
+        float tapeWetInput = 0.0f;
+        bool residualAtRest = true;
+        std::uint32_t silentSamples = 0;
+        float silenceGain = 1.0f;
     };
 
     Parameters parameters;
@@ -138,6 +168,9 @@ private:
     std::array<ShapingState, 2> shapingStates;
     LevelMatcher levelMatcher;
     double sampleRate = 48000.0;
+    std::uint32_t silenceHoldSamples = 0;
+    float silenceFadeCoefficient = 0.0f;
+    float silenceRiseStep = 0.0f;
     float lowpassCoefficient = 0.0f;
     // Second-order Butterworth drive pre-filter coefficients, computed in
     // prepare() from the same adaptive cutoff law the one-pole used.
@@ -147,6 +180,8 @@ private:
     float driveLpA1 = 0.0f;
     float driveLpA2 = 0.0f;
     float plateLowpassCoefficient = 0.0f;
+    float lowResidualCoefficient = 0.0f;
+    float subResidualCoefficient = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;
@@ -159,24 +194,34 @@ private:
     float fluxBlockCoefficient = 0.0f;
     std::size_t smoothingSamples = 480;
     bool smoothersInitialized = false;
-    // Power-supply sag: a slow stereo-linked one-pole of the input magnitude
-    // gently attenuates the generated harmonic residual at hot levels, the
-    // way a valve rectifier sags under load. Fixed internal behaviour; no
-    // public parameter, dry path and level matcher untouched.
+    // Power-supply sag: a 120 Hz stereo-linked one-pole follower (time constant
+    // about 1.3 ms) of the input magnitude gently attenuates the generated
+    // harmonic residual at hot levels, the way a valve rectifier sags under
+    // load. Fixed internal behaviour; no public parameter, dry path and level
+    // matcher untouched.
     float sagEnvelope = 0.0f;
+    // Tape output stage (engages above 0 dB output): stereo-linked level envelope and the
+    // one-pole coefficient of its HF damping, precomputed in prepare().
+    float tapeEnvelope = 0.0f;
+    float tapeAttackCoefficient = 0.0f;
+    float tapeReleaseCoefficient = 0.0f;
+    float tapeDampedCoefficient = 0.0f;
     float sagCoefficient = 0.0f;
     // Shared program magnitude for both harmonic engines: the previous
     // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.
     float linkedDriveMagnitude = 0.0f;
     // Cache for the shared thermal-drift evaluation: identical stereo
     // engines count from the same reset point, so the two sinusoids are
-    // evaluated once per sample and supplied to both engines.
-    std::uint64_t driftCacheIndex = 0;
-    float driftCacheValue = 1.0f;
+    // evaluated at 64-sample block edges and interpolated between them.
+    // reset() clears it because the slope also depends on the sample rate.
+    std::uint64_t driftCacheBlock = std::numeric_limits<std::uint64_t>::max();
+    double driftCacheStart = 1.0;
+    double driftCacheStep = 0.0;
     // Wave 4 finish: one-pole coefficient at the open cutoff plus the log
     // ratio toward the damped cutoff, precomputed in prepare().
     float finishOpenCoefficient = 0.0f;
     float finishCutoffLogRatio = 0.0f;
+    float finishNoiseAmplitude = 0.0f;
     bool analogFinish = false;
     bool fluxStageEnabled = true;
     float cachedInputDb = 0.0f;
@@ -188,6 +233,7 @@ private:
     LinearSmoother inputGainSmoother;
     LinearSmoother mixSmoother;
     LinearSmoother outputGainSmoother;
+    LinearSmoother punishSmoother;
 };
 
 } // namespace yinyeng

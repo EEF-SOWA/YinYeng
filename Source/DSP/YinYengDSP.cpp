@@ -78,13 +78,17 @@ float multiplyFinite(float value, float gain) noexcept {
 // make the dry and wet waveforms create a new limiter distortion product.
 constexpr float kCeilingKneeTop = 0.8f;
 constexpr float kCeilingRange = 0.18f; // (asymptote 0.98 - knee) sets slope 1 at the knee
+// Full colour from macro 0.25, below every factory preset (0.28) and the reference grid, so only the disengaged range changes.
+constexpr float kCeilingMacroSlope = 4.0f;
 constexpr float kSafetyKneeTop = 0.98f;
 constexpr float kSafetyRange = 0.019f; // high-headroom final safety asymptote 0.999
 // Plug-in boundary ceiling. The knee sits just under the commercial 0.98
 // limit so in-range material passes untouched; the asymptote lands exactly on
-// 0.98, so only genuine overshoot (downsampler reconstruction or a quality
-// transition blend) is shaped. Reusing the 0.8 colour knee here would run the
-// post-mix signal through the nonlinearity a second time.
+// 0.98. It shapes overshoot (downsampler reconstruction or a quality transition
+// blend) and, with the colour ceiling faded out below macro 0.25, hot program
+// too. It runs at the host rate, so sustained hot tones alias there: accepted so
+// the default instance stays free of the 0.8-knee colour. Reusing that knee here
+// would run the post-mix signal through the nonlinearity a second time.
 constexpr float kBoundaryKneeTop = 0.961f;
 constexpr float kBoundaryRange = 0.019f; // asymptote exactly 0.98
 
@@ -112,20 +116,43 @@ float finalSafetyCeiling(float value) noexcept {
 // generation during transient attacks so drum/pluck impacts stay intact.
 constexpr float kLowpassCutoffHz = 200.0f;
 constexpr float kLowBandGain = 0.72f;
+// Bass weight comes as gain on the generated residual below this corner, not as drive: a lower YIN low cut
+// pushed the hot end of the macro into the H3 null (375 Hz, amp 0.8: H3 -22 dB at 100% fell to -43 dB at 90%),
+// and more YANG low-band drive tipped seven lean-YIN presets to the even family.
+// At 1.5 and above the YIN-vs-YANG separation test fails.
+constexpr float kLowResidualHz = 250.0f;
+constexpr float kLowResidualBoost = 1.2f;
+// The boost leaves out what sits below this corner: a faded note's leftover mean and the coupling capacitor's
+// seconds-long decay live there, and boosting them made that thump 7 dB louder and the tail 1.8 s longer.
+constexpr float kSubResidualHz = 30.0f;
+// The boost follows the bass share of the input. Low residual made by higher notes is their difference tone
+// (1000+1100 Hz gives 100 Hz), and boosting that too muddied chords by 6 dB. Full boost from a 0.5 share
+// (a note under ~350 Hz), none under 0.2 (content over ~1 kHz). 200 Hz sits clear of the slope on purpose:
+// on it a freshly primed quality path read a different share and the switch changed the level.
+constexpr float kBassShareFull = 0.5f;
+constexpr float kBassShareNone = 0.2f;
 // Keep the full-band dry signal intact while gently reducing ultrasonic drive
 // into the nonlinear branch. This lowers folded harmonics and high-frequency
-// intermodulation without dulling the direct path. At higher host sample rates
-// a fixed 12 kHz ceiling would unnecessarily remove audible air before the
-// nonlinear stage, so the cutoff follows the host rate while retaining the
-// proven 12 kHz floor and a conservative 18 kHz ceiling.
-constexpr float kHarmonicDriveLowpassMinimumHz = 12000.0f;
-constexpr float kHarmonicDriveLowpassMaximumHz = 18000.0f;
-constexpr float kHarmonicDriveLowpassReferenceRateHz = 48000.0f;
-constexpr float kHarmonicDriveLowpassRateRatio = 0.125f;
+// intermodulation without dulling the direct path. The cutoff is fixed so every
+// host rate keeps one voicing. 12 kHz left the 14 kHz alias probe 12 dB higher, which capped the residual gain.
+constexpr float kHarmonicDriveLowpassHz = 9000.0f;
+constexpr float kPlateLowpassHz = 18000.0f;
 constexpr float kAttackTimeMs = 3.0f;
 constexpr float kReleaseTimeMs = 60.0f;
 constexpr float kAttackAttenuation = 0.87f;
 constexpr double kParameterSmoothingSeconds = 0.010;
+// 역린 (Punish): 12 dB more drive into the shapers, taken back off the generated residual so the
+// fundamental does not swell past Auto Gain's -12 dB floor. 18-20 dB left max macros on a -6 dBFS
+// tone 5 dB louder after Auto Gain; 12 dB keeps every measured case within about 1 dB.
+constexpr float kPunishDb = 12.0f;
+const float kPunishGain = std::pow(10.0f, kPunishDb / 20.0f);
+// Digital silence plays back what the engine still holds of the note (its mean and the circuit's coupling
+// capacitor) as a thump of up to tens of ms. Fading the generated part out hides it in the click of the cut.
+constexpr double kSilenceHoldSeconds = 0.0005;
+constexpr float kSilenceFadeMs = 1.0f;
+constexpr double kSilenceRiseSeconds = 0.001;
+// Intentionally fast for a sag envelope: the time constant is about 1.3 ms.
+constexpr float kSagFollowerCutoffHz = 120.0f;
 // Wave 2-b transformer-flux low band. A real output transformer integrates
 // the applied voltage (flux phi ~ integral of V dt) and its core saturates on
 // that integral, so 40 Hz sees roughly three times the flux density of
@@ -151,11 +178,39 @@ constexpr float kFluxBlockTimeMs = 120.0f;
 // same envelope: digital silence keeps the envelope at exactly zero, so the
 // finish stays bit-silent even when enabled. Deterministic seed keeps every
 // render reproducible.
+// Tape output stage. Output gain above 0 dB drives a tape curve that fades in by +6 dB and
+// saturates under the 0.8 colour-ceiling knee, so tape, not the ceilings, owns the clipping.
+// Its highs dull as the boosted level rises, the self-erasure loss that reads as tape compression;
+// quiet material skips the lowpass so it keeps its full bandwidth.
+constexpr float kTapeFullGain = 2.0f;
+constexpr float kTapeHeadroom = 0.8f;
+constexpr float kTapeDampedCutoffHz = 7000.0f;
+constexpr float kTapeDampingKnee = 0.25f;
+constexpr float kTapeDampingSpan = 0.75f;
+constexpr float kTapeAttackMs = 5.0f;
+constexpr float kTapeReleaseMs = 150.0f;
 constexpr float kFinishOpenCutoffHz = 18000.0f;
 constexpr float kFinishDampedCutoffHz = 5000.0f;
-constexpr float kFinishNoiseAmplitude = 1.5e-4f;
+constexpr float kFinishNoiseAmplitude = 1.5e-4f; // voiced at Normal's 192 kHz internal rate
+constexpr double kFinishNoiseReferenceRateHz = 192000.0;
 constexpr std::uint32_t kFinishNoiseSeedLeft = 0x1D872B41u;
 constexpr std::uint32_t kFinishNoiseSeedRight = 0x2C19E5F3u;
+
+// K*tanh(x/K) with first-order antiderivative antialiasing: plain tanh at +12 dB output folded
+// to -42 dB in Eco's 2x path. The antiderivative K^2*log(cosh(x/K)) is written overflow-free, and
+// in double: at +24 dB it reaches ~12, where a float difference over a small span is mostly rounding.
+double tapeAntiderivative(double value) noexcept {
+    constexpr double headroom = kTapeHeadroom;
+    const auto u = std::abs(value / headroom);
+    return headroom * headroom * (u + std::log1p(std::exp(-2.0 * u)) - 0.6931471805599453);
+}
+
+float tapeCurve(float value, float previous) noexcept {
+    const auto span = static_cast<double>(value) - static_cast<double>(previous);
+    if (std::abs(span) < 1.0e-6)
+        return kTapeHeadroom * std::tanh(0.5f * (value + previous) / kTapeHeadroom);
+    return static_cast<float>((tapeAntiderivative(value) - tapeAntiderivative(previous)) / span);
+}
 
 float onePoleLowpassCoefficient(double sampleRate, float cutoffHz) noexcept {
     const auto omega = 2.0 * M_PI * static_cast<double>(cutoffHz) / sampleRate;
@@ -194,23 +249,6 @@ float envelopeCoefficient(double sampleRate, float timeMs) noexcept {
     return static_cast<float>(std::exp(-1.0 / (sampleRate * timeSeconds)));
 }
 
-float harmonicDriveCutoff(double processingSampleRate, double hostSampleRate) noexcept {
-    // Do not widen the generated-harmonic band merely because a 48 kHz host
-    // selected an internal 2x/4x quality path. That would spend the extra
-    // bandwidth on alias-prone content and reverse the quality ordering.
-    if (hostSampleRate <= static_cast<double>(kHarmonicDriveLowpassReferenceRateHz)
-        || processingSampleRate > hostSampleRate + 1.0)
-        return kHarmonicDriveLowpassMinimumHz;
-
-    const auto rateDelta = std::max(0.0f,
-                                    static_cast<float>(hostSampleRate)
-                                        - kHarmonicDriveLowpassReferenceRateHz);
-    const auto rateScaled = kHarmonicDriveLowpassMinimumHz
-                          + rateDelta * kHarmonicDriveLowpassRateRatio;
-    return std::clamp(rateScaled, kHarmonicDriveLowpassMinimumHz,
-                      kHarmonicDriveLowpassMaximumHz);
-}
-
 }
 
 Processor::Processor() {
@@ -243,31 +281,36 @@ float Processor::LinearSmoother::next() noexcept {
     return current;
 }
 
-void Processor::prepare(double newSampleRate, std::size_t, double newHostSampleRate) {
+void Processor::prepare(double newSampleRate, std::size_t) {
     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
-    const auto hostSampleRate = newHostSampleRate > 0.0 && std::isfinite(newHostSampleRate)
-        ? newHostSampleRate
-        : sampleRate;
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
-    const auto driveCutoff = harmonicDriveCutoff(sampleRate, hostSampleRate);
-    const auto driveLp = butterworthLowpass(sampleRate, driveCutoff);
+    const auto driveLp = butterworthLowpass(sampleRate, kHarmonicDriveLowpassHz);
     driveLpB0 = driveLp.b0;
     driveLpB1 = driveLp.b1;
     driveLpB2 = driveLp.b2;
     driveLpA1 = driveLp.a1;
     driveLpA2 = driveLp.a2;
-    // The output-stage bandwidth limit sits half an octave above the drive
-    // cutoff: residual hash is trimmed without dulling the audible band.
-    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, driveCutoff * 1.5f);
+    // The output-stage bandwidth limit trims residual hash without dulling the audible band.
+    plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kPlateLowpassHz);
+    lowResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kLowResidualHz);
+    subResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kSubResidualHz);
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
-    sagCoefficient = onePoleLowpassCoefficient(sampleRate, 120.0f);
+    sagCoefficient = onePoleLowpassCoefficient(sampleRate, kSagFollowerCutoffHz);
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
-    fluxBlockCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxBlockTimeMs);
+    fluxBlockCoefficient = envelopeCoefficient(sampleRate, kFluxBlockTimeMs);
+    tapeAttackCoefficient = envelopeCoefficient(sampleRate, kTapeAttackMs);
+    tapeReleaseCoefficient = envelopeCoefficient(sampleRate, kTapeReleaseMs);
+    tapeDampedCoefficient = onePoleLowpassCoefficient(sampleRate, kTapeDampedCutoffHz);
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
+    // White noise spreads over the whole internal band, so an equal in-band floor needs amplitude ~ sqrt(rate).
+    finishNoiseAmplitude = kFinishNoiseAmplitude * static_cast<float>(std::sqrt(sampleRate / kFinishNoiseReferenceRateHz));
+    silenceHoldSamples = static_cast<std::uint32_t>(std::llround(sampleRate * kSilenceHoldSeconds));
+    silenceFadeCoefficient = envelopeCoefficient(sampleRate, kSilenceFadeMs);
+    silenceRiseStep = static_cast<float>(1.0 / (sampleRate * kSilenceRiseSeconds));
     smoothingSamples = std::max<std::size_t>(
         1, static_cast<std::size_t>(std::llround(sampleRate * kParameterSmoothingSeconds)));
     for (auto& engine : harmonicEngines)
@@ -283,7 +326,9 @@ void Processor::reset() {
         state = ShapingState{};
     levelMatcher.reset();
     sagEnvelope = 0.0f;
+    tapeEnvelope = 0.0f;
     linkedDriveMagnitude = 0.0f;
+    driftCacheBlock = std::numeric_limits<std::uint64_t>::max();
     for (std::size_t finishChannel = 0; finishChannel < shapingStates.size(); ++finishChannel)
         shapingStates[finishChannel].noiseState = finishChannel == 0
             ? kFinishNoiseSeedLeft
@@ -323,6 +368,7 @@ void Processor::setParameters(const Parameters& newParameters) {
             outputGainTarget = dbToGain(cachedOutputDb);
         }
         outputGainSmoother.setTarget(outputGainTarget, smoothingSamples);
+        punishSmoother.setTarget(parameters.punish ? kPunishGain : 1.0f, smoothingSamples);
     }
 }
 
@@ -340,6 +386,7 @@ void Processor::initializeSmoothers() noexcept {
     cachedOutputDb = parameters.outputDb;
     outputGainTarget = dbToGain(cachedOutputDb);
     outputGainSmoother.setCurrentAndTarget(outputGainTarget);
+    punishSmoother.setCurrentAndTarget(parameters.punish ? kPunishGain : 1.0f);
     smoothersInitialized = true;
     analogFinish = parameters.analogFinish;
 }
@@ -353,7 +400,8 @@ Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
         yangSmoother.next(),
         inputGainSmoother.next(),
         mixSmoother.next(),
-        outputGainSmoother.next()
+        outputGainSmoother.next(),
+        punishSmoother.next()
     };
 }
 
@@ -369,14 +417,17 @@ Processor::ShapedSample Processor::shapeChannel(float input,
     // signal through the output ceiling merely because the drive is high.
     // The driven copy below still receives the full input trim.
     const auto dry = safeInput;
-    const auto driven = multiplyFinite(safeInput, smoothed.inputGain);
+    const auto driven = multiplyFinite(safeInput, smoothed.inputGain * smoothed.punishGain);
     float wet = dry;
     // When the harmonic path is disengaged the engine has no drive signal, so
     // the program tracker keeps running on the driven magnitude instead of
     // dropping to zero; the linked value stays continuous through a macro ramp.
     float driveMagnitude = std::isfinite(driven) ? std::abs(driven) : 0.0f;
-    if (std::isfinite(driven) && !(smoothed.yin == 0.0f && smoothed.yang == 0.0f)) {
-        auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
+    // With both macros at zero the path is skipped only once its residual has
+    // decayed; skipping at once froze the filters and cut the tail as a step.
+    const auto macrosOff = smoothed.yin == 0.0f && smoothed.yang == 0.0f;
+    auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
+    if (std::isfinite(driven) && !(macrosOff && shaping.residualAtRest)) {
 
         shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * driven;
         if (!std::isfinite(shaping.lowpass))
@@ -390,6 +441,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         shaping.slowEnvelope = rectified > shaping.slowEnvelope
             ? slowEnvelopeAttackCoefficient * shaping.slowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectified
             : envelopeReleaseCoefficient * shaping.slowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
+        const auto rectifiedLow = std::abs(shaping.lowpass);
+        shaping.lowEnvelope = rectifiedLow > shaping.lowEnvelope
+            ? slowEnvelopeAttackCoefficient * shaping.lowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectifiedLow
+            : envelopeReleaseCoefficient * shaping.lowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectifiedLow;
         if (!std::isfinite(shaping.fastEnvelope))
             shaping.fastEnvelope = 0.0f;
         if (!std::isfinite(shaping.slowEnvelope))
@@ -421,7 +476,10 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         // Guarded because the value is shared with the other channel: one
         // non-finite sample here must not poison both engines.
         driveMagnitude = std::isfinite(shapedInput) ? std::abs(shapedInput) : 0.0f;
-        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput);
+        // YANG skips the low cut and attack hold: with them its 100% setting moved a kick by only -54 dB.
+        // The low band sits far below the drive lowpass, so it is restored after that filter.
+        const auto evenInput = safeFiltered + kLowBandGain * shaping.lowpass;
+        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, evenInput);
         auto residual = shapedWet - shapedInput;
 
         // Wave 2-b transformer-flux low band. The low band of the driven signal
@@ -443,6 +501,14 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             shaping.fluxDcBlock = 0.0f;
         if (fluxStageEnabled)
             residual += fluxResidual;
+        shaping.residualLow = lowResidualCoefficient * shaping.residualLow
+                            + (1.0f - lowResidualCoefficient) * residual;
+        shaping.residualSub = subResidualCoefficient * shaping.residualSub
+                            + (1.0f - subResidualCoefficient) * shaping.residualLow;
+        const auto bassShare = shaping.lowEnvelope / std::max(shaping.slowEnvelope, 1.0e-9f);
+        const auto bassBoost = kLowResidualBoost
+            * std::clamp((bassShare - kBassShareNone) / (kBassShareFull - kBassShareNone), 0.0f, 1.0f);
+        residual += bassBoost * (shaping.residualLow - shaping.residualSub);
 
         // Wave 4 analog finish (Parameters::analogFinish; default off skips
         // both stages entirely, preserving bit-identical legacy
@@ -466,13 +532,13 @@ Processor::ShapedSample Processor::shapeChannel(float input,
             auto& rng = shaping.noiseState;
             rng = rng * 1664525u + 1013904223u;
             damped += (static_cast<float>(rng >> 8) / 8388608.0f - 1.0f)
-                    * kFinishNoiseAmplitude * noiseGate;
+                    * finishNoiseAmplitude * noiseGate;
             residual = damped;
         }
 
         // Output-stage bandwidth limit. Real plate/transformer chains stop
         // producing energy far above the audible band, so the generated
-        // residual is rolled off at half an octave over the drive cutoff;
+        // residual is rolled off at 18 kHz;
         // remaining folded hash lands in the same stopband. The dry signal
         // is untouched and digital silence keeps the state at exactly zero.
         shaping.plateLowpass = plateLowpassCoefficient * shaping.plateLowpass
@@ -480,10 +546,15 @@ Processor::ShapedSample Processor::shapeChannel(float input,
         if (!std::isfinite(shaping.plateLowpass))
             shaping.plateLowpass = 0.0f;
         residual = shaping.plateLowpass;
+        shaping.residualAtRest = macrosOff && std::abs(residual) < 1.0e-7f;
 
         // Power-supply sag attenuates the generated harmonic residual only;
         // the dry path stays bit-transparent at any level.
-        const auto saggedResidual = sagGain * residual;
+        shaping.silentSamples = std::abs(driven) < 1.0e-9f ? shaping.silentSamples + 1 : 0;
+        shaping.silenceGain = shaping.silentSamples >= silenceHoldSamples
+            ? shaping.silenceGain * silenceFadeCoefficient
+            : std::min(1.0f, shaping.silenceGain + silenceRiseStep);
+        const auto saggedResidual = sagGain * shaping.silenceGain * residual / smoothed.punishGain;
         wet = std::isfinite(saggedResidual) ? dry + saggedResidual : dry;
     }
     return ShapedSample{ dry, wet, driveMagnitude };
@@ -505,9 +576,10 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         for (auto& engine : harmonicEngines)
             engine.setMacros(smoothed.yin, smoothed.yang);
 
-        // Stereo-linked power-supply sag envelope. A slow one-pole of the
-        // input magnitude gently attenuates the generated harmonic residual
-        // at hot sustained levels, reproducing valve-rectifier compression.
+        // Stereo-linked power-supply sag envelope. A 120 Hz one-pole follower
+        // (time constant about 1.3 ms) of the input magnitude gently attenuates
+        // the generated harmonic residual at hot levels, reproducing
+        // valve-rectifier compression.
         const auto safeLeft = std::isfinite(left[index]) ? std::abs(left[index]) : 0.0f;
         const auto safeRight = mono ? safeLeft
             : (std::isfinite(right[index]) ? std::abs(right[index]) : 0.0f);
@@ -525,19 +597,27 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             engine.setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
 
         // Shared thermal-drift evaluation: in stereo both engines count from
-        // the same reset point, so one sin pair per sample feeds both. An
-        // engine whose counter diverged gets a key that cannot match and
-        // evaluates its own drift, preserving per-counter behaviour. Mono
-        // runs only engine 0, so the idle engine is not supplied (its stale
-        // index would otherwise evict the cache every sample).
+        // the same reset point, so one evaluation feeds both. The 7-19 s
+        // drift is linear to float precision across 64 samples, so the sin
+        // pairs run at the block edges and the samples between interpolate.
+        // Mono runs only engine 0, so the idle engine is not supplied (its
+        // stale index would otherwise evict the cache every sample).
+        constexpr std::uint64_t kDriftBlockSamples = 64;
         for (std::size_t channel = 0; channel < (mono ? 1u : 2u); ++channel) {
             auto& engine = harmonicEngines[channel];
             const auto index = engine.nextDriftIndex();
-            if (index != driftCacheIndex) {
-                driftCacheValue = HarmonicEngine::evaluateDrift(index, sampleRate);
-                driftCacheIndex = index;
+            const auto block = index / kDriftBlockSamples;
+            if (block != driftCacheBlock) {
+                const auto start = block * kDriftBlockSamples;
+                driftCacheStart = HarmonicEngine::evaluateDrift(start, sampleRate);
+                driftCacheStep = (static_cast<double>(HarmonicEngine::evaluateDrift(start + kDriftBlockSamples,
+                                                                                   sampleRate))
+                                  - driftCacheStart)
+                               / static_cast<double>(kDriftBlockSamples);
+                driftCacheBlock = block;
             }
-            engine.supplyDrift(index, driftCacheValue);
+            const auto offset = static_cast<double>(index - block * kDriftBlockSamples);
+            engine.supplyDrift(index, static_cast<float>(driftCacheStart + driftCacheStep * offset));
         }
 
         const auto leftShaped = shapeChannel(left[index], 0, smoothed, sagGain);
@@ -562,21 +642,55 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         levelMatcher.observeEnergy(linkedDryPower, linkedWetPower);
         const auto compensation = levelMatcher.processGain(parameters.autoGain);
 
-        const auto finishChannel = [smoothed, compensation](const ShapedSample& shaped) noexcept {
+        const auto ceilingAmount = std::min(1.0f, kCeilingMacroSlope * std::max(smoothed.yin, smoothed.yang));
+        const auto tapeAmount = std::clamp((smoothed.outputGain - 1.0f) / (kTapeFullGain - 1.0f), 0.0f, 1.0f);
+        auto tapeDamping = 0.0f;
+        if (tapeAmount > 0.0f) {
+            // Linked across channels so the damping cannot shift the stereo image.
+            auto level = std::max(std::abs(leftShaped.dry), std::abs(compensation * leftShaped.wet));
+            if (!mono)
+                level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
+            level = std::isfinite(level) ? level * smoothed.outputGain : 0.0f;
+            const auto envelopeCoefficient = level > tapeEnvelope ? tapeAttackCoefficient : tapeReleaseCoefficient;
+            tapeEnvelope = envelopeCoefficient * tapeEnvelope + (1.0f - envelopeCoefficient) * level;
+            if (!std::isfinite(tapeEnvelope))
+                tapeEnvelope = 0.0f;
+            tapeDamping = std::clamp((tapeEnvelope - kTapeDampingKnee) / kTapeDampingSpan, 0.0f, 1.0f);
+        } else {
+            tapeEnvelope = 0.0f;
+        }
+        // Blending by the amount keeps the stage continuous as it engages and exactly linear at 0 dB and below.
+        const auto tape = [this, tapeAmount, tapeDamping](float value, float& state, float& previous) noexcept {
+            if (tapeAmount == 0.0f) {
+                state = value;
+                previous = value;
+                return value;
+            }
+            const auto saturated = tapeCurve(value, previous);
+            previous = value;
+            state = tapeDampedCoefficient * state + (1.0f - tapeDampedCoefficient) * saturated;
+            if (!std::isfinite(state))
+                state = 0.0f;
+            const auto taped = saturated + tapeDamping * (state - saturated);
+            return value + tapeAmount * (taped - value);
+        };
+        const auto finishChannel = [smoothed, compensation, ceilingAmount, &tape](const ShapedSample& shaped,
+                                                                                  ShapingState& state) noexcept {
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
-            const auto outputDry = multiplyFinite(shaped.dry, smoothed.outputGain);
-            const auto outputWet = multiplyFinite(compensatedWet, smoothed.outputGain);
-            const auto limitedWet = softCeiling(outputWet);
+            const auto outputDry = tape(multiplyFinite(shaped.dry, smoothed.outputGain), state.tapeDry, state.tapeDryInput);
+            const auto outputWet = tape(multiplyFinite(compensatedWet, smoothed.outputGain), state.tapeWet,
+                                        state.tapeWetInput);
+            const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
-            // guard. At Mix=1 it is transparent after the wet colour ceiling;
-            // at Mix<1 it avoids making dry+wet interaction the main colour.
+            // guard. At Mix=1 it is transparent once the wet colour ceiling is
+            // fully in; at Mix<1 it avoids making dry+wet interaction the main colour.
             return finalSafetyCeiling(mixed);
         };
 
-        left[index] = finishChannel(leftShaped);
+        left[index] = finishChannel(leftShaped, shapingStates[0]);
         if (!mono)
-            right[index] = finishChannel(rightShaped);
+            right[index] = finishChannel(rightShaped, shapingStates[1]);
     }
 }
 

@@ -9,6 +9,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <thread>
 #include <vector>
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
@@ -16,6 +17,12 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 struct PluginTestAccess {
     static juce::ValueTree validatedState(const YinYengAudioProcessor& processor, const juce::ValueTree& state) {
         return processor.validatedState(state);
+    }
+    static yinyeng::Parameters currentParameters(const YinYengAudioProcessor& processor) {
+        return processor.currentParameters();
+    }
+    static void flushAsyncHostSync(YinYengAudioProcessor& processor) {
+        processor.handleUpdateNowIfNeeded();
     }
     static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
     static int pendingQuality(const YinYengAudioProcessor& processor) { return processor.pendingQuality; }
@@ -35,8 +42,8 @@ struct PluginTestAccess {
         const auto& path = *processor.qualityPaths[static_cast<std::size_t>(quality)];
         return path.silentInputSamples > path.silenceTailSamples;
     }
-    static std::pair<float, float> equalPowerGains(float fraction) {
-        return YinYengAudioProcessor::equalPowerGains(fraction);
+    static std::pair<float, float> crossfadeGains(float fraction) {
+        return YinYengAudioProcessor::crossfadeGains(fraction);
     }
     static float renderQualityPathSilence(YinYengAudioProcessor& processor, int quality, int numSamples) {
         constexpr int blockSize = 128;
@@ -70,7 +77,7 @@ void require(bool condition, const char* message) {
 void testExactPublicHostParameterIds() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const std::vector<juce::String> expected {
-        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link"
+        "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish"
     };
     const auto& actual = processor->getParameters();
 
@@ -140,6 +147,26 @@ void testFactoryProgramApi() {
             "factory program did not apply its Yin value");
 }
 
+void testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    const auto factoryPresets = yinyeng::presets::all();
+    YinYengAudioProcessor processor;
+    std::thread audioThread([&processor] {
+        processor.setCurrentProgram(5);
+    });
+    audioThread.join();
+    const auto immediate = PluginTestAccess::currentParameters(processor);
+    require(std::abs(immediate.yin - factoryPresets[5].yin) < 1.0e-6f,
+            "non-message-thread program change did not update DSP parameters immediately");
+    const auto* deferredYin = processor.parameters.getRawParameterValue("yin");
+    require(deferredYin != nullptr && std::abs(deferredYin->load() - factoryPresets[5].yin) > 1.0e-3f,
+            "host notification was not deferred off the message thread");
+    PluginTestAccess::flushAsyncHostSync(processor);
+    const auto* rawYin = processor.parameters.getRawParameterValue("yin");
+    require(rawYin != nullptr && std::abs(rawYin->load() - factoryPresets[5].yin) < 1.0e-6f,
+            "deferred host/APVTS sync did not update raw parameter value on the message thread");
+}
+
 void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
     std::unique_ptr<juce::AudioProcessor> source(createPluginFilter());
     source->setCurrentProgram(7);
@@ -152,6 +179,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
     setParameter(*source, "quality", 2.0f);
     setParameter(*source, "analogFinish", 1.0f);
     setParameter(*source, "bypass", 1.0f);
+    setParameter(*source, "punish", 1.0f);
 
     juce::MemoryBlock stateData;
     source->getStateInformation(stateData);
@@ -161,7 +189,7 @@ void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
 
     std::unique_ptr<juce::AudioProcessor> restored(createPluginFilter());
     restored->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
-    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link" }) {
+    for (const auto& id : { "yin", "yang", "input", "mix", "output", "autoGain", "quality", "analogFinish", "bypass", "link", "punish" }) {
         const auto& expected = parameterWithId(*source, id);
         const auto& actual = parameterWithId(*restored, id);
         require(std::abs(expected.getValue() - actual.getValue()) < 1.0e-6f,
@@ -421,6 +449,7 @@ void testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue() {
 void testBoolParametersSnapFractionalHostValues() {
     YinYengAudioProcessor processor;
     auto& autoGain = parameterWithId(processor, "autoGain");
+    require(autoGain.getValue() == 0.0f && autoGain.getDefaultValue() == 0.0f, "Auto Gain does not start off");
     autoGain.setValueNotifyingHost(0.758133f);
     require(autoGain.getValue() == 1.0f, "autoGain kept a fractional host value");
     autoGain.setValueNotifyingHost(0.25f);
@@ -900,7 +929,14 @@ void testQueuedQualityCompletionAndCancellation() {
     require(PluginTestAccess::activeQuality(queuedState) == 0
                 && !PluginTestAccess::isCrossfading(queuedState),
             "Eco did not complete after queued High");
-    const auto normalReference = renderStaticQuality(1, 14, 14000.0f);
+    // Reference: the same Eco -> Normal switch with no High request at all. A
+    // cancelled queue must leave exactly that trajectory audible.
+    auto referenceProcessor = makePreparedQualityProcessor(0);
+    std::vector<float> normalReference(14 * 128);
+    for (int blockIndex = 0; blockIndex < 14; ++blockIndex) {
+        if (blockIndex == 1) setParameter(*referenceProcessor, "quality", 1.0f);
+        renderToneBlock(*referenceProcessor, blockIndex, normalReference, 14000.0f);
+    }
     auto cancellationProcessor = makePreparedQualityProcessor(0);
     std::vector<float> cancellationOutput(14 * 128);
     for (int blockIndex = 0; blockIndex < 14; ++blockIndex) {
@@ -1078,13 +1114,162 @@ void testLongSilenceSkipsDspAndResumes() {
     require(!PluginTestAccess::isSkippingSilence(concrete, 1), "tone did not end the silence skip");
 }
 
-void testQualityTransitionUsesLiteralEqualPowerGains() {
-    const auto [from, to] = PluginTestAccess::equalPowerGains(0.5f);
-    require(std::abs(from - std::sqrt(0.5f)) < 1.0e-6f
-                && std::abs(to - std::sqrt(0.5f)) < 1.0e-6f,
-            "quality transition midpoint is not literal equal-power");
-    require(std::abs(from * from + to * to - 1.0f) < 1.0e-6f,
-            "quality transition gains do not preserve power");
+// A host may stop calling the plug-in once the reported tail has passed, so the
+// tail must outlast the decay to the -100 dBFS level the silence skip also uses.
+// This is the measured worst case: 40 Hz at +24 dB input, 6.56 s to -100 dBFS.
+void testReportedTailCoversTheDecay() {
+    constexpr int blockSize = 128;
+    for (const auto& [quality, sampleRate] : { std::pair { 1, 48000.0 }, std::pair { 2, 96000.0 } }) {
+        auto processor = makePreparedQualityProcessor(quality, sampleRate);
+        setParameter(*processor, "input", 24.0f);
+        const auto toneSamples = static_cast<int>(3.0 * sampleRate);
+        const auto tailSamples = static_cast<int>(processor->getTailLengthSeconds() * sampleRate);
+        const auto endSamples = toneSamples + tailSamples + static_cast<int>(0.5 * sampleRate);
+        juce::MidiBuffer midi;
+        float peakPastTail = 0.0f;
+        for (int position = 0; position < endSamples; position += blockSize) {
+            juce::AudioBuffer<float> block(2, blockSize);
+            for (int sample = 0; sample < blockSize; ++sample) {
+                const auto index = position + sample;
+                const auto value = index < toneSamples
+                    ? 0.98f * static_cast<float>(std::sin(2.0 * M_PI * 40.0 * index / sampleRate))
+                    : 0.0f;
+                block.setSample(0, sample, value);
+                block.setSample(1, sample, value);
+            }
+            processor->processBlock(block, midi);
+            if (position >= toneSamples + tailSamples)
+                peakPastTail = juce::jmax(peakPastTail, block.getMagnitude(0, blockSize));
+        }
+        require(peakPastTail < 1.0e-5f, "output is still above -100 dBFS past the reported tail");
+    }
+}
+
+// Renders a sine through a processor and returns the left output. change()
+// runs before every block so a test can automate parameters by time.
+template <typename Change>
+std::vector<float> renderSine(juce::AudioProcessor& processor, double sampleRate, double frequencyHz,
+                              float amplitude, double seconds, Change change) {
+    constexpr int blockSize = 128;
+    const auto blocks = static_cast<int>(seconds * sampleRate / blockSize);
+    std::vector<float> output(static_cast<std::size_t>(blocks * blockSize));
+    juce::MidiBuffer midi;
+    for (int blockIndex = 0; blockIndex < blocks; ++blockIndex) {
+        change(blockIndex * blockSize);
+        juce::AudioBuffer<float> block(2, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample) {
+            const auto n = static_cast<double>(blockIndex * blockSize + sample);
+            const auto value = amplitude * static_cast<float>(std::sin(2.0 * M_PI * frequencyHz * n / sampleRate));
+            block.setSample(0, sample, value);
+            block.setSample(1, sample, value);
+        }
+        processor.processBlock(block, midi);
+        std::copy(block.getReadPointer(0), block.getReadPointer(0) + blockSize,
+                  output.begin() + blockIndex * blockSize);
+    }
+    return output;
+}
+
+double rmsOf(const std::vector<float>& signal, std::size_t first, std::size_t count) {
+    double energy = 0.0;
+    for (std::size_t index = first; index < first + count; ++index)
+        energy += static_cast<double>(signal[index]) * signal[index];
+    return std::sqrt(energy / static_cast<double>(count));
+}
+
+// A freshly primed quality path used to start its envelopes and auto gain
+// from zero and entered up to +7.8 dB hot for two seconds; the equal-power
+// fade added +3 dB on top. The switched output must track a steady path.
+void testQualitySwitchKeepsTheLevel() {
+    const auto make = [](int quality) {
+        std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+        setParameter(*processor, "yin", 1.0f);
+        setParameter(*processor, "yang", 1.0f);
+        setParameter(*processor, "mix", 1.0f);
+        setParameter(*processor, "autoGain", 1.0f);
+        setParameter(*processor, "input", 12.0f);
+        setParameter(*processor, "quality", static_cast<float>(quality));
+        processor->prepareToPlay(48000.0, 128);
+        return processor;
+    };
+    constexpr int switchAt = 563 * 128; // ~1.5 s, on a block boundary so the switch happens
+    auto switched = make(1);
+    auto steady = make(2);
+    const auto output = renderSine(*switched, 48000.0, 200.0, 0.25f, 1.8,
+                                   [&](int sample) { if (sample == switchAt) setParameter(*switched, "quality", 2.0f); });
+    const auto reference = renderSine(*steady, 48000.0, 200.0, 0.25f, 1.8, [](int) {});
+    for (const auto [first, count] : { std::pair<int, int> { switchAt, 720 }, std::pair<int, int> { switchAt + 2400, 4800 } }) {
+        const auto db = 20.0 * std::log10(rmsOf(output, static_cast<std::size_t>(first), static_cast<std::size_t>(count))
+                                          / rmsOf(reference, static_cast<std::size_t>(first), static_cast<std::size_t>(count)));
+        require(std::abs(db) < 0.5, "a quality switch changed the output level");
+    }
+}
+
+// Both macros reaching exactly zero used to stop the harmonic path at once,
+// freezing its filters and cutting the residual as a step (and restarting it
+// as one). Automating a macro to zero and back must stay as smooth as steady play.
+void testMacroToZeroAndBackIsClickFree() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    setParameter(*processor, "yin", 0.0f);
+    setParameter(*processor, "yang", 1.0f);
+    setParameter(*processor, "mix", 1.0f);
+    setParameter(*processor, "autoGain", 0.0f);
+    setParameter(*processor, "input", 12.0f);
+    setParameter(*processor, "quality", 1.0f);
+    processor->prepareToPlay(48000.0, 128);
+    const auto output = renderSine(*processor, 48000.0, 100.0, 0.25f, 1.5, [&](int sample) {
+        if (sample == 24064) setParameter(*processor, "yang", 0.0f);
+        if (sample == 48128) setParameter(*processor, "yang", 1.0f);
+    });
+    const auto curvature = [&](std::size_t first, std::size_t last) {
+        float worst = 0.0f;
+        for (std::size_t n = first; n < last; ++n)
+            worst = juce::jmax(worst, std::abs(output[n] - 2.0f * output[n - 1] + output[n - 2]));
+        return worst;
+    };
+    const auto steady = curvature(9600, 21600);
+    require(curvature(24064, 36000) < steady * 3.0f, "turning the last macro off produced a step");
+    require(curvature(48128, 60000) < steady * 3.0f, "turning a macro back on produced a step");
+}
+
+// The oversampler round trip is fractional (46.5 / 50.75 samples); only its
+// integer part used to be compensated, so the processed path ran up to half a
+// sample early against the latency the host compensates for.
+void testProcessedPathMatchesReportedLatency() {
+    for (const auto sampleRate : { 44100.0, 48000.0, 96000.0 }) {
+        for (int quality = 0; quality < 3; ++quality) {
+            std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+            setParameter(*processor, "yin", 0.0f);
+            setParameter(*processor, "yang", 0.0f);
+            setParameter(*processor, "mix", 1.0f);
+            setParameter(*processor, "autoGain", 0.0f);
+            setParameter(*processor, "quality", static_cast<float>(quality));
+            processor->prepareToPlay(sampleRate, 128);
+            constexpr double period = 48.0;
+            const auto output = renderSine(*processor, sampleRate, sampleRate / period, 0.25f, 0.3, [](int) {});
+            // Phase of the output against the input sine over whole periods.
+            double re = 0.0, im = 0.0;
+            const auto count = static_cast<std::size_t>(period) * 100;
+            for (std::size_t n = output.size() - count; n < output.size(); ++n) {
+                const auto phase = 2.0 * M_PI * static_cast<double>(n) / period;
+                re += output[n] * std::sin(phase);
+                im += output[n] * std::cos(phase);
+            }
+            const auto measured = std::fmod(-std::atan2(im, re) / (2.0 * M_PI) * period + 2.0 * period, period);
+            const auto expected = std::fmod(static_cast<double>(processor->getLatencySamples()), period);
+            const auto error = std::remainder(measured - expected, period);
+            require(std::abs(error) < 0.02, "processed path delay differs from the reported latency");
+        }
+    }
+}
+
+void testQualityTransitionGainsSumToUnity() {
+    // The two quality paths are correlated copies of one program, so the fade
+    // must keep amplitude (not power) constant.
+    for (const auto fraction : { 0.0f, 0.25f, 0.5f, 0.9f, 1.0f }) {
+        const auto [from, to] = PluginTestAccess::crossfadeGains(fraction);
+        require(std::abs(from + to - 1.0f) < 1.0e-6f, "quality transition gains do not sum to one");
+    }
 }
 
 void testQualityTransitionPrimingIsBounded() {
@@ -1399,7 +1584,7 @@ int main() {
     testRapidQualityReversal();
     testLargeBlocksAreProcessedInPreparedSizeChunks();
     testEcoDoesNotContinuouslyRunHigherQualityPaths();
-    testQualityTransitionUsesLiteralEqualPowerGains();
+    testQualityTransitionGainsSumToUnity();
     testQualityTransitionPrimingIsBounded();
     testQualityModesRemainFiniteAcrossHostMatrices();
     testPluginBoundaryCeilingContainsDownsamplerOvershoot();
@@ -1410,6 +1595,11 @@ int main() {
     testOversamplingAdaptsStagesToHostRate();
     testQualitySwitchingStaysBoundedAtHighHostRate();
     testLongSilenceSkipsDspAndResumes();
+    testReportedTailCoversTheDecay();
+    testQualitySwitchKeepsTheLevel();
+    testMacroToZeroAndBackIsClickFree();
+    testProcessedPathMatchesReportedLatency();
+    testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

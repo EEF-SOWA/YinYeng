@@ -26,6 +26,9 @@ constexpr float kBiasGlideMs = 25.0f;
 // ADAA safety cutoff: below this step the divided difference is numerically
 // meaningless, so the direct residual is used instead.
 constexpr float kAdaaSafetyCutoff = 1.0e-6f;
+// Below this tanh-domain step the interval mean has a closed series form that
+// needs no antiderivative or division; its truncation error stays under -120 dB.
+constexpr float kTanhSeriesMaxSpan = 0.125f;
 
 // ADAA-2 conditioning guards.
 //
@@ -49,8 +52,43 @@ constexpr double kAdaa2OutputBound = 2.5;
 // in double: the ADAA-2 three-point stencil amplifies rounding error.
 // Odd residual 0.75 t^3 + 0.25 t^5 -> F1 = 0.1875 t^4 + t^6 / 24
 //                                  -> F2 = 0.0375 t^5 + t^7 / 168.
-// Even residual 1.5 t^2 + 0.5 t^4 -> F1 = 0.5 t^3 + 0.1 t^5
-//                                 -> F2 = 0.125 t^4 + t^6 / 60.
+// Even residual kEvenPoly (1.5 t^2 + 0.5 t^4) + kEvenUpper u(t)
+//   -> F1 = kEvenPoly (0.5 t^3 + 0.1 t^5) + kEvenUpper U1(t)
+//   -> F2 = kEvenPoly (0.125 t^4 + t^6 / 60) + kEvenUpper U2(t).
+// The polynomial alone left YANG with almost no upper series (H4 45 dB, H6 52 dB under H2 at macro 1,
+// -18 dBFS): its t^4 term falls with amplitude^2. The soft full-wave rectifier u carries the |sin|
+// series (H4 -14, H6 -21 dB re H2) above its knee and is quadratic below it, so the knee sets how
+// far down in level the upper series reaches. A fixed 0.08 knee kept quiet passages clean but left
+// H14/H16 at -92/-95 dBc at macro 1, -18 dBFS; a fixed 0.02 knee lifted them to -74/-77 but put quiet
+// H2 (macro 0.5, -36 dBFS) 8 dB higher, flattening the level law. So the knee follows the program:
+// the residual crossfades from the 0.08 form to the 0.02 form by w from the program envelope.
+// ADAA is linear in the residual, so each form keeps its own fixed-curve ADAA history and w only
+// mixes their outputs; a knee that moved inside one ADAA history would divide antiderivatives
+// of two different curves. Below 0.02 the series stops growing (|t| falls as 1/k^2). A smaller
+// polynomial share cost a hot 55 Hz bass note its H2 (testBassNotesCarryTheirLowHarmonics).
+constexpr double kEvenUpper = 0.25;
+constexpr double kEvenPoly = 0.7;
+constexpr double kEvenKnee = 0.08;
+constexpr double kEvenKneeHot = 0.02;
+// Program envelope where the hot knee starts and is fully in: -33 and -21 dBFS (it reads under a sine peak).
+constexpr float kHotKneeStart = 0.0224f;
+constexpr float kHotKneeFull = 0.0891f;
+
+// Soft full-wave rectifier sqrt(t^2 + e^2) - e: even, zero at t = 0, |u| < 1 on [-1, 1].
+double evenUpper(double t, double e) noexcept {
+    return std::sqrt(t * t + e * e) - e;
+}
+
+double evenUpperFirst(double t, double e) noexcept {
+    const auto root = std::sqrt(t * t + e * e);
+    return 0.5 * (t * root + e * e * std::asinh(t / e)) - e * t;
+}
+
+double evenUpperSecond(double t, double e) noexcept {
+    const auto root = std::sqrt(t * t + e * e);
+    return 0.5 * (root * root * root / 3.0 + e * e * (t * std::asinh(t / e) - root)) - 0.5 * e * t * t;
+}
+
 double adaaOddFirstAntiderivative(double t) noexcept {
     const auto t2 = t * t;
     return 0.1875 * t2 * t2 + (t2 * t2 * t2) / 24.0;
@@ -64,12 +102,12 @@ double adaaOddSecondAntiderivative(double t) noexcept {
 
 double adaaEvenFirstAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return 0.5 * t2 * t + 0.1 * t2 * t2 * t;
+    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t, kEvenKnee);
 }
 
 double adaaEvenSecondAntiderivative(double t) noexcept {
     const auto t2 = t * t;
-    return 0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0;
+    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t, kEvenKnee);
 }
 
 // The residuals themselves, in double, used only for the centroid evaluation
@@ -82,14 +120,32 @@ double adaaOddResidual(double t) noexcept {
 
 double adaaEvenResidual(double t) noexcept {
     const auto t2 = t * t;
-    return 1.5 * t2 + 0.5 * t2 * t2;
+    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKnee);
+}
+
+// The same even residual with the hot knee, and its antiderivatives.
+double evenHotResidual(double t) noexcept {
+    const auto t2 = t * t;
+    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKneeHot);
+}
+
+double evenHotFirst(double t) noexcept {
+    const auto t2 = t * t;
+    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t, kEvenKneeHot);
+}
+
+double evenHotSecond(double t) noexcept {
+    const auto t2 = t * t;
+    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t, kEvenKneeHot);
 }
 
 // Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
-// |t| - ln 2 + log1p(e^-2|t|) so hot input gains cannot overflow cosh.
-float adaaLogCosh(float t) noexcept {
+// |t| - ln 2 + log1p(e^-2|t|) so hot input gains cannot overflow cosh. In
+// double: ADAA divides its difference by steps down to 1e-6, and float
+// rounding of F there produced single-sample spikes up to -40 dBFS.
+double adaaLogCosh(double t) noexcept {
     const auto a = std::abs(t);
-    return a - 0.69314718055994531f + std::log1p(std::exp(-2.0f * a));
+    return a - 0.69314718055994531 + std::log1p(std::exp(-2.0 * a));
 }
 
 // Wave 3 grid-conduction bias memory. When a triode's grid is driven
@@ -165,6 +221,9 @@ constexpr float kFundCompScale = static_cast<float>(YINYENG_COMP_SCALE);
 // rising edges, fast enough to settle inside the steady-state measurement
 // warmups the contracts use (~170 ms at 48 kHz).
 constexpr float kFundCompCalMs = 150.0f;
+// The peak follower's release is a sawtooth between peaks; on the compensation it became sidebands of the fundamental.
+// Short on purpose: its slower ripple gives low notes part of YIN's H3, which 10 ms cut by 15 dB at 55 Hz.
+constexpr float kPeakSmoothMs = 0.3f;
 // Bounds on the tracked measured/analytic ratio. The upper clamp keeps the
 // analytic term strictly a fallback — where the measured envelope reads
 // higher than the sine model (clipped xOdd carries harmonics, so its RMS
@@ -188,11 +247,7 @@ constexpr float kFundCompCalMax = 1.0f;
 // than 1/kFundCompScale: the measured envelope reads a few percent over the
 // pure fundamental once xOdd carries harmonics, and the analytic predictor
 // must stay the fast lower bound rather than the steady-state winner.
-// Exposed as a build knob for tuning sweeps.
-#ifndef YINYENG_ANALYTIC_DERATE
-#define YINYENG_ANALYTIC_DERATE 0.80f
-#endif
-constexpr float kAnalyticDerate = static_cast<float>(YINYENG_ANALYTIC_DERATE);
+constexpr float kAnalyticDerate = 0.80f;
 
 // Analytic describing function of the drive tanh: the fundamental amplitude
 // of tanh(u * sin θ), fit as a saturating rational with the correct limits
@@ -225,12 +280,13 @@ constexpr float kAnalyticDerate = static_cast<float>(YINYENG_ANALYTIC_DERATE);
 // divided difference of R in x directly.
 constexpr float kTriodeAdaaDrive = kTriodeSatDrive;
 
-inline float triodeLogCoshHalf(float t, float c) noexcept {
+inline double triodeLogCoshHalf(double t, double c) noexcept {
     // |t +- c| stays below ~3 for every supported input and bias, so the
-    // plain log-cosh is numerically safe.
+    // plain log-cosh is numerically safe; double for the same reason as
+    // adaaLogCosh.
     const auto u = std::abs(t + c);
     const auto v = std::abs(c - t);
-    return 0.5f * (std::log(std::cosh(u)) + std::log(std::cosh(v)));
+    return 0.5 * (std::log(std::cosh(u)) + std::log(std::cosh(v)));
 }
 
 // Thermal drift periods (seconds). Incommensurate so the combined wander
@@ -264,6 +320,7 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
+    peakSmoothCoefficient = onePoleCoefficient(sampleRate, kPeakSmoothMs);
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
     circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate,
@@ -314,23 +371,24 @@ float HarmonicEngine::evaluateDrift(std::uint64_t index, double processingSample
             std::sin(2.0 * M_PI * seconds / kDriftTwoPeriodSeconds));
 }
 
-template <typename Antiderivative>
-float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, float fallback,
+template <typename Fallback, typename Antiderivative>
+float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, Fallback fallback,
                                     Antiderivative antiderivative) noexcept {
     const auto x0 = state.lastInput;
     state.lastInput = x1;
-    if (std::abs(x1 - x0) < kAdaaSafetyCutoff) {
+    const auto span = x1 - x0;
+    if (std::abs(span) < kTanhSeriesMaxSpan) {
         state.antiderivativeValid = false;
-        return fallback;
+        return tanhIntervalMean(0.5f * (x0 + x1), span);
     }
     const auto f0 = state.antiderivativeValid
         ? state.lastAntiderivative
-        : antiderivative(x0);
-    const auto f1 = antiderivative(x1);
+        : antiderivative(static_cast<double>(x0));
+    const auto f1 = antiderivative(static_cast<double>(x1));
     state.lastAntiderivative = f1;
     state.antiderivativeValid = true;
-    const auto value = (f1 - f0) / (x1 - x0);
-    return std::isfinite(value) ? value : fallback;
+    const auto value = (f1 - f0) / (static_cast<double>(x1) - static_cast<double>(x0));
+    return std::isfinite(value) ? static_cast<float>(value) : fallback();
 }
 
 template <typename Residual, typename First, typename Second>
@@ -429,7 +487,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     return fallback;
 }
 
-float HarmonicEngine::process(float input) noexcept {
+float HarmonicEngine::process(float input, float evenInput) noexcept {
     advanceDrift();
 
     // Program-dependent drive: louder input drives the waveshaper harder,
@@ -536,13 +594,13 @@ float HarmonicEngine::process(float input) noexcept {
     // When antialiasing is off the states still track the drive argument so
     // re-enabling never starts from stale history.
     const auto driveTanh = [this](float t, AdaaState& adaaState, bool enabled) noexcept {
-        const auto direct = std::tanh(t);
         if (!enabled) {
             adaaState.lastInput = t;
             adaaState.antiderivativeValid = false;
-            return direct;
+            return std::tanh(t);
         }
-        return antialiasAdaa(adaaState, t, direct, adaaLogCosh);
+        // The direct tanh is only the fallback, so it is evaluated on demand.
+        return antialiasAdaa(adaaState, t, [t] { return std::tanh(t); }, adaaLogCosh);
     };
     // The YANG branch is driven separately so the odd-side experiment can be
     // swept without deepening the even stage. 0 applies the density gain to
@@ -559,12 +617,12 @@ float HarmonicEngine::process(float input) noexcept {
     // slope to 0.085, while the YIN-only shape leaves it at the shipped 0.385
     // and lifts the balanced path to 1.132.
 #ifndef YINYENG_DRIVE_DENSITY_EVEN
-    #define YINYENG_DRIVE_DENSITY_EVEN 0
+    #define YINYENG_DRIVE_DENSITY_EVEN 1
 #endif
     constexpr bool kDriveDensityOnEven =
         YINYENG_DRIVE_DENSITY_EVEN == 0;
     const auto tOdd = input * oddDrive * driveLevelGain;
-    const auto tEven = input * evenDrive
+    const auto tEven = evenInput * evenDrive
                      * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
     const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
     const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
@@ -575,6 +633,9 @@ float HarmonicEngine::process(float input) noexcept {
     // applied instead of a static tanh guess.
     state.inputPeakEnv = std::max(std::abs(input),
                                   state.inputPeakEnv * envelopeReleaseCoefficient);
+    state.inputPeakSmooth = state.inputPeakEnv >= state.inputPeakSmooth
+        ? state.inputPeakEnv
+        : peakSmoothCoefficient * state.inputPeakSmooth + (1.0f - peakSmoothCoefficient) * state.inputPeakEnv;
     state.oddDriveEnv = std::max(std::abs(xOdd),
                                  state.oddDriveEnv * envelopeReleaseCoefficient);
     // Mean-square follower for xOdd's fundamental amplitude estimate. A peak
@@ -617,7 +678,12 @@ float HarmonicEngine::process(float input) noexcept {
     // untouched. With antialiasing disabled the expressions reduce to the
     // exact previous direct evaluations.
     const auto oddDirect = 0.75f * odd3 + 0.25f * odd5;
-    const auto evenDirect = 0.75f * even2 + 0.25f * even4;
+    const auto hotKnee = std::clamp((state.envelope - kHotKneeStart) / (kHotKneeFull - kHotKneeStart),
+                                    0.0f, 1.0f);
+    const auto evenPoly = static_cast<float>(kEvenPoly) * (0.75f * even2 + 0.25f * even4);
+    const auto evenBaseDirect = evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKnee));
+    const auto evenHotDirect = evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKneeHot));
+    const auto evenDirect = evenBaseDirect + hotKnee * (evenHotDirect - evenBaseDirect);
     auto oddResidual = oddDirect;
     auto evenResidual = evenDirect;
     if (antialias) {
@@ -632,14 +698,19 @@ float HarmonicEngine::process(float input) noexcept {
             adaa.odd.antiderivativesValid = false;
         }
         if (yangMacro > 0.0f) {
-            evenResidual = antialiasResidual(adaa.even, xEven, evenDirect,
-                                             adaaEvenResidual,
-                                             adaaEvenFirstAntiderivative,
-                                             adaaEvenSecondAntiderivative);
+            // A form at zero weight only advances its history, which saves its antiderivatives.
+            const auto base = hotKnee < 1.0f
+                ? antialiasResidual(adaa.even, xEven, evenBaseDirect, adaaEvenResidual,
+                                    adaaEvenFirstAntiderivative, adaaEvenSecondAntiderivative)
+                : skipResidual(adaa.even, xEven);
+            const auto hot = hotKnee > 0.0f
+                ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, evenHotResidual,
+                                    evenHotFirst, evenHotSecond)
+                : skipResidual(adaa.evenHot, xEven);
+            evenResidual = base + hotKnee * (hot - base);
         } else {
-            adaa.even.x0 = adaa.even.x1;
-            adaa.even.x1 = xEven;
-            adaa.even.antiderivativesValid = false;
+            skipResidual(adaa.even, xEven);
+            skipResidual(adaa.evenHot, xEven);
         }
     } else {
         // Keep the residual input history current so re-enabling
@@ -650,6 +721,7 @@ float HarmonicEngine::process(float input) noexcept {
         adaa.even.x1 = xEven;
         adaa.odd.antiderivativesValid = false;
         adaa.even.antiderivativesValid = false;
+        skipResidual(adaa.evenHot, xEven);
     }
 #if YINYENG_ODD_TOPOLOGY == 1
     {
@@ -696,36 +768,46 @@ float HarmonicEngine::process(float input) noexcept {
     // see separate signals - the public macro contracts follow the same
     // separation).
     const auto triodeIn = xOdd;
-    const auto triodeDirect = 0.5f * (triodeSat(triodeIn + triodeBias)
-                                    - triodeSat(triodeBias - triodeIn));
+    // Only needed when the ADAA estimate below is unavailable.
+    const auto triodeDirect = [&] {
+        return 0.5f * (triodeSat(triodeIn + triodeBias) - triodeSat(triodeBias - triodeIn));
+    };
     // ADAA-1 for the biased triode residual, evaluated in the drive domain
     // t = k*xOdd with the current bias c = k*triodeBias. Falls back to the
     // direct residual for tiny steps exactly like the polynomial paths.
     const auto triodeDrive = kTriodeAdaaDrive;
     const auto biasShift = triodeDrive * triodeBias;
-    float triodeResidual = triodeDirect;
+    auto triodeAntialiased = false;
+    float triodeResidual = 0.0f;
     if (antialias && yinMacro > 0.0f) {
-        // Inlined ADAA-1 (same safety rules as antialiasAdaa): the
-        // antiderivative depends on the per-sample bias argument. A
-        // near-zero division step falls back to the direct residual, and the
-        // stale ADAA state is never accepted back into a silent tail.
+        // Inlined ADAA-1 (same rules as antialiasAdaa): the antiderivative
+        // depends on the per-sample bias argument, so nothing carries over.
         const auto x1 = triodeIn;
         const auto x0 = adaa.triode.lastInput;
         const auto step = x1 - x0;
-        if (std::abs(step) > kAdaaSafetyCutoff) {
-            const auto value = (triodeLogCoshHalf(triodeDrive * x1, biasShift)
-                              - triodeLogCoshHalf(triodeDrive * x0, biasShift))
-                             / (kTriodeAdaaDrive * step);
+        const auto span = triodeDrive * step;
+        if (std::abs(span) < kTanhSeriesMaxSpan) {
+            const auto mid = triodeDrive * 0.5f * (x0 + x1);
+            triodeResidual = 0.5f * (tanhIntervalMean(mid + biasShift, span)
+                                     - tanhIntervalMean(biasShift - mid, span));
+            triodeAntialiased = true;
+            adaa.triode.lastInput = x1;
+        } else {
+            const auto k = static_cast<double>(triodeDrive);
+            const auto value = (triodeLogCoshHalf(k * x1, biasShift) - triodeLogCoshHalf(k * x0, biasShift))
+                             / (static_cast<double>(kTriodeAdaaDrive)
+                                * (static_cast<double>(x1) - static_cast<double>(x0)));
             if (std::isfinite(value)) {
-                triodeResidual = value;
+                triodeResidual = static_cast<float>(value);
+                triodeAntialiased = true;
                 adaa.triode.lastInput = x1;
             }
-        } else {
-            adaa.triode.lastInput = x1;
         }
     } else {
         adaa.triode.lastInput = triodeIn;
     }
+    if (!triodeAntialiased)
+        triodeResidual = triodeDirect();
 
     // Fundamental compensation (see the constants near the top): remove the
     // odd branch's estimated fundamental so the yin macro changes colour
@@ -776,7 +858,7 @@ float HarmonicEngine::process(float input) noexcept {
     auto oddFund = measuredOddFund;
     if constexpr (kFundComp > 0.0f) {
         const auto analyticOddFund = kAnalyticDerate
-            * tanhDriveFundamental(oddDrive * state.inputPeakEnv);
+            * tanhDriveFundamental(oddDrive * state.inputPeakSmooth);
         // Near silence there is no measurement to calibrate against; relax
         // back to the neutral model so the next attack starts fully engaged.
         const auto calTarget = analyticOddFund > 1.0e-5f
@@ -811,8 +893,8 @@ float HarmonicEngine::process(float input) noexcept {
     // bias still shapes the residual itself; only the estimate ignores it.
     const auto compTriode = std::min(
         1.2f - 0.405f * envAmp2 + 0.114f * envAmp2 * envAmp2, 1.1f);
-    const auto driveRatio = state.inputPeakEnv > 1.0e-6f
-        ? std::min(oddFund / state.inputPeakEnv, 4.0f)
+    const auto driveRatio = state.inputPeakSmooth > 1.0e-6f
+        ? std::min(oddFund / state.inputPeakSmooth, 4.0f)
         : oddDrive;
     // Lag-matched fundamental basis. The residual's fundamental reaches the
     // output roughly 1.1-1.2 samples behind the input (drive-ADAA plus the
@@ -835,7 +917,7 @@ float HarmonicEngine::process(float input) noexcept {
     // the dry fundamental exactly neutralized there is nothing left to mask
     // that dip, so a share of the residual fundamental is deliberately left
     // in at hot levels, the way the uncompensated unit masked it.
-    const auto taperArg = 0.55f / std::max(state.inputPeakEnv, 0.55f);
+    const auto taperArg = 0.55f / std::max(state.inputPeakSmooth, 0.55f);
     // taperArg is 1.0 at or below the reference band, where most program
     // sits; pow(1, p) is exactly 1 so the libm call only pays off above it.
     const auto compEff = taperArg >= 1.0f
@@ -843,7 +925,10 @@ float HarmonicEngine::process(float input) noexcept {
         : std::clamp(std::pow(taperArg,
             static_cast<float>(YINYENG_COMP_TAPER)), 0.15f, 1.0f);
     const auto compScale = kFundComp * kFundCompScale * driveRatio * compEff;
-    const auto oddDelta = yinMacro * programWeight
+    // AUTO GAIN removes YIN's level lift, leaving H3 about 20 dB under YANG's H2 at -18 dBFS.
+    // Gain rather than drive: more drive pushes the hot end of the macro into the H3 null.
+    constexpr float kOddGain = 2.0f;
+    const auto oddDelta = kOddGain * yinMacro * programWeight
                         * (oddResidual + kTriodeSatTrim * triodeResidual
                            - compScale * compTotal * fundBasis);
     const auto polynomialEven = evenResidual;
@@ -883,7 +968,7 @@ float HarmonicEngine::process(float input) noexcept {
     // The WDF circuit's tanh drive gets the same interval-averaged treatment:
     // the diode solver has no analytic antiderivative of its own, so the
     // cleanest alias reduction available is an antialiased drive signal.
-    const auto tCircuit = input * (evenDrive + state.yangBias * (2.0f / 3.0f))
+    const auto tCircuit = evenInput * (evenDrive + state.yangBias * (2.0f / 3.0f))
                         * (kDriveDensityOnEven ? driveLevelGain : 1.0f);
     const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
 
@@ -970,8 +1055,9 @@ float HarmonicEngine::process(float input) noexcept {
     state.in1 = input;
 
     // Fixed makeup so the two macros feel comparable in level; presence gain
-    // is applied later in the processor's mix stage, not here.
-    constexpr float kResidualGain = 0.6f;
+    // is applied later in the processor's mix stage, not here. Tripled from the
+    // 0.6 matched to the UAD 610 reference, where program material barely changed.
+    constexpr float kResidualGain = 1.8f;
     return input + kResidualGain * (blockedOdd + blockedEven);
 }
 
