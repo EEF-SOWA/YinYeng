@@ -11,7 +11,7 @@ flowchart LR
     O --> I[Input trim + 10 ms parameter smoothing]
     I --> B[Low-band protection: driven minus 200 Hz LP x0.72]
     B --> T[Fast/slow envelope transient control]
-    T --> D[Butterworth drive lowpass, rate-scaled 12-18 kHz]
+    T --> D[Butterworth drive lowpass, fixed 12 kHz]
     D --> E[HarmonicEngine: shared ADAA tanh drive]
     E --> YIN[YIN: x^3/x^5 odd poly + push-pull triode]
     E --> YANG[YANG: x^2/x^4 even poly + WDF diode cascade]
@@ -22,7 +22,8 @@ flowchart LR
     AF --> PL[Plate/output-stage residual lowpass]
     PL --> S[Stereo power-sag attenuation]
     S --> L[Power-linked Auto Gain]
-    L --> M[Soft ceiling + wet/dry mix + 0.98 safety]
+    L --> TP[Output gain; above 0 dB a tape stage: ADAA 0.8 tanh + level-tracked HF loss]
+    TP --> M[Soft ceiling + wet/dry mix + 0.98 safety]
     M --> H
 ```
 

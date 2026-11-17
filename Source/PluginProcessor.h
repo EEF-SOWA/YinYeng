@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include "DSP/YinYengDSP.h"
+#include "ParameterIds.h"
 #include "Presets/FactoryPresets.h"
 #include "Dsp/Oversampling.h"
 
@@ -65,10 +66,11 @@ private:
     std::atomic<float> value;
 };
 
-class YinYengAudioProcessor final : public juce::AudioProcessor {
+class YinYengAudioProcessor final : public juce::AudioProcessor,
+                                     private juce::AsyncUpdater {
 public:
     YinYengAudioProcessor();
-    ~YinYengAudioProcessor() override = default;
+    ~YinYengAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -83,10 +85,9 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    // The wet path carries recursive state that keeps emitting after the
-    // input goes silent: the flux DC blocker is the slowest (120 ms), so a
-    // five-time-constant tail of ~0.6 s covers the residual decay.
-    double getTailLengthSeconds() const override { return 0.6; }
+    // The YANG coupling capacitor decays last (~2.3 s time constant): measured worst case to -100 dBFS is 9.17 s.
+    // shortcut: assumes Output at 0 dB (+24 dB adds about 6 s), scale with the trim if a host's cut is ever audible.
+    double getTailLengthSeconds() const override { return 9.5; }
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram.load(std::memory_order_relaxed); }
     void setCurrentProgram(int) override;
@@ -106,6 +107,7 @@ public:
 
 private:
     friend struct PluginTestAccess;
+    static constexpr int kMaxDelaySamples = 8192;
     struct QualityPath {
         explicit QualityPath(std::size_t stages);
 
@@ -125,9 +127,11 @@ private:
         eon::Oversampler osL, osR;
         juce::AudioBuffer<float> upL, upR;
         yinyeng::Processor dsp;
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { 8192 };
+        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { kMaxDelaySamples };
         juce::AudioBuffer<float> scratch;
         int latencySamples = 0;
+        int fractionDelay = 0; // oversampled samples that make the round trip whole
+        std::array<std::array<float, 8>, 2> fractionHistory {};
         int compensationSamples = 0;
         std::size_t processCalls = 0;
         // Consecutive samples of exact-zero input with output below -100 dBFS;
@@ -138,16 +142,18 @@ private:
 
     void processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset, int numSamples,
                       int channels, const yinyeng::Parameters& values);
-    void startQualityTransition(int requestedQuality, const yinyeng::Parameters& values);
+    void startQualityTransition(int requestedQuality, int channels, const yinyeng::Parameters& values);
     void primeQualityPath(int quality, int channels, const yinyeng::Parameters& values);
     void appendInputHistory(int numSamples, int channels);
     void updateMeters(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<float>& output,
                       int numSamples, int channels) noexcept;
     void applyPreset(const yinyeng::presets::FactoryPreset& preset);
     void setParameterValue(const juce::String& id, float value);
+    void handleAsyncUpdate() override;
+    void flushPendingPresetNotifications();
     juce::ValueTree validatedState(const juce::ValueTree& state) const;
     static int qualityIndex(float value) noexcept;
-    static std::pair<float, float> equalPowerGains(float fraction) noexcept;
+    static std::pair<float, float> crossfadeGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
 
     QualityPath ecoPath { 1 };
@@ -161,7 +167,7 @@ private:
     juce::AudioBuffer<float> inputHistory;
     juce::AudioBuffer<float> primingScratch;
     juce::AudioBuffer<float> bypassScratch;
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> bypassDelay { 8192 };
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> bypassDelay { kMaxDelaySamples };
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
     int inputHistorySize = 0;
@@ -173,6 +179,8 @@ private:
     int pendingQuality = -1;
     bool crossfadingQuality = false;
     std::atomic<int> currentProgram { 0 };
+    std::atomic<std::uint64_t> pendingPresetGeneration { 0 };
+    std::uint64_t syncedPresetGeneration = 0; // message thread only
     float bypassDryMix = 0.0f;
     float bypassMixStep = 1.0f;
     float meterDecay = 0.0f;

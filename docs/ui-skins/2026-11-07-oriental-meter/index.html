@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YinYeng · UI/UX 리디자인 제안 — 衡 레벨 브리지</title>
+<style>
+  :root {
+    --bg: #0B1113;
+    --panel: #121B1D;
+    --panel-2: #162122;
+    --line: rgba(239,233,218,.12);
+    --line-strong: rgba(191,162,106,.34);
+    --text: #EAE5D7;
+    --muted: #94A39D;
+    --jade: #6FCDB4;
+    --gold: #C4A870;
+    --vermilion: #C0543A;
+    --mono: 'SFMono-Regular', Menlo, Consolas, monospace;
+    --sans: 'Hiragino Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --serif: 'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.65; }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 28px 28px 64px; }
+  header.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--line-strong); }
+  .eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: 2.4px; color: var(--gold); text-transform: uppercase; }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: 30px; letter-spacing: 1px; margin: 6px 0 4px; }
+  .lede { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .badge { font-family: var(--mono); font-size: 10px; letter-spacing: 1.2px; color: var(--gold); border: 1px solid var(--line-strong); padding: 6px 10px; border-radius: 3px; white-space: nowrap; }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 20px 0 14px; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group > span.label { font-family: var(--mono); font-size: 10px; letter-spacing: 1.4px; color: var(--muted); margin-right: 4px; }
+  button { font-family: var(--sans); font-size: 11.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px; cursor: pointer; transition: .15s ease; }
+  button:hover { color: var(--text); border-color: var(--line-strong); }
+  button.on { color: var(--bg); background: var(--jade); border-color: var(--jade); font-weight: 600; }
+  button.ghost { background: transparent; }
+  .spacer { flex: 1; }
+
+  .layout { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+  .stage-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; gap: 12px; }
+  .stage-head h2 { font-size: 12px; font-weight: 500; letter-spacing: 1.2px; margin: 0; color: var(--text); }
+  .stage-head small { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .canvas { background: #070D0F; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .canvas svg, .canvas img { display: block; width: 100%; height: auto; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .compare figure { margin: 0; }
+  .compare figcaption { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--muted); padding: 6px 2px 0; }
+  .compare .canvas { min-height: 120px; }
+  .note { margin-top: 12px; font-size: 11.5px; color: var(--muted); border-left: 2px solid var(--line-strong); padding-left: 12px; }
+  .note b { color: var(--gold); font-weight: 500; }
+
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 11px; font-weight: 600; letter-spacing: 1.6px; color: var(--gold); font-family: var(--mono); text-transform: uppercase; }
+  ol.changes { list-style: none; counter-reset: c; margin: 0; padding: 0; }
+  ol.changes li { counter-increment: c; position: relative; padding-left: 32px; margin-bottom: 12px; font-size: 11.5px; color: var(--muted); }
+  ol.changes li::before { content: counter(c); position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border: 1px solid var(--line-strong); color: var(--gold); border-radius: 50%; font-family: var(--mono); font-size: 10px; display: flex; align-items: center; justify-content: center; }
+  ol.changes li b { color: var(--text); font-weight: 600; display: block; margin-bottom: 1px; }
+  table.spec { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10.5px; }
+  table.spec th, table.spec td { text-align: left; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  table.spec th { color: var(--muted); font-weight: 400; }
+  table.spec td { color: var(--jade); text-align: right; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 10.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  code { font-family: var(--mono); color: var(--gold); font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">YinYeng · UI/UX Design Proposal · 2026-11-07</div>
+      <h1>衡 · 레벨 브리지 리디자인</h1>
+      <p class="lede">IN/OUT 미터를 중앙에 인접 배치하고, 먹·한지·청자·주사 인장의 절제된 동아시아 조형 언어를 적용한 제안안입니다.</p>
+    </div>
+    <div class="badge">DESIGN MOCKUP · 제품 코드 미변경</div>
+  </header>
+
+  <div class="toolbar">
+    <div class="group" id="viewGroup">
+      <span class="label">VIEW</span>
+      <button data-view="proposed" class="on">제안안</button>
+      <button data-view="current">현재안</button>
+      <button data-view="compare">비교</button>
+    </div>
+    <div class="group" id="sizeGroup">
+      <span class="label">SIZE</span>
+      <button data-size="min">820 × 560</button>
+      <button data-size="default" class="on">980 × 640</button>
+      <button data-size="max">1180 × 760</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="group">
+      <button id="annotateBtn" class="ghost">변경 포인트 표시</button>
+      <button id="downloadBtn" class="ghost">SVG 내려받기</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <main class="stage">
+      <div class="stage-head">
+        <h2 id="stageTitle">제안안 · 980 × 640 (기본 크기)</h2>
+        <small id="stageMeta">vector mockup</small>
+      </div>
+      <div id="canvasHost"></div>
+      <div class="note" id="stageNote">
+        <b>참고</b> · 이 이미지는 벡터 목업을 래스터화한 <em>디자인 제안</em>입니다. 실제 JUCE 에디터 렌더·DAW 로드·서명/공증과는 별개의 산출물이며, 제품 코드(<code>Source/PluginEditor.cpp</code>)는 변경하지 않았습니다.
+      </div>
+    </main>
+
+    <aside>
+      <section class="card">
+        <h3>변경 포인트</h3>
+        <ol class="changes">
+          <li id="ch1"><b>중앙 「衡」 레벨 브리지</b>스테이지 양 끝에 떨어져 있던 IN/OUT 미터를 중앙 1개 모듈로 통합. 비교 시선 거리 약 936px → 108px.</li>
+          <li id="ch2"><b>공유 dB 스케일 · 0 dB 기준선</b>두 바가 하나의 눈금(−60…+12 dBFS)을 공유하고, 0 dB 금니선이 양 바를 관통해 게인 차이를 즉시 판독.</li>
+          <li id="ch3"><b>피크 홀드 · 클립</b>기존 yao(爻) 세그먼트 모티프 유지, 0 dB 초과 셀만 주사색. 흰 피크 홀드 마커 추가.</li>
+          <li id="ch4"><b>수치 판독과 Δ</b>피크 dB 수치 2칩 + <span style="font-family:var(--mono)">Δ OUT−IN</span>. 하단 <span style="font-family:var(--mono)">MATCH</span> 리아웃과 인과관계가 보임.</li>
+          <li id="ch5"><b>주련(柱聯) 음양 각인</b>미터가 빠진 가장자리를 陰奇 / 陽偶 세로 각인과 이중 세선으로 재구성. 여백 확보.</li>
+          <li id="ch6"><b>인장(印章) · 금니 이중 규선</b>워드마크 옆 陰陽 주사 인장, 헤더 이중 규선에 의도적 단절(留白).</li>
+          <li id="ch7"><b>족자 하단 규선</b>스트립 상단 금니선과 중앙 능화 마름모로 스테이지/스트립 위계를 명확히.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h3>레이아웃 수치 · <span id="specSize">980 × 640</span></h3>
+        <table class="spec">
+          <tbody>
+            <tr><th>macroSide</th><td id="vMacro">—</td></tr>
+            <tr><th>centreGap (모듈 폭)</th><td id="vGap">—</td></tr>
+            <tr><th>meter height</th><td id="vMeter">—</td></tr>
+            <tr><th>bar width × 2</th><td id="vBar">—</td></tr>
+            <tr><th>shared scale width</th><td id="vScale">—</td></tr>
+            <tr><th>stage height</th><td id="vStage">—</td></tr>
+            <tr><th>major dB labels</th><td id="vLabels">—</td></tr>
+          </tbody>
+        </table>
+        <div class="legend" style="margin-top:14px">
+          <span><i style="background:#6FCDB4"></i>IN / 음</span>
+          <span><i style="background:#DDE9DF"></i>OUT / 양</span>
+          <span><i style="background:#BFA26A"></i>금니 · 0 dB</span>
+          <span><i style="background:#B4472F"></i>주사 · clip</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>참조 상태</h3>
+        <p style="margin:0;color:var(--muted);font-size:11.5px">
+          미터 동작을 보여주기 위한 예시 신호 상태입니다.<br>
+          <span style="font-family:var(--mono);color:var(--text)">YIN 42 % · YANG 61 %<br>
+          IN peak −6.2 dBFS · OUT peak −5.5 dBFS<br>
+          Δ +0.7 dB · AUTO GAIN MATCH −0.7 dB</span>
+        </p>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <span>산출물: <code>index.html</code> · <code>ui-mock.js</code> · <code>*.svg</code> · <code>DESIGN.md</code></span>
+    <span>현재안 참조: <code>docs/ui-skins/2026-11-04-realistic/</code></span>
+  </footer>
+</div>
+
+<script src="ui-mock.js"></script>
+<script>
+(function () {
+  'use strict';
+  var SIZES = {
+    min:     { w: 820,  h: 560, key: 'min',     label: '820 × 560 (최소)' },
+    default: { w: 980,  h: 640, key: 'default', label: '980 × 640 (기본)' },
+    max:     { w: 1180, h: 760, key: 'max',     label: '1180 × 760 (최대)' }
+  };
+  var state = { view: 'proposed', size: 'default', annotate: false };
+  var host = document.getElementById('canvasHost');
+  var lib = window.YinYengUIMock;
+  var staticFile = {
+    min: 'yinyeng-ui-proposed-820x560.svg',
+    default: 'yinyeng-ui-proposed-980x640.svg',
+    max: 'yinyeng-ui-proposed-1180x760.svg'
+  };
+
+  function canvas(inner) { return '<div class="canvas">' + inner + '</div>'; }
+  function proposedInner() {
+    var s = SIZES[state.size];
+    if (!lib) return '<img src="' + staticFile[state.size] + '" alt="제안안 목업">';
+    var svg = lib.render(s.w, s.h, { annotate: state.annotate });
+    // Strip fixed pixel width/height so the board scales to the panel.
+    svg = svg.replace(/width="\d+" height="\d+"/, 'width="100%" height="auto"');
+    return svg;
+  }
+  function currentInner() {
+    return '<img src="../2026-11-04-realistic/yinyeng-ui-' + state.size + '.png" alt="현재 JUCE 에디터 렌더">';
+  }
+
+  function draw() {
+    var s = SIZES[state.size];
+    var inner = '';
+    if (state.view === 'proposed') inner = canvas(proposedInner());
+    else if (state.view === 'current') inner = canvas(currentInner());
+    else inner = '<div class="compare">' +
+      '<figure>' + canvas(currentInner()) + '<figcaption>BEFORE · 현재 JUCE 렌더</figcaption></figure>' +
+      '<figure>' + canvas(proposedInner()) + '<figcaption>AFTER · 제안안 (벡터 목업)</figcaption></figure>' +
+      '</div>';
+    host.innerHTML = inner;
+
+    var title = { proposed: '제안안', current: '현재안', compare: '현재안 ↔ 제안안 비교' }[state.view];
+    document.getElementById('stageTitle').textContent = title + ' · ' + s.label;
+    document.getElementById('stageMeta').textContent = state.view === 'current'
+      ? 'JUCE real render · 2026-11-04' : 'vector mockup · ui-mock.js';
+    document.getElementById('stageNote').style.display = state.view === 'current' ? 'none' : '';
+
+    document.getElementById('specSize').textContent = s.w + ' × ' + s.h;
+    if (lib) {
+      var L = lib.layout(s.w, s.h);
+      document.getElementById('vMacro').textContent = L.macroSide + ' px';
+      document.getElementById('vGap').textContent = Math.round(L.centreGap) + ' px';
+      document.getElementById('vMeter').textContent = Math.round(L.meterH) + ' px';
+      document.getElementById('vBar').textContent = L.barW + ' px';
+      document.getElementById('vScale').textContent = L.scaleW + ' px';
+      document.getElementById('vStage').textContent = L.stageH + ' px';
+      document.getElementById('vLabels').textContent = L.meterH >= 170 ? '10' : (L.meterH >= 108 ? '6' : '4');
+    }
+  }
+
+  function bindGroup(id, key) {
+    document.getElementById(id).addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-' + key + ']');
+      if (!btn) return;
+      state[key] = btn.getAttribute('data-' + key);
+      Array.prototype.forEach.call(this.querySelectorAll('button'), function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      draw();
+    });
+  }
+  bindGroup('viewGroup', 'view');
+  bindGroup('sizeGroup', 'size');
+
+  document.getElementById('annotateBtn').addEventListener('click', function () {
+    state.annotate = !state.annotate;
+    this.classList.toggle('on', state.annotate);
+    if (state.view === 'current') {
+      state.view = 'proposed';
+      Array.prototype.forEach.call(document.querySelectorAll('#viewGroup button'), function (b) { b.classList.remove('on'); });
+      document.querySelector('[data-view="proposed"]').classList.add('on');
+    }
+    draw();
+  });
+
+  document.getElementById('downloadBtn').addEventListener('click', function () {
+    var s = SIZES[state.size];
+    var text = lib ? lib.render(s.w, s.h) : null;
+    if (!text) { window.open(staticFile[state.size], '_blank'); return; }
+    var url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = 'yinyeng-ui-proposed-' + s.w + 'x' + s.h + '.svg';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 #include "DSP/LevelMatcher.h"
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -12,12 +13,20 @@ void require(bool condition, const char* message) {
     }
 }
 
+void observeSamples(yinyeng::LevelMatcher& matcher, float dry, float wet) noexcept {
+    if (!std::isfinite(dry) || !std::isfinite(wet))
+        return;
+    const auto drySample = static_cast<double>(dry);
+    const auto wetSample = static_cast<double>(wet);
+    matcher.observeEnergy(drySample * drySample, wetSample * wetSample);
+}
+
 void testConvergesToFairComparison() {
     yinyeng::LevelMatcher matcher;
     matcher.prepare(48000.0);
     for (int i = 0; i < 48000 * 3; ++i) {
         const float phase = static_cast<float>(i) * 0.1f;
-        matcher.observe(0.2f * std::sin(phase), 0.4f * std::sin(phase));
+        observeSamples(matcher, 0.2f * std::sin(phase), 0.4f * std::sin(phase));
         matcher.processGain(true);
     }
     require(std::abs(matcher.currentGain() - 0.5f) < 0.06f,
@@ -34,7 +43,7 @@ void testDoesNotPumpOnTransients() {
         const bool impulse = (i % 4800) == 0;
         const float dry = impulse ? 0.9f : 0.0f;
         const float wet = impulse ? 0.9f : 0.0f;
-        matcher.observe(dry, wet);
+        observeSamples(matcher, dry, wet);
         const auto gain = matcher.processGain(true);
         require(std::abs(gain - previousGain) < 0.0005f,
                 "Auto Gain changed too abruptly between samples");
@@ -46,7 +55,7 @@ void testSilenceProducesFiniteUnityGain() {
     yinyeng::LevelMatcher matcher;
     matcher.prepare(48000.0);
     for (int i = 0; i < 48000; ++i) {
-        matcher.observe(0.0f, 0.0f);
+        observeSamples(matcher, 0.0f, 0.0f);
         const auto gain = matcher.processGain(true);
         require(std::isfinite(gain), "Auto Gain produced a non-finite gain on silence");
     }
@@ -60,12 +69,12 @@ void testRecoversAfterLargeFiniteSample() {
 
     // These values are finite floats, but squaring them in float overflows.
     // A single hostile sample must not permanently poison the energy state.
-    matcher.observe(1.0e20f, 2.0e20f);
+    observeSamples(matcher, 1.0e20f, 2.0e20f);
     matcher.processGain(true);
 
     for (int i = 0; i < 48000 * 3; ++i) {
         const float phase = static_cast<float>(i) * 0.1f;
-        matcher.observe(0.2f * std::sin(phase), 0.4f * std::sin(phase));
+        observeSamples(matcher, 0.2f * std::sin(phase), 0.4f * std::sin(phase));
         matcher.processGain(true);
     }
 
@@ -74,6 +83,23 @@ void testRecoversAfterLargeFiniteSample() {
     require(std::abs(matcher.currentGain() - 0.5f) < 0.06f,
             "Auto Gain did not recover after a large finite sample");
 }
+
+// At 8x oversampling the smoother's per-sample step rounds to nothing in float
+// 0.099 dB short of its target, so Auto Gain settled differently per quality.
+void testGainReachesItsTargetAtEveryRate() {
+    for (const auto rate : { 48000.0, 192000.0, 384000.0 }) {
+        for (const auto [dry, wet, target] : { std::array { 0.2f, 0.4f, 0.5f }, std::array { 0.4f, 0.2f, 2.0f } }) {
+            yinyeng::LevelMatcher matcher;
+            matcher.prepare(rate);
+            for (int i = 0; i < static_cast<int>(rate * 10.0); ++i) { // 20 gain time constants
+                observeSamples(matcher, dry, wet);
+                matcher.processGain(true);
+            }
+            require(std::abs(matcher.currentGain() - target) < 1.0e-4f,
+                    "Auto Gain stalled short of its target");
+        }
+    }
+}
 }
 
 int main() {
@@ -81,6 +107,7 @@ int main() {
     testDoesNotPumpOnTransients();
     testSilenceProducesFiniteUnityGain();
     testRecoversAfterLargeFiniteSample();
+    testGainReachesItsTargetAtEveryRate();
     std::cout << "PASS: bounded perceived level matching\n";
     return 0;
 }

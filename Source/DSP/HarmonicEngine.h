@@ -27,7 +27,8 @@ public:
         yangMacro = std::clamp(yang, 0.0f, 1.0f);
     }
 
-    float process(float input) noexcept;
+    // evenInput drives the YANG path only, so it can keep low end and attack the YIN path gives up.
+    float process(float input, float evenInput) noexcept;
 
     // Circuit-tolerance detune for this engine's YANG path. The processor
     // applies it to the right-channel engine only, so channel 0 keeps the
@@ -42,6 +43,7 @@ public:
     // When disabled the residuals use the first-order estimate only;
     // drive-domain tanh antialiasing is unaffected either way.
     void setAdaa2Enabled(bool enable) noexcept;
+    void copyStateFrom(const HarmonicEngine& other) noexcept { state = other.state; }
 
     // Stereo program linkage. The processor computes ONE program magnitude
     // from both channels and feeds the same value to both engines, so a level
@@ -56,6 +58,13 @@ public:
             : -1.0f;
     }
 
+    // Mean of tanh over an interval of width span centred on mid: the midpoint
+    // value plus its second-order term, tanh'' = -2 tanh (1 - tanh^2), times span^2 / 24.
+    static float tanhIntervalMean(float mid, float span) noexcept {
+        const auto value = std::tanh(mid);
+        return value - value * (1.0f - value * value) * span * span / 12.0f;
+    }
+
     // The drift index process() will use on its next call (advanceDrift
     // increments before the drift is evaluated).
     std::uint64_t nextDriftIndex() const noexcept { return driftSampleIndex + 1; }
@@ -66,13 +75,10 @@ public:
     // The periods are physical times, so the value is a function of elapsed
     // time, not of the sample count: a quality path that runs at 4x/8x the
     // host rate must not drift 4-8x faster. The one-argument form keeps the
-    // 48 kHz reference used by pre-fix renders. The processor evaluates it
-    // once per sample and shares it with both engines because stereo channels
+    // The processor evaluates it once per sample and shares it with both
+    // engines because stereo channels
     // count from the same reset point.
     static float evaluateDrift(std::uint64_t index, double sampleRate) noexcept;
-    static float evaluateDrift(std::uint64_t index) noexcept {
-        return evaluateDrift(index, 48000.0);
-    }
 
     // Supply the shared drift value for a specific index. process() trusts it
     // only when it matches this engine's own next index, so a channel whose
@@ -109,6 +115,7 @@ private:
         // the drive path's true gain at the program frequency. in1/in2 are
         // the input delay line feeding the lag-matched subtraction basis.
         float inputPeakEnv = 0.0f;
+        float inputPeakSmooth = 0.0f;
         float oddDriveEnv = 0.0f;
         float oddPowerEnv = 0.0f;
         // Calibration for the analytic fundamental predictor: slowly tracks
@@ -138,6 +145,7 @@ private:
     // Calibration tracker pole for the analytic fundamental estimate,
     // precomputed in prepare().
     float oddFundCalCoefficient = 0.0f;
+    float peakSmoothCoefficient = 0.0f;
     // Wave 3 triode grid-conduction coefficients, precomputed in prepare().
     float gridAttackCoefficient = 0.0f;
     float gridReleaseCoefficient = 0.0f;
@@ -156,7 +164,7 @@ private:
         // call: each sample only needs the newest endpoint evaluated, the
         // older one is reused verbatim. Cleared whenever lastInput changes
         // without an antiderivative evaluation (rejected step, AA disabled).
-        float lastAntiderivative = 0.0f;
+        double lastAntiderivative = 0.0;
         bool antiderivativeValid = false;
     };
     // The polynomial residuals run second-order ADAA: the three-point
@@ -178,6 +186,8 @@ private:
     struct AdaaPair {
         Adaa2State odd;
         Adaa2State even;
+        // The even residual with the hot knee; its own history because its curve is fixed.
+        Adaa2State evenHot;
         // Wave 3 triode push-pull saturation residual shares the same
         // first-order antialiasing treatment.
         AdaaState triode;
@@ -213,10 +223,10 @@ private:
     std::uint64_t driftOverrideIndex = 0;
     float driftOverrideValue = 1.0f;
 
-    // Shared ADAA evaluation: falls back to the direct residual when the
-    // input step is too small to divide by safely.
-    template <typename Antiderivative>
-    float antialiasAdaa(AdaaState& state, float x1, float fallback,
+    // Shared ADAA evaluation: falls back to the direct residual (computed
+    // only then) when the input step is too small to divide by safely.
+    template <typename Fallback, typename Antiderivative>
+    float antialiasAdaa(AdaaState& state, float x1, Fallback fallback,
                         Antiderivative antiderivative) noexcept;
 
     // ADAA-2 evaluation for the polynomial residuals: the second
@@ -229,6 +239,14 @@ private:
     // is flattest. An estimate outside the residual's output bound is still
     // rejected as numerical error by definition — the residuals are bounded
     // by construction.
+    // Advance a residual history without evaluating it; the next evaluation recomputes its cache.
+    static float skipResidual(Adaa2State& state, float x) noexcept {
+        state.x0 = state.x1;
+        state.x1 = x;
+        state.antiderivativesValid = false;
+        return 0.0f;
+    }
+
     template <typename Residual, typename First, typename Second>
     float antialiasResidual(Adaa2State& state, float x2, float fallback,
                             Residual residual,
