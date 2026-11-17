@@ -9,6 +9,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -25,6 +26,12 @@ struct PluginTestAccess {
         processor.handleUpdateNowIfNeeded();
     }
     static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
+    static std::uint64_t pendingPresetGeneration(const YinYengAudioProcessor& processor) {
+        return processor.pendingPresetGeneration.load(std::memory_order_acquire);
+    }
+    static std::uint64_t syncedPresetGeneration(const YinYengAudioProcessor& processor) {
+        return processor.syncedPresetGeneration;
+    }
     static int pendingQuality(const YinYengAudioProcessor& processor) { return processor.pendingQuality; }
     static bool isCrossfading(const YinYengAudioProcessor& processor) { return processor.crossfadingQuality; }
     static int transitionFrom(const YinYengAudioProcessor& processor) { return processor.transitionFrom; }
@@ -158,13 +165,50 @@ void testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync() {
     const auto immediate = PluginTestAccess::currentParameters(processor);
     require(std::abs(immediate.yin - factoryPresets[5].yin) < 1.0e-6f,
             "non-message-thread program change did not update DSP parameters immediately");
-    const auto* deferredYin = processor.parameters.getRawParameterValue("yin");
-    require(deferredYin != nullptr && std::abs(deferredYin->load() - factoryPresets[5].yin) > 1.0e-3f,
-            "host notification was not deferred off the message thread");
+    require(PluginTestAccess::pendingPresetGeneration(processor) >
+                PluginTestAccess::syncedPresetGeneration(processor),
+            "off-message-thread program change did not queue a deferred host sync");
     PluginTestAccess::flushAsyncHostSync(processor);
-    const auto* rawYin = processor.parameters.getRawParameterValue("yin");
-    require(rawYin != nullptr && std::abs(rawYin->load() - factoryPresets[5].yin) < 1.0e-6f,
-            "deferred host/APVTS sync did not update raw parameter value on the message thread");
+    for (const auto* id : yinyeng::params::kAll) {
+        const auto* raw = processor.parameters.getRawParameterValue(id);
+        auto& param = parameterWithId(processor, id);
+        require(raw != nullptr && std::abs(raw->load() - param.convertFrom0to1(param.getValue())) < 1.0e-6f,
+                (std::string("deferred host/APVTS sync did not update raw value for ") + id).c_str());
+    }
+}
+
+// Regression: getStateInformation() used to flush the deferred APVTS cache only
+// on the message thread. A host serialising from a background thread right
+// after an audio-thread program change saved the stale, pre-preset values.
+void testStateSaveFromNonMessageThreadCapturesDeferredPresetValues() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    YinYengAudioProcessor processor;
+    std::thread audioThread([&processor] {
+        processor.setCurrentProgram(5);
+    });
+    audioThread.join();
+
+    juce::MemoryBlock stateData;
+    std::thread backgroundThread([&] { processor.getStateInformation(stateData); });
+    backgroundThread.join(); // a host autosave thread is not the JUCE message thread
+    const auto xml = juce::AudioPluginInstance::getXmlFromBinary(stateData.getData(),
+                                                                 static_cast<int>(stateData.getSize()));
+    require(xml != nullptr, "state save after deferred program change produced no XML");
+    for (const auto* id : yinyeng::params::kAll) {
+        const auto* paramChild = xml->getChildByName("PARAM");
+        auto& expected = parameterWithId(processor, id);
+        const auto expectedValue = expected.convertFrom0to1(expected.getValue());
+        bool found = false;
+        for (auto* child = paramChild; child != nullptr; child = child->getNextElementWithTagName("PARAM")) {
+            if (child->getStringAttribute("id") == id) {
+                require(std::abs(static_cast<float>(child->getDoubleAttribute("value")) - expectedValue) < 1.0e-5f,
+                        (std::string("saved state has stale value for ") + id).c_str());
+                found = true;
+                break;
+            }
+        }
+        require(found, (std::string("saved state has no PARAM entry for ") + id).c_str());
+    }
 }
 
 void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
@@ -446,6 +490,34 @@ void testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue() {
             "autoGain did not report the enabled state after restore");
 }
 
+// Regression: sanitize() used to clamp without snapping, so a fractional
+// AudioParameterChoice survived restore — the ComboBox showed one tier while
+// qualityIndex() selected another.
+void testFractionalChoiceStateIsSnappedToLegalValue() {
+    YinYengAudioProcessor probe;
+    auto poisoned = probe.parameters.copyState();
+    bool found = false;
+    for (auto child : poisoned) {
+        if (child.getType() == juce::Identifier("PARAM")
+            && child.getProperty("id").toString() == "quality") {
+            child.setProperty("value", 1.5, nullptr);
+            found = true;
+        }
+    }
+    require(found, "no quality PARAM in the probe state");
+    const auto sanitized = PluginTestAccess::validatedState(probe, poisoned);
+    for (auto child : sanitized) {
+        if (child.getType() == juce::Identifier("PARAM")
+            && child.getProperty("id").toString() == "quality") {
+            const auto value = static_cast<float>(child.getProperty("value"));
+            require(std::abs(value - 1.0f) < 1.0e-6f || std::abs(value - 2.0f) < 1.0e-6f,
+                    "fractional quality was not snapped to a legal tier");
+            return;
+        }
+    }
+    require(false, "sanitized state lost the quality PARAM");
+}
+
 void testBoolParametersSnapFractionalHostValues() {
     YinYengAudioProcessor processor;
     auto& autoGain = parameterWithId(processor, "autoGain");
@@ -517,6 +589,9 @@ void testCorruptStateValuesAreSanitized() {
         require(std::isfinite(value), "sanitized state kept a non-finite parameter value");
         require(value >= range.start - 1.0e-6f && value <= range.end + 1.0e-6f,
                 "sanitized state kept an out-of-range parameter value");
+        const auto snapped = range.snapToLegalValue(value);
+        require(std::abs(value - snapped) < 1.0e-6f,
+                (std::string("sanitized state kept a non-legal value for ") + id.toStdString()).c_str());
     }
 
     const auto sanitizedPreset = sanitized.getChildWithName("PRESETS")
@@ -1576,6 +1651,7 @@ int main() {
     testUserPresetRecallPreservesLink();
     testFactoryPresetDisengagesLink();
     testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue();
+    testFractionalChoiceStateIsSnappedToLegalValue();
     testBoolParametersSnapFractionalHostValues();
     testCorruptStateValuesAreSanitized();
     testMeterDecayIsBlockSizeIndependent();
@@ -1600,6 +1676,7 @@ int main() {
     testMacroToZeroAndBackIsClickFree();
     testProcessedPathMatchesReportedLatency();
     testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync();
+    testStateSaveFromNonMessageThreadCapturesDeferredPresetValues();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }
