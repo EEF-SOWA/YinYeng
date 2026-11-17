@@ -38,6 +38,7 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
                 static_cast<std::size_t>(maxBlockSize) * (1u << activeStages),
                 sampleRate);
     processCalls = 0;
+    silenceTailSamples = static_cast<std::size_t>(sampleRate * 3.0);
     reset();
 }
 
@@ -46,6 +47,7 @@ void YinYengAudioProcessor::QualityPath::reset() {
     osR.reset();
     compensationDelay.reset();
     dsp.reset();
+    silentInputSamples = 0;
 }
 
 void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>& input,
@@ -53,6 +55,18 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
                                                   int numSamples, int channels,
                                                   const yinyeng::Parameters& values) {
     ++processCalls;
+    auto silent = true;
+    for (int channel = 0; channel < channels && silent; ++channel) {
+        const auto range = juce::FloatVectorOperations::findMinAndMax(input.getReadPointer(channel), numSamples);
+        silent = range.getStart() == 0.0f && range.getEnd() == 0.0f;
+    }
+    if (silent && silentInputSamples > silenceTailSamples) {
+        dsp.skipSilence(static_cast<std::size_t>(numSamples) << activeStages);
+        for (int channel = 0; channel < channels; ++channel)
+            output.clear(channel, 0, numSamples);
+        return;
+    }
+
     for (int channel = 0; channel < channels; ++channel)
         scratch.copyFrom(channel, 0, input, channel, 0, numSamples);
 
@@ -79,6 +93,14 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
             destination[sample] = compensationDelay.popSample(channel);
         }
     }
+
+    // Quiet time only counts once the output tail is below -100 dBFS: the
+    // YANG coupling capacitor discharges over seconds, and skipping while it
+    // is still audible-adjacent would cut it as a step.
+    auto quiet = silent;
+    for (int channel = 0; channel < channels && quiet; ++channel)
+        quiet = output.getMagnitude(channel, 0, numSamples) < 1.0e-5f;
+    silentInputSamples = quiet ? silentInputSamples + static_cast<std::size_t>(numSamples) : 0;
 }
 
 YinYengAudioProcessor::YinYengAudioProcessor()

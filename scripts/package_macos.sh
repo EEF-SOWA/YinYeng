@@ -21,7 +21,9 @@ LINK_DIR="${LINK_DIR:-${HOME}/.local/bin}"
 PRODUCT_NAME="YinYeng"
 BUNDLE_ID="com.eonaudio.yinyeng"
 PACKAGE_ID="com.eonaudio.yinyeng.plugins"
-VERSION="0.1.0"
+# Single source of truth: the project() version that JUCE stamps into the bundles.
+VERSION="$(sed -n 's/^project(YinYeng VERSION \([0-9.]*\).*/\1/p' "${PROJECT_DIR}/CMakeLists.txt")"
+[[ -n "${VERSION}" ]] || { echo "cannot read project version from CMakeLists.txt" >&2; exit 1; }
 SIGN_MODE="adhoc"
 SIGN_IDENTITY="${SIGN_IDENTITY:-}"
 SKIP_BUILD=0

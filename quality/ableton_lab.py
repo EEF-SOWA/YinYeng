@@ -1,8 +1,8 @@
 """Build and score YinYeng Ableton Live listening packs.
 
-The anonymous audio/session contract is shared with the REAPER lab.  Ableton
-packs deliberately omit the REAPER ``listen.lua`` controller; the companion
-Max for Live source consumes the same public session files and vote contract.
+The anonymous audio/session contract comes from ``blind_session``; the
+companion Max for Live source consumes the same public session files and vote
+contract.
 """
 
 from __future__ import annotations
@@ -13,9 +13,9 @@ import json
 from pathlib import Path
 
 try:
-    from .reaper_blind import BlindTrial, make_blind_session, score_session
+    from .blind_session import BlindTrial, make_blind_session, score_session
 except ImportError:
-    from reaper_blind import BlindTrial, make_blind_session, score_session
+    from blind_session import BlindTrial, make_blind_session, score_session
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -69,12 +69,6 @@ def build_pack(spec_path: Path, destination: Path):
         objective_passed=payload.get("objective_passed", False),
         purpose=payload.get("purpose", "confirmation"),
     )
-    # make_blind_session shares the REAPER pack builder.  Its controller is
-    # intentionally not part of an Ableton pack; the Max for Live source is
-    # kept separately under ableton/max/.
-    reaper_controller = session.root / "listen.lua"
-    if reaper_controller.exists():
-        reaper_controller.unlink()
     return session
 
 

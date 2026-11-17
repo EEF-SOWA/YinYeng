@@ -21,7 +21,7 @@ import zipfile
 
 import numpy as np
 
-from reaper_blind import BlindTrial, digest, make_blind_session
+from blind_session import BlindTrial, digest, make_blind_session
 from sound_review import _read_audio, _render_input, _wav_helpers
 
 SETTINGS = ("yin", "yang", "balanced")
@@ -283,7 +283,6 @@ def main():
         "12쌍 모두 재생 시작점과 음량을 맞췄습니다. 쌍 안에서 볼륨을 바꾸지 마세요.\n"
         "선호 A/B/tie, 확신 1~3, 짧은 메모를 번호별로 남기세요.\n"
         "아이폰 청취는 참고용입니다. 최종 판정은 평소 모니터링 환경에서 합니다.\n"
-        "REAPER에서는 빈 프로젝트에서 listen.lua를 실행하지만 컨트롤러 실호스트 검증은 대기 중입니다.\n"
         "소스 네 개는 전체 곡의 발췌입니다. 서로 다른 악기의 단독 스템을 검증한 것은 아닙니다.\n"
         "두 DAW 호환성과 최종 청취 승인은 미완료입니다. 이 팩은 후보를 자동 채택하지 않습니다.\n",
         encoding="utf-8")

@@ -25,6 +25,7 @@ void AnalogEvenStage::reset() noexcept {
     source.setVoltage(0.0f);
     diode.incident(inverter.reflected());
     inverter.incident(diode.reflected());
+    atRest = true;
 #endif
 }
 
@@ -48,10 +49,13 @@ float AnalogEvenStage::process(float input) noexcept {
 #if YINYENG_ENABLE_WDF
     const auto safeInput = std::isfinite(input) ? std::clamp(input, -1.0f, 1.0f) : 0.0f;
     // Digital silence must stay bit-silent. The WDF diode's Newton solver
-    // floors at ~1e-9 residual even with a zero-voltage source, so the exact
-    // zero case short-circuits the circuit instead of leaking a constant
+    // floors at ~1e-9 residual even with a zero-voltage source, so a circuit
+    // at rest short-circuits exact zero instead of leaking a constant
     // yang-scaled offset into the wet path (measured -2.8e-11 at the output).
-    if (safeInput == 0.0f)
+    // After a signal the coupling capacitor still holds ~2.6e-3 of residual
+    // (220k x 10 uF, ~2.2 s), so the circuit keeps running until that charge
+    // is gone; cutting it earlier dropped the offset as an audible step.
+    if (safeInput == 0.0f && atRest)
         return 0.0f;
     // A physical single diode is asymmetric, but YANG's public contract is
     // even-symmetric. A memory-free diode can be projected by evaluating both
@@ -64,6 +68,9 @@ float AnalogEvenStage::process(float input) noexcept {
     diode.incident(inverter.reflected());
     inverter.incident(diode.reflected());
     const auto evenResidual = chowdsp::wdft::voltage<float>(diode) - magnitude;
+    atRest = safeInput == 0.0f && std::abs(evenResidual) < 1.0e-7f;
+    if (atRest)
+        return 0.0f;
     return std::isfinite(evenResidual)
         ? std::clamp(evenResidual, -1.0f, 1.0f)
         : 0.0f;

@@ -130,6 +130,10 @@ private:
         int latencySamples = 0;
         int compensationSamples = 0;
         std::size_t processCalls = 0;
+        // Consecutive samples of exact-zero input with output below -100 dBFS;
+        // past silenceTailSamples the DSP is skipped because its tail is gone.
+        std::size_t silentInputSamples = 0;
+        std::size_t silenceTailSamples = 0;
     };
 
     void processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset, int numSamples,
