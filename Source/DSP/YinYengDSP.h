@@ -84,7 +84,14 @@ public:
         }
         sagEnvelope = other.sagEnvelope;
         linkedDriveMagnitude = other.linkedDriveMagnitude;
+        // The tape HF damping follows this envelope; without carrying it over,
+        // a switch at hot output starts undamped and brightens for ~150 ms.
+        tapeEnvelope = other.tapeEnvelope;
     }
+
+    // Read-only view of the tape follower state, exposed so tests can verify
+    // that a quality-path takeover carries the envelope across.
+    float getTapeEnvelope() const noexcept { return tapeEnvelope; }
 
 private:
     struct LinearSmoother {
