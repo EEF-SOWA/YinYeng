@@ -215,6 +215,10 @@ private:
     // preset is the selected entry. The refresh timer only syncs the browser
     // when this no longer matches the processor's factory index.
     int lastProgram = -1;
+    // Factory index captured when a user preset took over the browser. If the
+    // host changes program afterwards, the sentinel must be released so the
+    // browser follows the new selection instead of staying on the user entry.
+    int sentinelFactoryProgram = -1;
     std::array<int, 2> macroReadoutFrames { 0, 0 };
     static constexpr int readoutHoldFrames = 18;
     static constexpr int readoutFadeFrames = 8;
