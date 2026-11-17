@@ -44,15 +44,6 @@ void LevelMatcher::reset() noexcept {
     targetHold = 0;
 }
 
-void LevelMatcher::observe(float dry, float wet) noexcept {
-    if (!std::isfinite(dry) || !std::isfinite(wet))
-        return;
-
-    const auto drySample = static_cast<double>(dry);
-    const auto wetSample = static_cast<double>(wet);
-    observeEnergy(drySample * drySample, wetSample * wetSample);
-}
-
 void LevelMatcher::observeEnergy(double drySquared, double wetSquared) noexcept {
     if (!std::isfinite(drySquared) || !std::isfinite(wetSquared)
         || drySquared < 0.0 || wetSquared < 0.0)

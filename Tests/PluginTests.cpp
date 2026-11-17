@@ -9,6 +9,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <thread>
 #include <vector>
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
@@ -16,6 +17,12 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 struct PluginTestAccess {
     static juce::ValueTree validatedState(const YinYengAudioProcessor& processor, const juce::ValueTree& state) {
         return processor.validatedState(state);
+    }
+    static yinyeng::Parameters currentParameters(const YinYengAudioProcessor& processor) {
+        return processor.currentParameters();
+    }
+    static void flushAsyncHostSync(YinYengAudioProcessor& processor) {
+        processor.handleUpdateNowIfNeeded();
     }
     static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
     static int pendingQuality(const YinYengAudioProcessor& processor) { return processor.pendingQuality; }
@@ -138,6 +145,26 @@ void testFactoryProgramApi() {
     require(std::abs(parameterWithId(*processor, "yin").convertFrom0to1(
                          parameterWithId(*processor, "yin").getValue()) - factoryPresets[3].yin) < 1.0e-6f,
             "factory program did not apply its Yin value");
+}
+
+void testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    const auto factoryPresets = yinyeng::presets::all();
+    YinYengAudioProcessor processor;
+    std::thread audioThread([&processor] {
+        processor.setCurrentProgram(5);
+    });
+    audioThread.join();
+    const auto immediate = PluginTestAccess::currentParameters(processor);
+    require(std::abs(immediate.yin - factoryPresets[5].yin) < 1.0e-6f,
+            "non-message-thread program change did not update DSP parameters immediately");
+    const auto* deferredYin = processor.parameters.getRawParameterValue("yin");
+    require(deferredYin != nullptr && std::abs(deferredYin->load() - factoryPresets[5].yin) > 1.0e-3f,
+            "host notification was not deferred off the message thread");
+    PluginTestAccess::flushAsyncHostSync(processor);
+    const auto* rawYin = processor.parameters.getRawParameterValue("yin");
+    require(rawYin != nullptr && std::abs(rawYin->load() - factoryPresets[5].yin) < 1.0e-6f,
+            "deferred host/APVTS sync did not update raw parameter value on the message thread");
 }
 
 void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
@@ -1572,6 +1599,7 @@ int main() {
     testQualitySwitchKeepsTheLevel();
     testMacroToZeroAndBackIsClickFree();
     testProcessedPathMatchesReportedLatency();
+    testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

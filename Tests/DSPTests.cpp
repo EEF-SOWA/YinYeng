@@ -284,7 +284,7 @@ float yangResidualAfterSeconds(double sampleRate, double seconds) {
     const auto numSamples = static_cast<std::size_t>(std::llround(sampleRate * seconds));
     float output = 0.0f;
     for (std::size_t index = 0; index < numSamples; ++index)
-        output = engine.process(0.2f);
+        output = engine.process(0.2f, 0.2f);
     return std::abs(output - 0.2f);
 }
 
@@ -1244,10 +1244,12 @@ void testAdaa2LowersInharmonicFloor() {
         engine.setMacros(1.0f, 0.0f);
         std::vector<float> output(numSamples);
         for (std::size_t index = 0; index < numSamples; ++index)
-            output[index] = engine.process(
-                amplitude * std::sin(2.0f * static_cast<float>(M_PI) * toneHz
-                                       * static_cast<float>(index)
-                                       / static_cast<float>(sampleRateHz)));
+        {
+            const auto input = amplitude * std::sin(2.0f * static_cast<float>(M_PI) * toneHz
+                                                     * static_cast<float>(index)
+                                                     / static_cast<float>(sampleRateHz));
+            output[index] = engine.process(input, input);
+        }
         return output;
     };
 
@@ -1883,8 +1885,9 @@ void testAdaaIsWellConditionedAtTurningPoints() {
         std::vector<float> output(static_cast<std::size_t>(rate * 0.25));
         for (std::size_t index = 0; index < output.size(); ++index) {
             const auto t = static_cast<double>(index) / rate;
-            output[index] = engine.process(scale * static_cast<float>(
-                0.9 * std::sin(2.0 * M_PI * 110.0 * t) + 0.25 * std::sin(2.0 * M_PI * 1650.0 * t)));
+            const auto input = scale * static_cast<float>(
+                0.9 * std::sin(2.0 * M_PI * 110.0 * t) + 0.25 * std::sin(2.0 * M_PI * 1650.0 * t));
+            output[index] = engine.process(input, input);
         }
         return output;
     };
@@ -2250,9 +2253,10 @@ void testYangKneeRampKeepsAdaaSmooth() {
         for (std::size_t index = 0; index < numSamples; ++index) {
             const auto progress = static_cast<float>(index) / static_cast<float>(numSamples);
             const auto amplitude = 0.01f * std::pow(30.0f, progress);  // -40 to -10.5 dBFS
-            const auto value = engine.process(amplitude * std::sin(
+            const auto input = amplitude * std::sin(
                 2.0f * static_cast<float>(M_PI) * 110.0f * static_cast<float>(index)
-                / static_cast<float>(sampleRateHz)));
+                / static_cast<float>(sampleRateHz));
+            const auto value = engine.process(input, input);
             if (index > 0)
                 largest = std::max(largest, std::abs(value - previous));
             previous = value;

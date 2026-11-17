@@ -21,8 +21,9 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-The project defaults to a Universal 2 macOS build when no architecture is
-specified. WDF-based Yang circuit colour is enabled by default.
+Local builds target the host architecture. Pass
+-DYINYENG_UNIVERSAL_BUILD=ON to build a Universal 2 (arm64 + x86_64) artifact.
+WDF-based Yang circuit colour is enabled by default.
 
 The VST3 manifest step fails when the checkout path contains a shell
 metacharacter such as `&` (CMake emits the bundle path unquoted). Build

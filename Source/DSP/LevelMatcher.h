@@ -11,11 +11,6 @@ public:
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
 
-    // Feed one dry/wet sample pair per call (already summed across
-    // channels or per-channel, caller's choice, as long as it is
-    // consistent).
-    void observe(float dry, float wet) noexcept;
-
     // Feed already-combined dry/wet channel powers. This preserves stereo
     // energy regardless of inter-channel phase.
     void observeEnergy(double drySquared, double wetSquared) noexcept;

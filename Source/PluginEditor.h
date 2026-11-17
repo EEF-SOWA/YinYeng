@@ -80,6 +80,21 @@ private:
         Skin skin = Skin::kilnPaper;
     };
     std::array<KnobMaterial, 3> knobMaterials;
+
+    // Cached forged iron rod renders, one slot per rotary control.
+    struct RodMaterial {
+        const juce::Slider* slider = nullptr;
+        juce::Image image;
+        float rodLen = 0.0f;
+        float rRoot = 0.0f;
+        float rTip = 0.0f;
+        float rivetR = 0.0f;
+        float angle = 0.0f;
+        bool onDarkCap = false;
+        Skin skin = Skin::kilnPaper;
+    };
+    std::array<RodMaterial, 8> rodMaterials;
+    std::size_t nextRodSlot = 0;
 };
 
 // Slim vertical level meter with a slow-falling peak marker.

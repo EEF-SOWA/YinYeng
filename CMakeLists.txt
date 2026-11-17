@@ -7,11 +7,12 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
 project(YinYeng VERSION 0.2.0 LANGUAGES C CXX)
 
-# Build a single macOS artifact that loads in both Apple-Silicon and Rosetta
-# hosts by default. An explicit CMAKE_OSX_ARCHITECTURES value still wins.
-if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING
-        "macOS architectures (Universal 2 by default)" FORCE)
+# Local builds default to the host architecture. Universal 2 is opt-in for a
+# distributable artifact. An explicit CMAKE_OSX_ARCHITECTURES value still wins.
+option(YINYENG_UNIVERSAL_BUILD "Build a Universal 2 macOS binary (arm64 + x86_64)" OFF)
+
+if(APPLE AND YINYENG_UNIVERSAL_BUILD AND NOT CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -28,6 +29,7 @@ endif()
 option(YINYENG_BUILD_PLUGIN "Build JUCE plug-in targets" ON)
 option(YINYENG_BUILD_TESTS "Build DSP tests" ON)
 option(YINYENG_ENABLE_WDF "Enable the circuit-modelled YANG residual" ON)
+option(YINYENG_ENABLE_LTO "Enable link-time optimisation on plugin builds" OFF)
 option(YINYENG_BUILD_QUALITY_ADAPTER "Build the AQG offline renderer" ${YINYENG_BUILD_TESTS})
 
 if(YINYENG_ENABLE_WDF)
@@ -156,6 +158,12 @@ yinyeng_check_tuning_range(YINYENG_LEVEL_DENSITY 0 1.5)
 yinyeng_check_tuning_range(YINYENG_DENSITY_EXP 0.25 1.5)
 yinyeng_check_tuning_range(YINYENG_DRIVE_DENSITY 0 1.5)
 yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
+yinyeng_check_tuning_range(YINYENG_TRIODE_TRIM 0 1.5)
+yinyeng_check_tuning_range(YINYENG_COMP_SCALE 0 2)
+yinyeng_check_tuning_range(YINYENG_COMP_TAPER 0 4)
+if(NOT YINYENG_DRIVE_DENSITY_EVEN MATCHES "^[01]$")
+    message(FATAL_ERROR "YINYENG_DRIVE_DENSITY_EVEN must be 0 or 1")
+endif()
 if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
     message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")
 endif()
@@ -272,6 +280,7 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_audio_basics
         juce::juce_audio_processors
         juce::juce_audio_plugin_client
+        # The Standalone wrapper includes juce_audio_utils; removing it breaks that format.
         juce::juce_audio_utils
         juce::juce_audio_devices
         juce::juce_dsp
@@ -279,8 +288,16 @@ if(YINYENG_BUILD_PLUGIN)
     )
     target_link_libraries(YinYeng PUBLIC
         juce::juce_recommended_config_flags
-        juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+    # Packaging turns this on; local builds and tests stay without LTO.
+    if(YINYENG_ENABLE_LTO)
+        target_link_libraries(YinYeng PRIVATE juce::juce_recommended_lto_flags)
+        foreach(yinyeng_format_target YinYeng_VST3 YinYeng_AU YinYeng_Standalone)
+            if(TARGET ${yinyeng_format_target})
+                target_link_libraries(${yinyeng_format_target} PRIVATE juce::juce_recommended_lto_flags)
+            endif()
+        endforeach()
+    endif()
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     # JUCE 8 ships VST2 inside juce_audio_plugin_client; this new plugin
     # has no released VST2 version, so the VST2/VST3 parameter-ID automation
@@ -288,19 +305,20 @@ if(YINYENG_BUILD_PLUGIN)
     target_compile_definitions(YinYeng PRIVATE
         JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING=1)
 
-    if(TARGET YinYengQualityRender)
-        target_link_libraries(YinYengQualityRender PRIVATE
-            YinYeng
-            juce::juce_audio_processors
-            juce::juce_audio_formats
-            juce::juce_dsp
-        )
-        target_include_directories(YinYengQualityRender PRIVATE
+    function(yinyeng_configure_plugin_consumer target)
+        # Reuse JUCE objects already compiled into YinYeng instead of recompiling modules per target.
+        target_link_libraries(${target} PRIVATE YinYeng)
+        target_include_directories(${target} PRIVATE
             Source
             ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
+            $<TARGET_PROPERTY:YinYeng,INCLUDE_DIRECTORIES>
         )
-        target_compile_definitions(YinYengQualityRender PRIVATE
-            YINYENG_RENDER_PLUGIN=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_compile_definitions(${target} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    endfunction()
+
+    if(TARGET YinYengQualityRender)
+        yinyeng_configure_plugin_consumer(YinYengQualityRender)
+        target_compile_definitions(YinYengQualityRender PRIVATE YINYENG_RENDER_PLUGIN=1)
     endif()
 
     if(APPLE AND TARGET YinYeng_VST3)
@@ -309,42 +327,16 @@ if(YINYENG_BUILD_PLUGIN)
 
     if(YINYENG_BUILD_TESTS)
         add_executable(YinYengPluginTests Tests/PluginTests.cpp)
-        target_link_libraries(YinYengPluginTests PRIVATE
-            YinYeng
-            juce::juce_audio_processors
-            juce::juce_dsp
-        )
-        target_include_directories(YinYengPluginTests PRIVATE
-            Source
-            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
-        )
-        target_compile_definitions(YinYengPluginTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        yinyeng_configure_plugin_consumer(YinYengPluginTests)
         target_compile_options(YinYengPluginTests PRIVATE ${YINYENG_WARN_FLAGS})
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)
 
         add_executable(YinYengUIShot Tests/UIShot.cpp)
         add_executable(YinYengEditorContractTests Tests/EditorContractTests.cpp)
-        target_link_libraries(YinYengEditorContractTests PRIVATE
-            YinYeng
-            juce::juce_audio_processors
-            juce::juce_dsp
-            juce::juce_gui_basics
-            juce::juce_graphics
-        )
-        target_include_directories(YinYengEditorContractTests PRIVATE
-            Source
-            ${CMAKE_CURRENT_BINARY_DIR}/YinYeng_artefacts/JuceLibraryCode
-        )
-        target_compile_definitions(YinYengEditorContractTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        yinyeng_configure_plugin_consumer(YinYengEditorContractTests)
         add_test(NAME YinYengEditorContractTests COMMAND YinYengEditorContractTests)
 
-        target_link_libraries(YinYengUIShot PRIVATE
-            YinYeng
-            juce::juce_audio_processors
-            juce::juce_gui_basics
-            juce::juce_graphics
-        )
-        target_compile_definitions(YinYengUIShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        yinyeng_configure_plugin_consumer(YinYengUIShot)
         add_test(NAME YinYengUIShot
                  COMMAND YinYengUIShot "${CMAKE_CURRENT_BINARY_DIR}/uishots-ctest")
 
