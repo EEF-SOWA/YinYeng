@@ -247,11 +247,7 @@ constexpr float kFundCompCalMax = 1.0f;
 // than 1/kFundCompScale: the measured envelope reads a few percent over the
 // pure fundamental once xOdd carries harmonics, and the analytic predictor
 // must stay the fast lower bound rather than the steady-state winner.
-// Exposed as a build knob for tuning sweeps.
-#ifndef YINYENG_ANALYTIC_DERATE
-#define YINYENG_ANALYTIC_DERATE 0.80f
-#endif
-constexpr float kAnalyticDerate = static_cast<float>(YINYENG_ANALYTIC_DERATE);
+constexpr float kAnalyticDerate = 0.80f;
 
 // Analytic describing function of the drive tanh: the fundamental amplitude
 // of tanh(u * sin θ), fit as a saturating rational with the correct limits

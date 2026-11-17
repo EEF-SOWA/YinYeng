@@ -78,7 +78,9 @@ if [[ "${SKIP_BUILD}" -eq 0 ]]; then
     cmake -S "${SYMLINK_DIR}" -B "${BUILD_DIR}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DYINYENG_BUILD_PLUGIN=ON \
-        -DYINYENG_ENABLE_WDF=ON
+        -DYINYENG_ENABLE_WDF=ON \
+        -DYINYENG_UNIVERSAL_BUILD=ON \
+        -DYINYENG_ENABLE_LTO=ON
     cmake --build "${BUILD_DIR}" --target YinYeng_VST3 YinYeng_AU --parallel
 fi
 

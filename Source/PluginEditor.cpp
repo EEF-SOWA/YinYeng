@@ -594,9 +594,36 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
                          { juce::roundToInt(rodWidth * 0.32f), juce::roundToInt(rodWidth * 0.52f) })
             .drawForPath(g, shadowPath);
 
-        // shortcut: re-shades on every repaint, cache per angle and size if the GUI shows up in a profile.
-        const auto rod = renderIronRod(ptrOuter * scale, rRoot * scale, rTip * scale,
-                                       rivetRadius * scale, angle, role != macroYang, palette);
+        const auto rodLen = ptrOuter * scale;
+        const auto rodRRoot = rRoot * scale;
+        const auto rodRTip = rTip * scale;
+        const auto rodRivet = rivetRadius * scale;
+        const auto onDarkCap = role != macroYang;
+        RodMaterial* matchedRod = nullptr;
+        RodMaterial* sliderSlot = nullptr;
+        for (auto& entry : rodMaterials) {
+            if (entry.slider == &slider) {
+                sliderSlot = &entry;
+                if (entry.image.isValid() && entry.skin == skin && entry.onDarkCap == onDarkCap
+                    && std::abs(entry.angle - angle) <= 1.0e-5f
+                    && std::abs(entry.rodLen - rodLen) <= 1.0e-4f
+                    && std::abs(entry.rRoot - rodRRoot) <= 1.0e-4f
+                    && std::abs(entry.rTip - rodRTip) <= 1.0e-4f
+                    && std::abs(entry.rivetR - rodRivet) <= 1.0e-4f) {
+                    matchedRod = &entry;
+                }
+                break;
+            }
+        }
+        if (matchedRod == nullptr) {
+            auto& slot = sliderSlot != nullptr
+                ? *sliderSlot
+                : rodMaterials[(nextRodSlot++) % rodMaterials.size()];
+            slot = { &slider, renderIronRod(rodLen, rodRRoot, rodRTip, rodRivet, angle, onDarkCap, palette),
+                     rodLen, rodRRoot, rodRTip, rodRivet, angle, onDarkCap, skin };
+            matchedRod = &slot;
+        }
+        const auto& rod = matchedRod->image;
         const auto pivotX = static_cast<float>(rod.getWidth()) * 0.5f;
         const auto pivotY = static_cast<float>(rod.getHeight() - rod.getWidth() / 2);
         g.setOpacity(1.0f);
@@ -618,7 +645,9 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
     const auto& id = button.getComponentID();
-    const auto accent = id == "punish" ? palette.vermilion : id == "bypass" ? palette.yangTint : palette.yinTint;
+    const auto accent = id == yinyeng::params::kPunish
+        ? palette.vermilion
+        : (id == yinyeng::params::kBypass ? palette.yangTint : palette.yinTint);
 
     g.setColour(on ? accent.withAlpha(0.18f) : palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
@@ -800,13 +829,13 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
                     "YANG - even harmonic series (2nd, 4th, 6th...). Adds warm, round body and "
                     "sheen that thickens kicks, bass and toms.",
                     YinYengLookAndFeel::macroYang);
-    configureRotary(inputTrim, "input", "Input trim in decibels",
+    configureRotary(inputTrim, yinyeng::params::kInput, "Input trim in decibels",
                     "Drive into the harmonic stage. Higher input means more saturation.",
                     YinYengLookAndFeel::macroNone);
-    configureRotary(mix, "mix", "Dry wet mix",
+    configureRotary(mix, yinyeng::params::kMix, "Dry wet mix",
                     "Parallel blend between the dry signal and the harmonically enhanced signal.",
                     YinYengLookAndFeel::macroNone);
-    configureRotary(outputTrim, "output", "Output trim in decibels",
+    configureRotary(outputTrim, yinyeng::params::kOutput, "Output trim in decibels",
                     "Final output trim applied after auto gain compensation. Above 0 dB it drives a tape stage: "
                     "loud material rounds off and compresses, quiet material passes at full gain.",
                     YinYengLookAndFeel::macroNone);
@@ -815,7 +844,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     for (auto* anySlider : { &yinMacro, &yangMacro, &inputTrim, &mix, &outputTrim })
         anySlider->setTextValueSuffix("");
 
-    quality.setComponentID("quality");
+    quality.setComponentID(yinyeng::params::kQuality);
     quality.setTitle("Processing quality");
     quality.setTooltip("Eco, Normal and High trade CPU for oversampling headroom and alias rejection.");
     quality.addItemList({ "ECO", "NORMAL", "HIGH" }, 1);
@@ -842,26 +871,26 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     addAndMakeVisible(skinSelector);
     buildSkinSelector();
 
-    autoGain.setComponentID("autoGain");
+    autoGain.setComponentID(yinyeng::params::kAutoGain);
     autoGain.setTitle("Auto gain compensation");
     autoGain.setTooltip("Level-matches the processed signal to the input so louder never sounds better by accident.");
     autoGain.setWantsKeyboardFocus(true);
     addAndMakeVisible(autoGain);
 
-    analogFinish.setComponentID("analogFinish");
+    analogFinish.setComponentID(yinyeng::params::kAnalogFinish);
     analogFinish.setButtonText("ANALOG");
     analogFinish.setTitle("Analog finish");
     analogFinish.setTooltip("Adds a level-tracked high-frequency softening and a quiet analog-style noise floor. Digital silence stays exactly silent.");
     analogFinish.setWantsKeyboardFocus(true);
     addAndMakeVisible(analogFinish);
 
-    bypass.setComponentID("bypass");
+    bypass.setComponentID(yinyeng::params::kBypass);
     bypass.setTitle("Bypass");
     bypass.setTooltip("Latency-aligned soft bypass for click-free A/B comparison.");
     bypass.setWantsKeyboardFocus(true);
     addAndMakeVisible(bypass);
 
-    punish.setComponentID("punish");
+    punish.setComponentID(yinyeng::params::kPunish);
     punish.setButtonText(juce::String::fromUTF8("逆鱗"));
     punish.setTitle(juce::String::fromUTF8("역린 (Punish)"));
     punish.setTooltip(juce::String::fromUTF8("역린 · PUNISH - drives the harmonic stage 12 dB harder and takes it back off the "
@@ -869,7 +898,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     punish.setWantsKeyboardFocus(true);
     addAndMakeVisible(punish);
 
-    linkKnob.setComponentID("link");
+    linkKnob.setComponentID(yinyeng::params::kLink);
     linkKnob.setTitle("Link");
     linkKnob.setTooltip("Yin drives both macros; the stored Yang value returns when unlinked.");
     linkKnob.setWantsKeyboardFocus(true);
@@ -911,8 +940,8 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     deltaReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().muted);
 
     auto& state = processor.parameters;
-    yinAttachment    = std::make_unique<SliderAttachment>(state, "yin", yinMacro);
-    yangAttachment   = std::make_unique<SliderAttachment>(state, "yang", yangMacro);
+    yinAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kYin, yinMacro);
+    yangAttachment   = std::make_unique<SliderAttachment>(state, yinyeng::params::kYang, yangMacro);
 
     // Slider attachments repaint only the slider itself. The taiji emblem lives in
     // the editor's own paint(), between the two macros, so it needs an explicit
@@ -920,16 +949,16 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     yinMacro.onValueChange  = [this] { repaintEmblem(); };
     yangMacro.onValueChange = [this] { repaintEmblem(); };
 
-    inputAttachment  = std::make_unique<SliderAttachment>(state, "input", inputTrim);
-    mixAttachment    = std::make_unique<SliderAttachment>(state, "mix", mix);
-    outputAttachment = std::make_unique<SliderAttachment>(state, "output", outputTrim);
-    qualityAttachment = std::make_unique<ComboBoxAttachment>(state, "quality", quality);
-    autoGainAttachment = std::make_unique<ButtonAttachment>(state, "autoGain", autoGain);
-    analogFinishAttachment = std::make_unique<ButtonAttachment>(state, "analogFinish", analogFinish);
-    bypassAttachment = std::make_unique<ButtonAttachment>(state, "bypass", bypass);
-    punishAttachment = std::make_unique<ButtonAttachment>(state, "punish", punish);
+    inputAttachment  = std::make_unique<SliderAttachment>(state, yinyeng::params::kInput, inputTrim);
+    mixAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kMix, mix);
+    outputAttachment = std::make_unique<SliderAttachment>(state, yinyeng::params::kOutput, outputTrim);
+    qualityAttachment = std::make_unique<ComboBoxAttachment>(state, yinyeng::params::kQuality, quality);
+    autoGainAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kAutoGain, autoGain);
+    analogFinishAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kAnalogFinish, analogFinish);
+    bypassAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kBypass, bypass);
+    punishAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kPunish, punish);
 
-    linkAttachment = std::make_unique<ButtonAttachment>(state, "link", linkKnob);
+    linkAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kLink, linkKnob);
     syncLinkedYang();
 
     // Commercial-grade readouts: normalised controls read as percentages, trims as

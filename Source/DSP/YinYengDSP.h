@@ -63,7 +63,6 @@ public:
         analogFinish = enable;
         parameters.analogFinish = enable;
     }
-    bool getAnalogFinish() const noexcept { return analogFinish; }
 
     // Test hook: gates the wave-2b flux injection so its contribution can
     // be measured in isolation. The integrator and DC-blocker states keep

@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include "DSP/YinYengDSP.h"
+#include "ParameterIds.h"
 #include "Presets/FactoryPresets.h"
 #include "Dsp/Oversampling.h"
 
@@ -65,10 +66,11 @@ private:
     std::atomic<float> value;
 };
 
-class YinYengAudioProcessor final : public juce::AudioProcessor {
+class YinYengAudioProcessor final : public juce::AudioProcessor,
+                                     private juce::AsyncUpdater {
 public:
     YinYengAudioProcessor();
-    ~YinYengAudioProcessor() override = default;
+    ~YinYengAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -105,6 +107,7 @@ public:
 
 private:
     friend struct PluginTestAccess;
+    static constexpr int kMaxDelaySamples = 8192;
     struct QualityPath {
         explicit QualityPath(std::size_t stages);
 
@@ -124,7 +127,7 @@ private:
         eon::Oversampler osL, osR;
         juce::AudioBuffer<float> upL, upR;
         yinyeng::Processor dsp;
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { 8192 };
+        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { kMaxDelaySamples };
         juce::AudioBuffer<float> scratch;
         int latencySamples = 0;
         int fractionDelay = 0; // oversampled samples that make the round trip whole
@@ -139,13 +142,15 @@ private:
 
     void processChunk(juce::AudioBuffer<float>& buffer, int bufferOffset, int numSamples,
                       int channels, const yinyeng::Parameters& values);
-    void startQualityTransition(int requestedQuality, const yinyeng::Parameters& values);
+    void startQualityTransition(int requestedQuality, int channels, const yinyeng::Parameters& values);
     void primeQualityPath(int quality, int channels, const yinyeng::Parameters& values);
     void appendInputHistory(int numSamples, int channels);
     void updateMeters(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<float>& output,
                       int numSamples, int channels) noexcept;
     void applyPreset(const yinyeng::presets::FactoryPreset& preset);
     void setParameterValue(const juce::String& id, float value);
+    void handleAsyncUpdate() override;
+    void flushPendingPresetNotifications();
     juce::ValueTree validatedState(const juce::ValueTree& state) const;
     static int qualityIndex(float value) noexcept;
     static std::pair<float, float> crossfadeGains(float fraction) noexcept;
@@ -162,7 +167,7 @@ private:
     juce::AudioBuffer<float> inputHistory;
     juce::AudioBuffer<float> primingScratch;
     juce::AudioBuffer<float> bypassScratch;
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> bypassDelay { 8192 };
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> bypassDelay { kMaxDelaySamples };
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
     int inputHistorySize = 0;
@@ -174,6 +179,8 @@ private:
     int pendingQuality = -1;
     bool crossfadingQuality = false;
     std::atomic<int> currentProgram { 0 };
+    std::atomic<std::uint64_t> pendingPresetGeneration { 0 };
+    std::uint64_t syncedPresetGeneration = 0; // message thread only
     float bypassDryMix = 0.0f;
     float bypassMixStep = 1.0f;
     float meterDecay = 0.0f;
