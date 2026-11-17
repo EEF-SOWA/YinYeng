@@ -578,7 +578,10 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
         if (!std::isfinite(value))
             return fallback;
         const auto range = parameter.getNormalisableRange();
-        return juce::jlimit(range.start, range.end, value);
+        // Clamping alone can leave a fractional AudioParameterChoice value
+        // (e.g. 1.5). The ComboBox truncates it to "Normal" while qualityIndex()
+        // rounds to "High", so snap to a legal value before the state is used.
+        return range.snapToLegalValue(juce::jlimit(range.start, range.end, value));
     };
 
     // APVTS stores each public parameter as a PARAM child; a corrupt or foreign
@@ -630,6 +633,22 @@ void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationDa
             flushPendingPresetNotifications();
     }
     if (auto state = parameters.copyState(); state.isValid()) {
+        // An off-message-thread program change updates the parameter's atomic
+        // value with setValue() but skips the listener callback, so the APVTS
+        // tree cache can still hold the previous value. copyState() flushes
+        // that cache, so overwrite each PARAM on the returned copy with the
+        // authoritative parameter value. Editing the copy (not the live tree)
+        // avoids ValueTree callbacks and is safe from any host thread. JUCE's
+        // copyState()/flushParameterValuesToValueTree() both hold the APVTS
+        // valueTreeChanging lock while touching the live tree, so the two
+        // paths are already serialised.
+        for (auto child : state) {
+            if (child.getType() != juce::Identifier("PARAM"))
+                continue;
+            const auto id = child.getProperty("id").toString();
+            if (const auto* parameter = parameters.getParameter(id))
+                child.setProperty("value", parameter->convertFrom0to1(parameter->getValue()), nullptr);
+        }
         state.setProperty("selectedFactoryPreset", currentProgram.load(std::memory_order_relaxed), nullptr);
         if (!state.getChildWithName("PRESETS").isValid())
             state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
