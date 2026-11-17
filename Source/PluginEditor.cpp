@@ -902,7 +902,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
         label->setComponentID(id);
         label->setTitle(id);
         label->setJustificationType(juce::Justification::centred);
-        label->setFont(lookAndFeel.captionFont(10.5f, true));
+        label->setFont(lookAndFeel.captionFont(11.0f, true));
         label->setInterceptsMouseClicks(false, false);
         addAndMakeVisible(*label);
     }
@@ -1354,6 +1354,8 @@ void YinYengAudioProcessorEditor::resized() {
     // Utility strip.
     auto strip = stripArea;
     strip.removeFromTop(10);
+    // Below 980 px wide (the default size is 820) MATCH moves under QUALITY so the toggle row keeps every
+    // caption; AUTO GAIN used to collapse to a bare lamp there.
     const auto tight = strip.getWidth() < 936;
     const auto rotarySide = juce::jlimit(76, 82, strip.getWidth() / 12);
     const auto smallGap = tight ? 13 : 14;
