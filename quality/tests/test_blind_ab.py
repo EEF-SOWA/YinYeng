@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import wave
 
-from reaper_blind import (BlindTrial, make_blind_session, parse_votes,
+from blind_session import (BlindTrial, make_blind_session, parse_votes,
                           score_preferences, score_session)
 
 
@@ -56,7 +56,6 @@ class BlindSessionTests(unittest.TestCase):
         self.assertEqual(6, sum(r["candidate_slot"] == "A" for r in key["trials"]))
         self.assertEqual(12, len(session.trial_ids))
         self.assertEqual(24, len(list((session.root / "audio").glob("*.wav"))))
-        self.assertTrue((session.root / "listen.lua").is_file())
 
     def test_seed_reproduces_private_mapping_only(self):
         a = self.build()

@@ -15,7 +15,7 @@ Yin&Yeng/ableton/
 ## 현재 구현 상태
 
 - `quality/ableton_lab.py`의 `listening-pack`과 `score-preferences`를 구현했습니다.
-  세션 팩·익명 WAV·해시·투표 스키마는 `reaper_blind.py`를 재사용하고, Ableton 팩에서는
+  세션 팩·익명 WAV·해시·투표 스키마는 `blind_session.py`를 재사용하고, Ableton 팩에서는
   REAPER 전용 `listen.lua`를 제외합니다.
 - `max/YinYengBlindAB.maxpat`와 `max/js/blind_ab.js`의 로드·A/B·중지·이동·투표·재개·닫힘
   상태 골격을 추가했습니다. `polybuffer~`에는 `append`, `groove~`에는 버퍼명 `set`과
@@ -28,7 +28,7 @@ Yin&Yeng/ableton/
 
 ## 핵심 결정 3가지
 
-1. **재사용 범위가 큼** — `reaper_blind.py`의 세션 팩(익명 WAV +
+1. **재사용 범위가 큼** — `blind_session.py`의 세션 팩(익명 WAV +
    `session.json` + `votes.tsv` + `closed` 마커)은 이미 DAW 무관.
    REAPER 전용물은 `listen.lua` 컨트롤러뿐. **스코어링/감사 로직은
    변경 없이 재사용**, 컨트롤러만 M4L로 신규 작성.

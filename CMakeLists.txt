@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(YinYeng VERSION 0.1.0 LANGUAGES C CXX)
+# Without this the binaries inherit the build machine's macOS (minos 15.0)
+# and refuse to load on older systems. 11.0 is the first Apple-Silicon
+# release; it must be set before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+
+project(YinYeng VERSION 0.2.0 LANGUAGES C CXX)
 
 # Build a single macOS artifact that loads in both Apple-Silicon and Rosetta
 # hosts by default. An explicit CMAKE_OSX_ARCHITECTURES value still wins.
@@ -220,8 +225,6 @@ endif()
 if(YINYENG_BUILD_PLUGIN)
     if(DEFINED ENV{JUCE_DIR})
         set(JUCE_ROOT "$ENV{JUCE_DIR}")
-    elseif(EXISTS "/Users/sungha/JUCE")
-        set(JUCE_ROOT "/Users/sungha/JUCE")
     endif()
 
     if(JUCE_ROOT)
@@ -230,8 +233,8 @@ if(YINYENG_BUILD_PLUGIN)
         # Tarball beats a git clone on cold CI runners; hash pins the source.
         include(FetchContent)
         FetchContent_Declare(JUCE
-            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.14.tar.gz
-            URL_HASH SHA256=ceb18e4ac9ab5ea71f3f20240d5852707767a1789ab43d06656a296da9e62f3e
+            URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.17-security.tar.gz
+            URL_HASH SHA256=d37bab9f2330c50f42ba979575f6b55d5d3b23fa94221c2e57cac3abb69ac6d9
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
@@ -279,7 +282,7 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
     target_compile_definitions(YinYeng PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    # JUCE 8.0.14 ships VST2 inside juce_audio_plugin_client; this new plugin
+    # JUCE 8 ships VST2 inside juce_audio_plugin_client; this new plugin
     # has no released VST2 version, so the VST2/VST3 parameter-ID automation
     # conflict guard is silenced for the VST3 build.
     target_compile_definitions(YinYeng PRIVATE
@@ -349,6 +352,7 @@ if(YINYENG_BUILD_PLUGIN)
             add_test(NAME YinYengVST3Manifest
                      COMMAND ${CMAKE_COMMAND}
                              "-DVST3_BUNDLE=${YINYENG_VST3_BUNDLE}"
+                             "-DEXPECTED_VERSION=${PROJECT_VERSION}"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/VerifyVST3Manifest.cmake")
         endif()
     endif()

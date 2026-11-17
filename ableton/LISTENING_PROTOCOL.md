@@ -1,5 +1,9 @@
 # YinYeng blind preference protocol
 
+> Moved from the removed REAPER lab (2026-11-04). The trial, vote and
+> scoring contract is what the Ableton pack keeps; the REAPER launch steps
+> below are history until the Max for Live adaptation replaces them.
+
 This is a preference test, not an ABX identification test. A passing run is
 evidence for a particular setting and source set, not a general quality ranking.
 Final confirmation uses aligned WDF-ON JUCE renders.
