@@ -14,6 +14,7 @@
 
 struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
+    static void saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) { editor.saveUserPresetAs(name); }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.captions; }
     static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.stageArea; }
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
@@ -474,6 +475,57 @@ void testPresetBrowserListsTheFactoryBank() {
     require(browser != nullptr, "presetBrowser is missing");
     require(browser->getNumItems() >= processor.getNumPrograms(),
             "presetBrowser does not list the full factory bank");
+    // A fresh instance has applied no factory preset, so the first pick must apply.
+    browser->setSelectedId(1, juce::sendNotificationSync);
+    require(processor.isFactoryPresetApplied(), "picking the first factory preset on a fresh instance did nothing");
+    require(browser->getSelectedId() == 1, "the first factory pick did not stick");
+}
+
+void testFreshEditorShowsNoPresetUntilOneIsApplied() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(browser != nullptr, "presetBrowser is missing");
+    require(browser->getSelectedId() == 0, "a fresh editor shows a preset that was never applied");
+
+    processor.setCurrentProgram(2);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == 3, "an applied factory preset is not shown after a refresh");
+}
+
+void testUserPresetListFollowsStateChangesWhileOpen() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(browser != nullptr, "presetBrowser is missing");
+    const auto has = [&](const juce::String& name) {
+        for (int i = 0; i < browser->getNumItems(); ++i)
+            if (browser->getItemText(i) == name)
+                return true;
+        return false;
+    };
+    require(!has("X"), "setup: the user preset already exists");
+    processor.saveUserPreset("X");
+    EditorTestAccess::tick(editor);
+    require(has("X"), "a user preset saved while the editor was open never showed up");
+}
+
+void testSavingAUserPresetSelectsIt() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(browser != nullptr, "presetBrowser is missing");
+    EditorTestAccess::saveAs(editor, "Y");
+    EditorTestAccess::tick(editor);
+    require(processor.listUserPresets().contains("Y"), "the user preset was not saved");
+    require(browser->getSelectedId() == 1000 && browser->getText() == "Y",
+            "the saved user preset is not the browser selection");
 }
 
 void testSkinSelectorChangesOnlyTheEditorPalette() {
@@ -708,6 +760,9 @@ int main() {
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
     testPresetBrowserListsTheFactoryBank();
+    testFreshEditorShowsNoPresetUntilOneIsApplied();
+    testUserPresetListFollowsStateChangesWhileOpen();
+    testSavingAUserPresetSelectsIt();
     testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();

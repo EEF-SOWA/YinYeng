@@ -326,7 +326,7 @@ if(YINYENG_BUILD_PLUGIN)
     endif()
 
     if(YINYENG_BUILD_TESTS)
-        add_executable(YinYengPluginTests Tests/PluginTests.cpp)
+        add_executable(YinYengPluginTests Tests/PluginTests.cpp Tests/support/AllocationGuard.cpp)
         yinyeng_configure_plugin_consumer(YinYengPluginTests)
         target_compile_options(YinYengPluginTests PRIVATE ${YINYENG_WARN_FLAGS})
         add_test(NAME YinYengPluginTests COMMAND YinYengPluginTests)

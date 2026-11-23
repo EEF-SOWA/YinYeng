@@ -67,7 +67,7 @@ private:
 };
 
 class YinYengAudioProcessor final : public juce::AudioProcessor,
-                                     private juce::AsyncUpdater {
+                                     private juce::Timer {
 public:
     YinYengAudioProcessor();
     ~YinYengAudioProcessor() override;
@@ -101,6 +101,10 @@ public:
     float getInputPeak() const noexcept { return inputPeak.load(std::memory_order_relaxed); }
     float getOutputPeak() const noexcept { return outputPeak.load(std::memory_order_relaxed); }
     float getAutoGainCompensationDb() const noexcept { return autoGainCompensationDb.load(std::memory_order_relaxed); }
+    // False until a factory preset is actually applied; the browser then shows no factory entry.
+    bool isFactoryPresetApplied() const noexcept { return factoryPresetApplied.load(std::memory_order_relaxed); }
+    // Bumped whenever the user preset list may have changed (save, state restore).
+    std::uint32_t getUserPresetListGeneration() const noexcept { return userPresetListGeneration.load(std::memory_order_relaxed); }
     void saveUserPreset(const juce::String& name);
     bool loadUserPreset(const juce::String& name);
     juce::StringArray listUserPresets() const;
@@ -148,8 +152,9 @@ private:
     void updateMeters(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<float>& output,
                       int numSamples, int channels) noexcept;
     void applyPreset(const yinyeng::presets::FactoryPreset& preset);
-    void setParameterValue(const juce::String& id, float value);
-    void handleAsyncUpdate() override;
+    void setParameterValue(juce::StringRef id, float value);
+    // Polls pendingPresetGeneration so the audio thread never posts to the message queue.
+    void timerCallback() override;
     void flushPendingPresetNotifications();
     juce::ValueTree validatedState(const juce::ValueTree& state) const;
     static int qualityIndex(float value) noexcept;
@@ -187,6 +192,10 @@ private:
     std::atomic<float> inputPeak { 0.0f };
     std::atomic<float> outputPeak { 0.0f };
     std::atomic<float> autoGainCompensationDb { 0.0f };
+    std::atomic<bool> factoryPresetApplied { false };
+    std::atomic<std::uint32_t> userPresetListGeneration { 0 };
+    // Guards the PRESETS subtree; take it before any APVTS call with its own lock, never on the audio thread.
+    mutable juce::CriticalSection presetStateLock;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessor)
 };
 
