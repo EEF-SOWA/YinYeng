@@ -248,10 +248,10 @@ if(YINYENG_BUILD_PLUGIN)
     endif()
 
     juce_add_plugin(YinYeng
-        COMPANY_NAME "EON Audio Systems"
+        COMPANY_NAME "EON Audio"
         COMPANY_WEBSITE "https://eonaudio.systems"
         COMPANY_EMAIL "dev@eonaudio.systems"
-        COMPANY_COPYRIGHT "Copyright (c) 2026 EON Audio Systems"
+        COMPANY_COPYRIGHT "Copyright (c) 2026 EON Audio"
         PLUGIN_MANUFACTURER_CODE Eons
         PLUGIN_CODE Yy01
         FORMATS VST3 AU Standalone
