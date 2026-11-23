@@ -115,8 +115,8 @@ private:
         float circuitCoupling = 0.0f;
         float circuitGridCharge = 0.0f;
         float circuitPlateLoad = 0.0f;
-        // Peak envelopes for the YIN fundamental-compensation estimate:
-        // inputPeakEnv tracks the input's fundamental amplitude and
+        // Peak envelopes for the YIN fundamental-compensation estimate and
+        // the odd shaper's curvature: inputPeakEnv tracks the input's fundamental amplitude and
         // oddDriveEnv tracks the post-ADAA xOdd amplitude, so their ratio is
         // the drive path's true gain at the program frequency. in1/in2 are
         // the input delay line feeding the lag-matched subtraction basis.
@@ -133,7 +133,6 @@ private:
         float oddFundCal = 1.0f;
         float in1 = 0.0f;
         float in2 = 0.0f;
-        float in3 = 0.0f;
     };
 
     ChannelState state{};
@@ -190,6 +189,7 @@ private:
         bool antiderivativesValid = false;
     };
     struct AdaaPair {
+        // YIN arctan shaper (OddOrderShaper's curve), ADAA-2 like the polynomial residuals.
         Adaa2State odd;
         Adaa2State even;
         // The even residual with the hot knee; its own history because its curve is fixed.
