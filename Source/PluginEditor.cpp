@@ -857,6 +857,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     presetBrowser.setWantsKeyboardFocus(true);
     addAndMakeVisible(presetBrowser);
     buildPresetBrowser();
+    seenUserPresetGeneration = processor.getUserPresetListGeneration();
 
     savePreset.setComponentID("savePreset");
     savePreset.setTitle("Save user preset");
@@ -1237,11 +1238,43 @@ void YinYengAudioProcessorEditor::refreshPresetSelection() {
             return;
         lastProgram = -1;
     }
+    // Nothing factory-applied yet: show no selection so the first pick applies.
+    if (!processor.isFactoryPresetApplied()) {
+        lastProgram = -1;
+        presetBrowser.setSelectedId(0, juce::dontSendNotification);
+        return;
+    }
     if (program == lastProgram)
         return;
     lastProgram = program;
     if (program >= 0 && program < presetItemCount)
         presetBrowser.setSelectedId(program + 1, juce::dontSendNotification);
+}
+
+void YinYengAudioProcessorEditor::syncUserPresetList() {
+    const auto selectedName = presetBrowser.getText();
+    const auto userOwned = lastProgram == userPresetSentinel;
+    buildPresetBrowser();
+    const auto userIndex = userPresetNames.indexOf(selectedName);
+    if (userOwned && userIndex >= 0)
+        presetBrowser.setSelectedId(userPresetIdBase + userIndex, juce::dontSendNotification);
+    else
+        lastProgram = -1;
+    refreshPresetSelection();
+}
+
+void YinYengAudioProcessorEditor::saveUserPresetAs(const juce::String& name) {
+    processor.saveUserPreset(name);
+    buildPresetBrowser();
+    seenUserPresetGeneration = processor.getUserPresetListGeneration();
+    // The new save becomes the browser's current entry, exactly like the
+    // onChange path: park the factory index on the sentinel so the
+    // refresh timer does not snap back to the stale factory entry.
+    sentinelFactoryProgram = processor.getCurrentProgram();
+    lastProgram = userPresetSentinel;
+    const auto userIndex = userPresetNames.indexOf(name);
+    if (userIndex >= 0)
+        presetBrowser.setSelectedId(userPresetIdBase + userIndex, juce::dontSendNotification);
 }
 
 void YinYengAudioProcessorEditor::promptSaveUserPreset() {
@@ -1259,21 +1292,27 @@ void YinYengAudioProcessorEditor::promptSaveUserPreset() {
             const auto name = safeDialog->getTextEditorContents("presetName").trim();
             if (name.isEmpty())
                 return;
-            safeEditor->processor.saveUserPreset(name);
-            safeEditor->buildPresetBrowser();
-            // The new save becomes the browser's current entry, exactly like the
-            // onChange path: park the factory index on the sentinel so the
-            // refresh timer does not snap back to the stale factory entry.
-            safeEditor->sentinelFactoryProgram = safeEditor->processor.getCurrentProgram();
-            safeEditor->lastProgram = userPresetSentinel;
-            const auto userIndex = safeEditor->userPresetNames.indexOf(name);
-            if (userIndex >= 0)
-                safeEditor->presetBrowser.setSelectedId(userPresetIdBase + userIndex,
-                                                        juce::dontSendNotification);
+            if (!safeEditor->processor.listUserPresets().contains(name)) {
+                safeEditor->saveUserPresetAs(name);
+                return;
+            }
+            juce::AlertWindow::showOkCancelBox(
+                juce::MessageBoxIconType::WarningIcon, "Overwrite user preset",
+                "A user preset named \"" + name + "\" already exists. Overwrite it?",
+                "Overwrite", "Cancel", safeEditor,
+                juce::ModalCallbackFunction::create(
+                    [safeEditor, name](int overwrite) {
+                        if (overwrite != 0 && safeEditor != nullptr)
+                            safeEditor->saveUserPresetAs(name);
+                    }));
         }), true);
 }
 
 void YinYengAudioProcessorEditor::timerCallback() {
+    if (processor.getUserPresetListGeneration() != seenUserPresetGeneration) {
+        seenUserPresetGeneration = processor.getUserPresetListGeneration();
+        syncUserPresetList();
+    }
     inputMeter.setLevel(processor.getInputPeak());
     outputMeter.setLevel(processor.getOutputPeak());
 

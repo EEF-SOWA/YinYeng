@@ -2,6 +2,7 @@
 
 #include "../Source/PluginProcessor.h"
 #include "../Source/Presets/FactoryPresets.h"
+#include "support/AllocationGuard.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -23,7 +24,7 @@ struct PluginTestAccess {
         return processor.currentParameters();
     }
     static void flushAsyncHostSync(YinYengAudioProcessor& processor) {
-        processor.handleUpdateNowIfNeeded();
+        processor.flushPendingPresetNotifications();
     }
     static int activeQuality(const YinYengAudioProcessor& processor) { return processor.activeQuality; }
     static std::uint64_t pendingPresetGeneration(const YinYengAudioProcessor& processor) {
@@ -209,6 +210,71 @@ void testStateSaveFromNonMessageThreadCapturesDeferredPresetValues() {
         }
         require(found, (std::string("saved state has no PARAM entry for ") + id).c_str());
     }
+}
+
+// An audio-thread program change must not allocate; hosts deliver VST3 program changes on it.
+std::size_t audioThreadProgramChangeAllocations() {
+    YinYengAudioProcessor processor;
+    std::size_t allocations = 0;
+    std::thread audioThread([&processor, &allocations] {
+        yinyeng::test::AllocationScope scope;
+        processor.setCurrentProgram(5);
+        allocations = scope.allocationsSoFar();
+    });
+    audioThread.join();
+    return allocations;
+}
+
+void testAudioThreadProgramChangeDoesNotAllocate() {
+    require(audioThreadProgramChangeAllocations() == 0, "program change allocated without a message manager");
+    juce::ScopedJuceInitialiser_GUI initialiseGui; // the deferred-sync branch needs a message manager
+    require(audioThreadProgramChangeAllocations() == 0, "audio-thread program change allocated on the deferred path");
+}
+
+// Bypass is a host transport-style switch, not part of a preset's sound.
+void testUserPresetRecallDoesNotRestoreBypass() {
+    YinYengAudioProcessor processor;
+    setParameter(processor, "bypass", 1.0f);
+    processor.saveUserPreset("Bypassed");
+    setParameter(processor, "bypass", 0.0f);
+    require(processor.loadUserPreset("Bypassed"), "bypassed user preset did not load");
+    require(parameterWithId(processor, "bypass").getValue() < 0.5f, "user preset recall restored bypass");
+}
+
+void testFactoryPresetAppliedFlagFollowsRecallAndState() {
+    const auto roundTrip = [](YinYengAudioProcessor& from, YinYengAudioProcessor& to) {
+        juce::MemoryBlock stateData;
+        from.getStateInformation(stateData);
+        to.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    };
+    YinYengAudioProcessor source;
+    require(!source.isFactoryPresetApplied(), "fresh processor reports a factory preset");
+    YinYengAudioProcessor fresh;
+    roundTrip(source, fresh);
+    require(!fresh.isFactoryPresetApplied(), "restored fresh state reports a factory preset");
+
+    source.setCurrentProgram(3);
+    require(source.isFactoryPresetApplied(), "factory recall did not set the applied flag");
+    YinYengAudioProcessor restored;
+    roundTrip(source, restored);
+    require(restored.isFactoryPresetApplied() && restored.getCurrentProgram() == 3,
+            "applied flag or program lost in state round trip");
+
+    source.saveUserPreset("Mine");
+    require(source.loadUserPreset("Mine"), "user preset did not load");
+    require(!source.isFactoryPresetApplied(), "user preset recall left the factory flag set");
+}
+
+void testUserPresetListGenerationBumpsOnSaveAndRestore() {
+    YinYengAudioProcessor processor;
+    const auto initial = processor.getUserPresetListGeneration();
+    processor.saveUserPreset("Gen");
+    const auto afterSave = processor.getUserPresetListGeneration();
+    require(afterSave != initial, "saveUserPreset did not bump the list generation");
+    juce::MemoryBlock stateData;
+    processor.getStateInformation(stateData);
+    processor.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    require(processor.getUserPresetListGeneration() != afterSave, "state restore did not bump the list generation");
 }
 
 void testStateRoundTripPreservesAllPublicParametersAndPresetTree() {
@@ -1677,6 +1743,10 @@ int main() {
     testProcessedPathMatchesReportedLatency();
     testNonMessageThreadProgramChangeUpdatesDspAndDefersHostSync();
     testStateSaveFromNonMessageThreadCapturesDeferredPresetValues();
+    testAudioThreadProgramChangeDoesNotAllocate();
+    testUserPresetRecallDoesNotRestoreBypass();
+    testFactoryPresetAppliedFlagFollowsRecallAndState();
+    testUserPresetListGenerationBumpsOnSaveAndRestore();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

@@ -152,7 +152,9 @@ private:
     void buildPresetBrowser();
     void buildSkinSelector();
     void refreshPresetSelection();
+    void syncUserPresetList();
     void promptSaveUserPreset();
+    void saveUserPresetAs(const juce::String& name);
     void applySkinFromSelector();
     float gwaeHalf() const;
     std::array<juce::Point<float>, 4> gwaeCorners() const;
@@ -215,6 +217,8 @@ private:
     // preset is the selected entry. The refresh timer only syncs the browser
     // when this no longer matches the processor's factory index.
     int lastProgram = -1;
+    // Lets the timer notice a state restore or save that changed the user list.
+    std::uint32_t seenUserPresetGeneration = 0;
     // Factory index captured when a user preset took over the browser. If the
     // host changes program afterwards, the sentinel must be released so the
     // browser follows the new selection instead of staying on the user entry.

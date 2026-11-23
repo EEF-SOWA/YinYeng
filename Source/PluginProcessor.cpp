@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace {
 constexpr double kQualityTransitionSeconds = 0.015;
@@ -133,10 +134,12 @@ YinYengAudioProcessor::YinYengAudioProcessor()
                                    .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "PARAMETERS", createParameterLayout()) {
     parameters.state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
+    if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+        startTimerHz(30);
 }
 
 YinYengAudioProcessor::~YinYengAudioProcessor() {
-    cancelPendingUpdate();
+    stopTimer();
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::createParameterLayout() {
@@ -461,7 +464,7 @@ const juce::String YinYengAudioProcessor::getProgramName(int index) {
     return index >= 0 && index < static_cast<int>(presets.size()) ? presets[static_cast<std::size_t>(index)].name : juce::String{};
 }
 
-void YinYengAudioProcessor::setParameterValue(const juce::String& id, float value) {
+void YinYengAudioProcessor::setParameterValue(juce::StringRef id, float value) {
     if (auto* parameter = parameters.getParameter(id)) {
         const auto normalised = parameter->convertTo0to1(value);
         const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
@@ -486,15 +489,11 @@ void YinYengAudioProcessor::flushPendingPresetNotifications() {
     syncedPresetGeneration = generation;
 }
 
-void YinYengAudioProcessor::handleAsyncUpdate() {
+void YinYengAudioProcessor::timerCallback() {
     flushPendingPresetNotifications();
-    // A later preset may have landed while the listeners ran; schedule one more pass.
-    if (pendingPresetGeneration.load(std::memory_order_acquire) != syncedPresetGeneration)
-        triggerAsyncUpdate();
 }
 
 void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& preset) {
-    const auto generationBefore = pendingPresetGeneration.load(std::memory_order_acquire);
     setParameterValue(yinyeng::params::kYin, preset.yin);
     setParameterValue(yinyeng::params::kYang, preset.yang);
     setParameterValue(yinyeng::params::kInput, preset.inputDb);
@@ -509,9 +508,6 @@ void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& p
     // reroutes yin onto the yang path and would silently replace the preset's
     // yang setting, so loading a preset releases the link.
     setParameterValue(yinyeng::params::kLink, 0.0f);
-    // One pass covers the whole preset; scheduling per parameter let listeners read half the bank.
-    if (pendingPresetGeneration.load(std::memory_order_acquire) != generationBefore)
-        triggerAsyncUpdate();
 }
 
 void YinYengAudioProcessor::setCurrentProgram(int index) {
@@ -519,12 +515,14 @@ void YinYengAudioProcessor::setCurrentProgram(int index) {
     if (index < 0 || index >= static_cast<int>(presets.size()))
         return;
     currentProgram.store(index, std::memory_order_relaxed);
+    factoryPresetApplied.store(true, std::memory_order_relaxed);
     applyPreset(presets[static_cast<std::size_t>(index)]);
 }
 
 void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
     if (name.isEmpty())
         return;
+    const juce::ScopedLock lock(presetStateLock);
     auto presetTree = parameters.state.getChildWithName("PRESETS");
     if (!presetTree.isValid()) {
         presetTree = juce::ValueTree("PRESETS");
@@ -539,26 +537,35 @@ void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
     for (const auto* id : yinyeng::params::kAll)
         preset.setProperty(id, getParam(parameters, id), nullptr);
     presetTree.addChild(preset, -1, nullptr);
+    userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
 }
 
 bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
-    const auto presetTree = parameters.state.getChildWithName("PRESETS");
-    for (int index = 0; index < presetTree.getNumChildren(); ++index) {
-        const auto preset = presetTree.getChild(index);
-        if (preset.getType() != juce::Identifier("PRESET") || preset.getProperty("name").toString() != name)
-            continue;
-        const auto generationBefore = pendingPresetGeneration.load(std::memory_order_acquire);
-        for (const auto* id : yinyeng::params::kAll)
-            setParameterValue(id, static_cast<float>(preset.getProperty(id, getParam(parameters, id))));
-        if (pendingPresetGeneration.load(std::memory_order_acquire) != generationBefore)
-            triggerAsyncUpdate();
-        return true;
+    juce::ValueTree preset;
+    {
+        const juce::ScopedLock lock(presetStateLock);
+        const auto presetTree = parameters.state.getChildWithName("PRESETS");
+        for (int index = 0; index < presetTree.getNumChildren() && !preset.isValid(); ++index) {
+            const auto child = presetTree.getChild(index);
+            if (child.getType() == juce::Identifier("PRESET") && child.getProperty("name").toString() == name)
+                preset = child.createCopy();
+        }
     }
-    return false;
+    if (!preset.isValid())
+        return false;
+    for (const auto* id : yinyeng::params::kAll) {
+        // Bypass is a host-level switch; recalling a preset must not silence or un-silence the plugin.
+        if (std::strcmp(id, yinyeng::params::kBypass) == 0)
+            continue;
+        setParameterValue(id, static_cast<float>(preset.getProperty(id, getParam(parameters, id))));
+    }
+    factoryPresetApplied.store(false, std::memory_order_relaxed);
+    return true;
 }
 
 juce::StringArray YinYengAudioProcessor::listUserPresets() const {
     juce::StringArray names;
+    const juce::ScopedLock lock(presetStateLock);
     const auto presetTree = parameters.state.getChildWithName("PRESETS");
     for (int index = 0; index < presetTree.getNumChildren(); ++index) {
         const auto preset = presetTree.getChild(index);
@@ -632,6 +639,7 @@ void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationDa
             // copyState() reads the APVTS cache, so replay deferred program-change notifications first.
             flushPendingPresetNotifications();
     }
+    const juce::ScopedLock lock(presetStateLock);
     if (auto state = parameters.copyState(); state.isValid()) {
         // An off-message-thread program change updates the parameter's atomic
         // value with setValue() but skips the listener callback, so the APVTS
@@ -650,6 +658,7 @@ void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationDa
                 child.setProperty("value", parameter->convertFrom0to1(parameter->getValue()), nullptr);
         }
         state.setProperty("selectedFactoryPreset", currentProgram.load(std::memory_order_relaxed), nullptr);
+        state.setProperty("factoryPresetApplied", factoryPresetApplied.load(std::memory_order_relaxed), nullptr);
         if (!state.getChildWithName("PRESETS").isValid())
             state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
         if (const auto xml = state.createXml())
@@ -662,10 +671,16 @@ void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInByte
         const auto state = juce::ValueTree::fromXml(*xml);
         if (state.isValid() && state.getType() == parameters.state.getType()) {
             const auto sanitized = validatedState(state);
-            parameters.replaceState(sanitized);
+            {
+                const juce::ScopedLock lock(presetStateLock);
+                parameters.replaceState(sanitized);
+            }
+            userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
             currentProgram.store(juce::jlimit(0, getNumPrograms() - 1,
                                               static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0))),
                                  std::memory_order_relaxed);
+            factoryPresetApplied.store(static_cast<bool>(sanitized.getProperty("factoryPresetApplied", false)),
+                                       std::memory_order_relaxed);
         }
     }
 }
