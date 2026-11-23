@@ -208,6 +208,11 @@ if(YINYENG_BUILD_TESTS)
     target_compile_options(YinYengDSPTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengDSPTests COMMAND YinYengDSPTests)
 
+    add_executable(YinYengParityGateTests Tests/ParityGateTests.cpp)
+    target_link_libraries(YinYengParityGateTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengParityGateTests PRIVATE ${YINYENG_WARN_FLAGS})
+    add_test(NAME YinYengParityGateTests COMMAND YinYengParityGateTests)
+
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
     target_compile_options(YinYengLevelMatcherTests PRIVATE ${YINYENG_WARN_FLAGS})
