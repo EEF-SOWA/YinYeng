@@ -48,6 +48,7 @@ add_library(YinYengDSP STATIC
     Source/DSP/HarmonicEngine.cpp
     Source/DSP/AnalogEvenStage.cpp
     Source/DSP/LevelMatcher.cpp
+    Source/DSP/YangCompressor.cpp
     Source/Presets/FactoryPresets.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
@@ -212,6 +213,11 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengParityGateTests PRIVATE YinYengDSP)
     target_compile_options(YinYengParityGateTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengParityGateTests COMMAND YinYengParityGateTests)
+
+    add_executable(YinYengYangCompressorTests Tests/YangCompressorTests.cpp)
+    target_link_libraries(YinYengYangCompressorTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengYangCompressorTests PRIVATE ${YINYENG_WARN_FLAGS})
+    add_test(NAME YinYengYangCompressorTests COMMAND YinYengYangCompressorTests)
 
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
