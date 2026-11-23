@@ -59,6 +59,8 @@ public:
             : -1.0f;
     }
 
+    // Program-dependent YANG compression gain, computed stereo-linked by the processor.
+    void setEvenResidualGain(float gain) noexcept { evenResidualGain = gain; }
     // Mean of tanh over an interval of width span centred on mid: the midpoint
     // value plus its second-order term, tanh'' = -2 tanh (1 - tanh^2), times span^2 / 24.
     static float tanhIntervalMean(float mid, float span) noexcept {
@@ -209,6 +211,7 @@ private:
     // Program magnitude supplied by the processor for stereo linkage, or
     // negative when this engine derives the magnitude from its own input.
     float linkedEnvelopeMagnitude = -1.0f;
+    float evenResidualGain = 1.0f;
 
     // Deterministic thermal drift of the YANG operating point. Real valve
     // stages wander slowly with temperature; UAD-class emulations reproduce

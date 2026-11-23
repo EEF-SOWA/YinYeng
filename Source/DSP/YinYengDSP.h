@@ -2,6 +2,7 @@
 
 #include "DSP/HarmonicEngine.h"
 #include "DSP/LevelMatcher.h"
+#include "DSP/YangCompressor.h"
 
 #include <array>
 #include <cstddef>
@@ -74,6 +75,7 @@ public:
     // crossfade at the same level instead of from silence.
     void copyProgramStateFrom(const Processor& other) noexcept {
         levelMatcher.copyStateFrom(other.levelMatcher);
+        yangCompressor.copyStateFrom(other.yangCompressor);
         for (std::size_t channel = 0; channel < harmonicEngines.size(); ++channel)
             harmonicEngines[channel].copyStateFrom(other.harmonicEngines[channel]);
         for (std::size_t channel = 0; channel < shapingStates.size(); ++channel) {
@@ -174,6 +176,8 @@ private:
     std::array<HarmonicEngine, 2> harmonicEngines;
     std::array<ShapingState, 2> shapingStates;
     LevelMatcher levelMatcher;
+    // One instance for both channels so YANG compression cannot shift the stereo image.
+    YangCompressor yangCompressor;
     double sampleRate = 48000.0;
     std::uint32_t silenceHoldSamples = 0;
     float silenceFadeCoefficient = 0.0f;

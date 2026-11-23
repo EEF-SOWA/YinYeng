@@ -341,6 +341,7 @@ void HarmonicEngine::reset() noexcept {
     driftOverrideIndex = 0;
     driftOverrideValue = 1.0f;
     linkedEnvelopeMagnitude = -1.0f;
+    evenResidualGain = 1.0f;
 }
 
 void HarmonicEngine::setComponentTolerance(float factor) noexcept {
@@ -1038,7 +1039,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // equal authority and the factory presets keep the balance they were tuned
     // for: the higher macro owns the harmonic character.
     constexpr float kEvenNormalisation = 0.187f;
-    const auto evenDelta = yangMacro * programWeight * kEvenNormalisation
+    const auto evenDelta = evenResidualGain * yangMacro * programWeight * kEvenNormalisation
                          * ((1.0f - kCircuitBlend) * polynomialEven
                             + kCircuitBlend * (circuitEven + 0.8f * transformerDensity));
 

@@ -316,6 +316,7 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     for (auto& engine : harmonicEngines)
         engine.prepare(sampleRate);
     levelMatcher.prepare(sampleRate);
+    yangCompressor.prepare(sampleRate);
     reset();
 }
 
@@ -325,6 +326,7 @@ void Processor::reset() {
     for (auto& state : shapingStates)
         state = ShapingState{};
     levelMatcher.reset();
+    yangCompressor.reset();
     sagEnvelope = 0.0f;
     tapeEnvelope = 0.0f;
     linkedDriveMagnitude = 0.0f;
@@ -593,8 +595,12 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         // maximum because the drive signal only exists after the shaping
         // filters have run; one sample of delay is negligible against the
         // 2-80 ms program envelopes it feeds.
-        for (auto& engine : harmonicEngines)
+        // Punish is a fixed colour push, not program level, so the compressor reads the level before it.
+        const auto evenGain = yangCompressor.nextGain(linkedDriveMagnitude / smoothed.punishGain);
+        for (auto& engine : harmonicEngines) {
             engine.setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
+            engine.setEvenResidualGain(evenGain);
+        }
 
         // Shared thermal-drift evaluation: in stereo both engines count from
         // the same reset point, so one evaluation feeds both. The 7-19 s
