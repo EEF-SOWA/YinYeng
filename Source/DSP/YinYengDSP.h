@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/HarmonicEngine.h"
+#include "DSP/JilesAthertonTape.h"
 #include "DSP/LevelMatcher.h"
 #include "DSP/YangCompressor.h"
 
@@ -86,14 +87,14 @@ public:
         }
         sagEnvelope = other.sagEnvelope;
         linkedDriveMagnitude = other.linkedDriveMagnitude;
-        // The tape HF damping follows this envelope; without carrying it over,
-        // a switch at hot output starts undamped and brightens for ~150 ms.
-        tapeEnvelope = other.tapeEnvelope;
+        // Without the tape magnetisation a switch at hot output restarts the hysteresis cold.
+        for (std::size_t channel = 0; channel < tapeStages.size(); ++channel)
+            for (std::size_t branch = 0; branch < tapeStages[channel].size(); ++branch)
+                tapeStages[channel][branch].copyStateFrom(other.tapeStages[channel][branch]);
     }
 
-    // Read-only view of the tape follower state, exposed so tests can verify
-    // that a quality-path takeover carries the envelope across.
-    float getTapeEnvelope() const noexcept { return tapeEnvelope; }
+    // Left dry tape remanence, exposed so tests can verify a quality-path takeover carries it.
+    double getTapeMagnetisation() const noexcept { return tapeStages[0][0].getIrreversibleMagnetisation(); }
 
 private:
     struct LinearSmoother {
@@ -161,12 +162,6 @@ private:
         // bit-silent even with the finish enabled.
         float finishLowpass = 0.0f;
         std::uint32_t noiseState = 0;
-        // Tape output stage, one lowpass per branch so dry and wet keep separate paths into the mix.
-        float tapeDry = 0.0f;
-        float tapeWet = 0.0f;
-        // Previous tape input per branch, for the antiderivative-antialiased curve.
-        float tapeDryInput = 0.0f;
-        float tapeWetInput = 0.0f;
         bool residualAtRest = true;
         std::uint32_t silentSamples = 0;
         float silenceGain = 1.0f;
@@ -211,12 +206,8 @@ private:
     // load. Fixed internal behaviour; no public parameter, dry path and level
     // matcher untouched.
     float sagEnvelope = 0.0f;
-    // Tape output stage (engages above 0 dB output): stereo-linked level envelope and the
-    // one-pole coefficient of its HF damping, precomputed in prepare().
-    float tapeEnvelope = 0.0f;
-    float tapeAttackCoefficient = 0.0f;
-    float tapeReleaseCoefficient = 0.0f;
-    float tapeDampedCoefficient = 0.0f;
+    // Tape per channel and branch ([channel][dry, wet]) so dry and wet keep separate paths into the mix.
+    std::array<std::array<JilesAthertonTape, 2>, 2> tapeStages;
     float sagCoefficient = 0.0f;
     // Shared program magnitude for both harmonic engines: the previous
     // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.

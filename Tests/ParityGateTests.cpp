@@ -16,7 +16,7 @@
 
 namespace {
 // Thresholds, each with the value measured on the current code (96 kHz, 2x0.15 / yin or yang = 1):
-// two-tone: YIN odd3+ minus even = 67.5 dB, YANG even minus odd3+ = 131.0 dB (odd side is at the float noise
+// two-tone: YIN odd3+ minus even = 72.8 dB, YANG even minus odd3+ = 131.0 dB (odd side is at the float noise
 // floor, so 100 dB rather than a 6 dB margin keeps the gate stable across compilers).
 constexpr double kYinTwoToneMarginDb = 61.0, kYangTwoToneMarginDb = 100.0;
 // sign flip: YIN even part -240 dB re output (bit-exact antisymmetry, 120 dB of rounding slack);
@@ -227,11 +227,9 @@ void testHarmonicDecayOrder() {
                       << " | yang h2/h4/h6/h8 dBc " << yang[2] << " " << yang[4] << " " << yang[6] << " "
                       << yang[8] << (yangBad ? " VIOLATION at h" : " ok")
                       << (yangBad ? std::to_string(yangBad) : "") << '\n';
-            // Known current limit: at amp 0.8 with macro >= 0.5 YIN h5 rises above h3 (h3 -29.3 / -22.4 dBc,
-            // h5 -27.1 / -19.6 dBc); the rest of the chain h5 > h7 > h9 still holds there.
-            const bool yinKnownLimit = amplitude > 0.5f && macro >= 0.5f;
-            require(yinKnownLimit ? firstViolation(yin, { 5, 7, 9 }) == 0 : yinBad == 0,
-                    "YIN harmonics do not decay h3 > h5 > h7 > h9");
+            // Every case now: the polynomial residual let h5 pass h3 at amp 0.8, macro >= 0.5 (h3 -29.3 / -22.4,
+            // h5 -27.1 / -19.6 dBc); the arctan shaper measures -19.0 / -13.9 against -27.5 / -16.8 there.
+            require(yinBad == 0, "YIN harmonics do not decay h3 > h5 > h7 > h9");
             require(yangBad == 0, "YANG harmonics do not decay h2 > h4 > h6");
         }
 }

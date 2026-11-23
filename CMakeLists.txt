@@ -49,6 +49,7 @@ add_library(YinYengDSP STATIC
     Source/DSP/AnalogEvenStage.cpp
     Source/DSP/LevelMatcher.cpp
     Source/DSP/YangCompressor.cpp
+    Source/DSP/JilesAthertonTape.cpp
     Source/Presets/FactoryPresets.cpp
 )
 target_include_directories(YinYengDSP PUBLIC Source)
@@ -214,10 +215,25 @@ if(YINYENG_BUILD_TESTS)
     target_compile_options(YinYengParityGateTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengParityGateTests COMMAND YinYengParityGateTests)
 
+    add_executable(YinYengJilesAthertonTapeTests Tests/JilesAthertonTapeTests.cpp)
+    target_link_libraries(YinYengJilesAthertonTapeTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengJilesAthertonTapeTests PRIVATE ${YINYENG_WARN_FLAGS})
+    add_test(NAME YinYengJilesAthertonTapeTests COMMAND YinYengJilesAthertonTapeTests)
+
     add_executable(YinYengYangCompressorTests Tests/YangCompressorTests.cpp)
     target_link_libraries(YinYengYangCompressorTests PRIVATE YinYengDSP)
     target_compile_options(YinYengYangCompressorTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengYangCompressorTests COMMAND YinYengYangCompressorTests)
+
+    add_executable(YinYengOddOrderShaperTests Tests/OddOrderShaperTests.cpp Source/DSP/OddOrderShaper.cpp)
+    target_link_libraries(YinYengOddOrderShaperTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengOddOrderShaperTests PRIVATE ${YINYENG_WARN_FLAGS})
+    add_test(NAME YinYengOddOrderShaperTests COMMAND YinYengOddOrderShaperTests)
+
+    add_executable(YinYengKorenPushPullTests Tests/KorenPushPullTests.cpp Source/DSP/KorenPushPull.cpp)
+    target_link_libraries(YinYengKorenPushPullTests PRIVATE YinYengDSP)
+    target_compile_options(YinYengKorenPushPullTests PRIVATE ${YINYENG_WARN_FLAGS})
+    add_test(NAME YinYengKorenPushPullTests COMMAND YinYengKorenPushPullTests)
 
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
