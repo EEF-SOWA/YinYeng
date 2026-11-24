@@ -342,17 +342,32 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
                                     yinyeng::applyOutputCeiling(outputScratch.getSample(channel, sample)));
 
     const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
-    for (int sample = 0; sample < samples; ++sample) {
-        bypassDryMix += std::copysign(juce::jmin(bypassMixStep, std::abs(targetBypassMix - bypassDryMix)),
-                                      targetBypassMix - bypassDryMix);
-        if (std::abs(targetBypassMix - bypassDryMix) < 1.0e-5f)
-            bypassDryMix = targetBypassMix;
+    if (bypassDryMix == targetBypassMix) {
+        // Settled ramp: the per-sample step is exactly zero, so the gains are constant for the block.
         const auto processedGain = 1.0f - bypassDryMix;
         const auto bypassGain = bypassDryMix;
         for (int channel = 0; channel < channels; ++channel) {
-            bypassScratch.setSample(channel, sample, bypassDelay.process(channel, inputScratch.getSample(channel, sample)));
-            outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
-                                                + bypassScratch.getSample(channel, sample) * bypassGain);
+            const auto* input = inputScratch.getReadPointer(channel);
+            auto* dry = bypassScratch.getWritePointer(channel);
+            auto* output = outputScratch.getWritePointer(channel);
+            for (int sample = 0; sample < samples; ++sample) {
+                dry[sample] = bypassDelay.process(channel, input[sample]);
+                output[sample] = output[sample] * processedGain + dry[sample] * bypassGain;
+            }
+        }
+    } else {
+        for (int sample = 0; sample < samples; ++sample) {
+            bypassDryMix += std::copysign(juce::jmin(bypassMixStep, std::abs(targetBypassMix - bypassDryMix)),
+                                          targetBypassMix - bypassDryMix);
+            if (std::abs(targetBypassMix - bypassDryMix) < 1.0e-5f)
+                bypassDryMix = targetBypassMix;
+            const auto processedGain = 1.0f - bypassDryMix;
+            const auto bypassGain = bypassDryMix;
+            for (int channel = 0; channel < channels; ++channel) {
+                bypassScratch.setSample(channel, sample, bypassDelay.process(channel, inputScratch.getSample(channel, sample)));
+                outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
+                                                    + bypassScratch.getSample(channel, sample) * bypassGain);
+            }
         }
     }
 
@@ -403,10 +418,8 @@ void YinYengAudioProcessor::updateMeters(const juce::AudioBuffer<float>& input,
     float inputBlockPeak = 0.0f;
     float outputBlockPeak = 0.0f;
     for (int channel = 0; channel < channels; ++channel) {
-        for (int sample = 0; sample < numSamples; ++sample) {
-            inputBlockPeak = juce::jmax(inputBlockPeak, std::abs(input.getSample(channel, sample)));
-            outputBlockPeak = juce::jmax(outputBlockPeak, std::abs(output.getSample(channel, sample)));
-        }
+        inputBlockPeak = juce::jmax(inputBlockPeak, input.getMagnitude(channel, 0, numSamples));
+        outputBlockPeak = juce::jmax(outputBlockPeak, output.getMagnitude(channel, 0, numSamples));
     }
     const auto decay = std::pow(meterDecay, static_cast<float>(juce::jmax(1, numSamples)));
     inputPeak.store(juce::jmax(inputBlockPeak, inputPeak.load(std::memory_order_relaxed) * decay),
@@ -424,9 +437,9 @@ void YinYengAudioProcessor::appendInputHistory(int numSamples, int channels) {
     for (int sample = 0; sample < numSamples; ++sample) {
         for (int channel = 0; channel < channels; ++channel)
             inputHistory.setSample(channel, inputHistoryWritePosition, inputScratch.getSample(channel, sample));
-        inputHistoryWritePosition = (inputHistoryWritePosition + 1) % inputHistoryCapacity;
-        inputHistorySize = juce::jmin(inputHistorySize + 1, inputHistoryCapacity);
+        inputHistoryWritePosition = inputHistoryWritePosition + 1 == inputHistoryCapacity ? 0 : inputHistoryWritePosition + 1;
     }
+    inputHistorySize = juce::jmin(inputHistorySize + numSamples, inputHistoryCapacity);
 }
 
 void YinYengAudioProcessor::primeQualityPath(int quality, int channels, const yinyeng::Parameters& values) {
