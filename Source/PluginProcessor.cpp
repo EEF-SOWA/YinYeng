@@ -79,11 +79,8 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
         return;
     }
 
-    for (int channel = 0; channel < channels; ++channel)
-        scratch.copyFrom(channel, 0, input, channel, 0, numSamples);
-
-    const auto* inL = scratch.getReadPointer(0);
-    const auto* inR = channels > 1 ? scratch.getReadPointer(1) : inL;
+    const auto* inL = input.getReadPointer(0);
+    const auto* inR = channels > 1 ? input.getReadPointer(1) : inL;
     auto* upLB = upL.getWritePointer(0);
     auto* upRB = upR.getWritePointer(0);
     osL.up(inL, numSamples, upLB);
@@ -93,17 +90,20 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
     dsp.setParameters(values);
     dsp.processStereo(upLB, upRB, numSamples << static_cast<int>(activeStages));
     if (fractionDelay > 0) {
+        // Block shift instead of a per-sample shift register; fractionDelay <= 1 << activeStages <= upCount.
+        const auto upCount = numSamples << static_cast<int>(activeStages);
         const auto last = static_cast<std::size_t>(fractionDelay - 1);
         float* buffers[] = { upLB, upRB };
         for (std::size_t channel = 0; channel < 2; ++channel) {
             auto& history = fractionHistory[channel];
-            for (int i = 0; i < (numSamples << static_cast<int>(activeStages)); ++i) {
-                const auto in = buffers[channel][i];
-                buffers[channel][i] = history[last];
-                for (auto k = last; k > 0; --k)
-                    history[k] = history[k - 1];
-                history[0] = in;
-            }
+            auto* buffer = buffers[channel];
+            std::array<float, 8> newest {};
+            std::copy(buffer + upCount - fractionDelay, buffer + upCount, newest.begin());
+            std::memmove(buffer + fractionDelay, buffer, static_cast<std::size_t>(upCount - fractionDelay) * sizeof(float));
+            for (std::size_t k = 0; k <= last; ++k)
+                buffer[k] = history[last - k];
+            for (std::size_t k = 0; k <= last; ++k)
+                history[k] = newest[last - k];
         }
     }
     osL.down(upLB, scratch.getWritePointer(0), numSamples);
