@@ -18,21 +18,20 @@
 namespace yinyeng {
 
 #if YINYENG_ENABLE_WDF
-// chowdsp's omega4 with its regions branched instead of evaluated on both sides and selected: the same
-// floats on a shorter dependency chain, which the diode sits on every sample. Below x1 omega3 is 0 and
-// omega4 reduces exactly to exp(x).
+// chowdsp's omega3 with its regions branched instead of evaluated on both sides and selected. omega4's
+// exp/divide refinement sat on the circuit's sample-to-sample chain (~7% of default CPU) and moved the
+// output by only -66 to -81 dB re signal, harmonic levels within 0.2 dB.
 struct BranchedOmega {
     static float omega(float x) noexcept {
         using namespace chowdsp::Omega;
         constexpr auto x1 = -3.341459552768620f;
         if (x < x1)
-            return exp_approx<float>(x);
+            return 0.0f;
         constexpr auto a = -1.314293149877800e-3f;
         constexpr auto b = 4.775931364975583e-2f;
         constexpr auto c = 3.631952663804445e-1f;
         constexpr auto d = 6.313183464296682e-1f;
-        const auto y = x < 8.0f ? estrin<3>({ a, b, c, d }, x) : x - log_approx<float>(x);
-        return y - (y - exp_approx<float>(x - y)) / (y + 1.0f);
+        return x < 8.0f ? estrin<3>({ a, b, c, d }, x) : x - log_approx<float>(x);
     }
 };
 #endif
