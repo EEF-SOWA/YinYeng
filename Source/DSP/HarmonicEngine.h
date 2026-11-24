@@ -178,12 +178,11 @@ private:
     struct Adaa2State {
         double x0 = 0.0;
         double x1 = 0.0;
-        // Antiderivatives evaluated at the stored history on the previous
-        // main-path call. The next sample needs F1(x1), F2(x1) and F2(x0)
-        // again, so only the newest endpoint is evaluated fresh. Cleared on
-        // every path that skips an antiderivative evaluation so a stale
-        // value is never accepted into the divided difference.
-        double f1x1 = 0.0;
+        // Second antiderivatives evaluated at the stored history on the previous
+        // main-path call. The next sample needs F2(x1) and F2(x0) again, so
+        // only the newest endpoint is evaluated fresh. Cleared on every path
+        // that skips an antiderivative evaluation so a stale value is never
+        // accepted into the divided difference.
         double f2x0 = 0.0;
         double f2x1 = 0.0;
         bool antiderivativesValid = false;
@@ -254,8 +253,8 @@ private:
         return 0.0f;
     }
 
-    // antiderivatives(t) returns F1 and F2 together; secondAntiderivative(t) only F2, for the oldest
-    // point. fallback is a callable, evaluated only when used.
+    // antiderivatives(t) returns F1 and F2 together, for the fallbacks; secondAntiderivative(t) only F2,
+    // for the divided differences. fallback is a callable, evaluated only when used.
     template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
     float antialiasResidual(Adaa2State& state, float x2, Fallback fallback,
                             Residual residual,

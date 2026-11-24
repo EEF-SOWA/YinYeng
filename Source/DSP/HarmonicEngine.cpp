@@ -424,21 +424,9 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback f
     const auto inner = x1 - x0;  // previous interval
     const auto span = x2 - x0;   // outer span of the three-sample window
 
-    // F1 and F2 at one point share their transcendentals, so each fresh point is evaluated once for both.
-    const auto previous = state.antiderivativesValid
-        ? AntiderivativePair{state.f1x1, state.f2x1}
-        : antiderivatives(x1);
-    const auto newest = antiderivatives(x2);
-
-    // The ADAA-1 interval average is the first-order result and the fallback
-    // for every ill-conditioned second-order estimate. It is meaningless
-    // once the newest step collapses.
-    const auto f1x1 = previous.first;
-    double f1x2 = 0.0;
+    // The divided differences need F2 alone; F1 feeds only ADAA-1 and the rare fallbacks, so it is evaluated on demand.
     const auto hasAdaa1 = std::abs(step) >= kAdaaSafetyCutoff;
-    if (hasAdaa1)
-        f1x2 = newest.first;
-    const auto adaa1 = hasAdaa1 ? (f1x2 - f1x1) / step : 0.0;
+    const auto adaa1 = [&] { return (antiderivatives(x2).first - antiderivatives(x1).first) / step; };
 
     if (std::abs(span) < kAdaa2ZeroSpan) {
         state.antiderivativesValid = false;
@@ -461,6 +449,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback f
             const auto middleEps = std::sqrt(std::numeric_limits<float>::epsilon()) * scale;
             value = centroid(a + (b - a) / 3.0);
             if (adaa2Enabled && std::abs(da) > middleEps) {
+                const auto newest = antiderivatives(a);
                 const auto quotient = 2.0 * (newest.first * da
                                            - newest.second
                                            + secondAntiderivative(b)) / (da * da);
@@ -473,16 +462,21 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback f
 
     if (!adaa2Enabled) {
         state.antiderivativesValid = false;
-        if (hasAdaa1 && std::isfinite(adaa1))
-            return static_cast<float>(adaa1);
+        if (hasAdaa1) {
+            const auto value = adaa1();
+            if (std::isfinite(value))
+                return static_cast<float>(value);
+        }
         return fallback();
     }
 
     // Well-conditioned window: the second-order three-point divided
     // difference, with a midpoint substitution for either inner interval
     // that has itself collapsed.
-    const auto f2x2 = newest.second;
-    const auto f2x1 = previous.second;
+    const auto f2x2 = secondAntiderivative(x2);
+    const auto f2x1 = state.antiderivativesValid
+        ? state.f2x1
+        : secondAntiderivative(x1);
     const auto f2x0 = state.antiderivativesValid
         ? state.f2x0
         : secondAntiderivative(x0);
@@ -495,15 +489,17 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback f
     const auto candidate = 2.0 * (forward - backward) / span;
     // Keep the newest endpoint's antiderivatives for the next sample: its
     // x1/x0 history is exactly the pair this call just advanced.
-    state.f1x1 = newest.first;
     state.f2x0 = f2x1;
     state.f2x1 = f2x2;
     state.antiderivativesValid = true;
     if (std::isfinite(candidate) && std::abs(candidate) <= kAdaa2OutputBound)
         return static_cast<float>(candidate);
 
-    if (hasAdaa1 && std::isfinite(adaa1))
-        return static_cast<float>(adaa1);
+    if (hasAdaa1) {
+        const auto value = adaa1();
+        if (std::isfinite(value))
+            return static_cast<float>(value);
+    }
     return fallback();
 }
 
