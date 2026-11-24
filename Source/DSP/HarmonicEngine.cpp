@@ -77,24 +77,24 @@ double evenUpper(double t, double e) noexcept {
     return std::sqrt(t * t + e * e) - e;
 }
 
-double evenUpperFirst(double t, double e) noexcept {
+// The first and second antiderivative at one point, evaluated together.
+struct AntiderivativePair {
+    double first;
+    double second;
+};
+
+AntiderivativePair evenUpperAntiderivatives(double t, double e) noexcept {
     const auto root = std::sqrt(t * t + e * e);
-    return 0.5 * (t * root + e * e * std::asinh(t / e)) - e * t;
+    const auto area = std::asinh(t / e);
+    return {0.5 * (t * root + e * e * area) - e * t,
+            0.5 * (root * root * root / 3.0 + e * e * (t * area - root)) - 0.5 * e * t * t};
 }
 
-double evenUpperSecond(double t, double e) noexcept {
-    const auto root = std::sqrt(t * t + e * e);
-    return 0.5 * (root * root * root / 3.0 + e * e * (t * std::asinh(t / e) - root)) - 0.5 * e * t * t;
-}
-
-double adaaEvenFirstAntiderivative(double t) noexcept {
+AntiderivativePair adaaEvenAntiderivatives(double t) noexcept {
     const auto t2 = t * t;
-    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t, kEvenKnee);
-}
-
-double adaaEvenSecondAntiderivative(double t) noexcept {
-    const auto t2 = t * t;
-    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t, kEvenKnee);
+    const auto upper = evenUpperAntiderivatives(t, kEvenKnee);
+    return {kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * upper.first,
+            kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * upper.second};
 }
 
 // OddOrderShaper's arctan curve S = atan(g t) / g for the YIN residual, with its
@@ -107,21 +107,32 @@ double oddShape(double t, double g) noexcept {
     return std::atan(g * t) / g;
 }
 
-double oddShapeFirst(double t, double g) noexcept {
-    const auto u = g * t;
-    return (t * std::atan(u) - std::log1p(u * u) / (2.0 * g)) / g;
-}
-
 // F2 = P(g t) / (2 g^3) with P(u) = (u^2 - 1) atan u + u - u ln(1 + u^2). P's leading terms cancel to
 // u^3 / 3, which the ADAA-2 stencil would amplify, so small u takes the series of P (error under 1e-14).
+double oddShapeSecondSeries(double u, double u2) noexcept {
+    return u * u2 * (1.0 / 3.0 + u2 * (-1.0 / 30.0 + u2 * (1.0 / 105.0 + u2 * (-1.0 / 252.0
+                + u2 * (1.0 / 495.0 - u2 / 858.0)))));
+}
+
 double oddShapeSecond(double t, double g) noexcept {
     const auto u = g * t;
     const auto u2 = u * u;
     const auto core = std::abs(u) < 0.1
-        ? u * u2 * (1.0 / 3.0 + u2 * (-1.0 / 30.0 + u2 * (1.0 / 105.0 + u2 * (-1.0 / 252.0
-                    + u2 * (1.0 / 495.0 - u2 / 858.0)))))
+        ? oddShapeSecondSeries(u, u2)
         : (u2 - 1.0) * std::atan(u) + u - u * std::log1p(u2);
     return core / (2.0 * g * g * g);
+}
+
+// F1 = (t atan u - ln(1 + u^2) / (2 g)) / g together with F2, sharing atan u and ln(1 + u^2).
+AntiderivativePair oddShapeAntiderivatives(double t, double g) noexcept {
+    const auto u = g * t;
+    const auto u2 = u * u;
+    const auto angle = std::atan(u);
+    const auto logTerm = std::log1p(u2);
+    const auto core = std::abs(u) < 0.1
+        ? oddShapeSecondSeries(u, u2)
+        : (u2 - 1.0) * angle + u - u * logTerm;
+    return {(t * angle - logTerm / (2.0 * g)) / g, core / (2.0 * g * g * g)};
 }
 
 // The residuals themselves, in double, used only for the centroid evaluation
@@ -138,14 +149,11 @@ double evenHotResidual(double t) noexcept {
     return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKneeHot);
 }
 
-double evenHotFirst(double t) noexcept {
+AntiderivativePair evenHotAntiderivatives(double t) noexcept {
     const auto t2 = t * t;
-    return kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * evenUpperFirst(t, kEvenKneeHot);
-}
-
-double evenHotSecond(double t) noexcept {
-    const auto t2 = t * t;
-    return kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * evenUpperSecond(t, kEvenKneeHot);
+    const auto upper = evenUpperAntiderivatives(t, kEvenKneeHot);
+    return {kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * upper.first,
+            kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * upper.second};
 }
 
 // Antiderivative of tanh(t): ln cosh t, evaluated in the overflow-safe form
@@ -401,10 +409,10 @@ float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, Fallback fallbac
     return std::isfinite(value) ? static_cast<float>(value) : fallback();
 }
 
-template <typename Residual, typename First, typename Second>
-float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fallback,
+template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
+float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback fallback,
                                         Residual residual,
-                                        First firstAntiderivative,
+                                        Antiderivatives antiderivatives,
                                         Second secondAntiderivative) noexcept {
     const auto x2 = static_cast<double>(x2f);
     const auto x1 = state.x1;
@@ -416,16 +424,20 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
     const auto inner = x1 - x0;  // previous interval
     const auto span = x2 - x0;   // outer span of the three-sample window
 
+    // F1 and F2 at one point share their transcendentals, so each fresh point is evaluated once for both.
+    const auto previous = state.antiderivativesValid
+        ? AntiderivativePair{state.f1x1, state.f2x1}
+        : antiderivatives(x1);
+    const auto newest = antiderivatives(x2);
+
     // The ADAA-1 interval average is the first-order result and the fallback
     // for every ill-conditioned second-order estimate. It is meaningless
     // once the newest step collapses.
-    const auto f1x1 = state.antiderivativesValid
-        ? state.f1x1
-        : firstAntiderivative(x1);
+    const auto f1x1 = previous.first;
     double f1x2 = 0.0;
     const auto hasAdaa1 = std::abs(step) >= kAdaaSafetyCutoff;
     if (hasAdaa1)
-        f1x2 = firstAntiderivative(x2);
+        f1x2 = newest.first;
     const auto adaa1 = hasAdaa1 ? (f1x2 - f1x1) / step : 0.0;
 
     if (std::abs(span) < kAdaa2ZeroSpan) {
@@ -438,7 +450,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
         auto centroid = [residual](double point) noexcept {
             return static_cast<float>(residual(point));
         };
-        auto value = fallback;
+        float value;
         if (std::abs(inner) < kAdaa2ZeroSpan) {
             value = centroid((x0 + x1 + x2) / 3.0);
         } else {
@@ -449,43 +461,41 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
             const auto middleEps = std::sqrt(std::numeric_limits<float>::epsilon()) * scale;
             value = centroid(a + (b - a) / 3.0);
             if (adaa2Enabled && std::abs(da) > middleEps) {
-                const auto quotient = 2.0 * (firstAntiderivative(a) * da
-                                           - secondAntiderivative(a)
+                const auto quotient = 2.0 * (newest.first * da
+                                           - newest.second
                                            + secondAntiderivative(b)) / (da * da);
                 if (std::isfinite(quotient) && std::abs(quotient) <= kAdaa2OutputBound)
                     value = static_cast<float>(quotient);
             }
         }
-        return std::isfinite(value) ? value : fallback;
+        return std::isfinite(value) ? value : fallback();
     }
 
     if (!adaa2Enabled) {
         state.antiderivativesValid = false;
         if (hasAdaa1 && std::isfinite(adaa1))
             return static_cast<float>(adaa1);
-        return fallback;
+        return fallback();
     }
 
     // Well-conditioned window: the second-order three-point divided
     // difference, with a midpoint substitution for either inner interval
     // that has itself collapsed.
-    const auto f2x2 = secondAntiderivative(x2);
-    const auto f2x1 = state.antiderivativesValid
-        ? state.f2x1
-        : secondAntiderivative(x1);
+    const auto f2x2 = newest.second;
+    const auto f2x1 = previous.second;
     const auto f2x0 = state.antiderivativesValid
         ? state.f2x0
         : secondAntiderivative(x0);
     const auto forward = std::abs(step) < kAdaa2ZeroSpan
-        ? firstAntiderivative(0.5 * (x1 + x2))
+        ? antiderivatives(0.5 * (x1 + x2)).first
         : (f2x2 - f2x1) / step;
     const auto backward = std::abs(inner) < kAdaa2ZeroSpan
-        ? firstAntiderivative(0.5 * (x0 + x1))
+        ? antiderivatives(0.5 * (x0 + x1)).first
         : (f2x1 - f2x0) / inner;
     const auto candidate = 2.0 * (forward - backward) / span;
     // Keep the newest endpoint's antiderivatives for the next sample: its
     // x1/x0 history is exactly the pair this call just advanced.
-    state.f1x1 = hasAdaa1 ? f1x2 : firstAntiderivative(x2);
+    state.f1x1 = newest.first;
     state.f2x0 = f2x1;
     state.f2x1 = f2x2;
     state.antiderivativesValid = true;
@@ -494,7 +504,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, float fall
 
     if (hasAdaa1 && std::isfinite(adaa1))
         return static_cast<float>(adaa1);
-    return fallback;
+    return fallback();
 }
 
 float HarmonicEngine::process(float input, float evenInput) noexcept {
@@ -665,8 +675,9 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     const auto oddEnvelope2 = oddEnvelope * oddEnvelope;
     const auto oddCurvature = kOddRestCurvature * (1.0f + oddEnvelope2 / (oddEnvelope2 + 1.0f));
     const auto curvature = static_cast<double>(oddCurvature);
-    const auto oddDirect = static_cast<float>(oddShape(tOdd, curvature));
-    auto oddShaped = oddDirect;
+    // The direct curve is only the fallback under antialiasing, so it is evaluated on demand.
+    const auto oddDirect = [tOdd, curvature] { return static_cast<float>(oddShape(tOdd, curvature)); };
+    auto oddShaped = 0.0f;
     // The linear term and its compensation take the window a straight line gets from the same ADAA:
     // ADAA-2 passes (x0 + x1 + x2) / 3 (one sample late), ADAA-1 the two-point mean (half a sample).
     auto shaperBasis = input;
@@ -675,11 +686,12 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         adaa.odd.antiderivativesValid = false;
         oddShaped = antialiasResidual(adaa.odd, tOdd, oddDirect,
                                       [curvature](double t) noexcept { return oddShape(t, curvature); },
-                                      [curvature](double t) noexcept { return oddShapeFirst(t, curvature); },
+                                      [curvature](double t) noexcept { return oddShapeAntiderivatives(t, curvature); },
                                       [curvature](double t) noexcept { return oddShapeSecond(t, curvature); });
         shaperBasis = adaa2Enabled ? (input + state.in1 + state.in2) / 3.0f : 0.5f * (input + state.in1);
     } else {
         skipResidual(adaa.odd, tOdd);
+        oddShaped = yinMacro > 0.0f ? oddDirect() : 0.0f;
     }
     auto oddResidual = shaperBasis * oddDrive * driveLevelGain - oddShaped;
     // Both even powers carry their second-harmonic term with the same sign and
@@ -705,25 +717,36 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     const auto hotKnee = std::clamp((state.envelope - kHotKneeStart) / (kHotKneeFull - kHotKneeStart),
                                     0.0f, 1.0f);
     const auto evenPoly = static_cast<float>(kEvenPoly) * (0.75f * even2 + 0.25f * even4);
-    const auto evenBaseDirect = evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKnee));
-    const auto evenHotDirect = evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKneeHot));
-    const auto evenDirect = evenBaseDirect + hotKnee * (evenHotDirect - evenBaseDirect);
-    auto evenResidual = evenDirect;
+    // The direct forms are only fallbacks under antialiasing, so they are evaluated on demand.
+    const auto evenBaseDirect = [xEven, evenPoly] {
+        return evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKnee));
+    };
+    const auto evenHotDirect = [xEven, evenPoly] {
+        return evenPoly + static_cast<float>(kEvenUpper * evenUpper(xEven, kEvenKneeHot));
+    };
+    const auto evenDirect = [&] {
+        const auto base = evenBaseDirect();
+        return base + hotKnee * (evenHotDirect() - base);
+    };
+    auto evenResidual = 0.0f;
     if (antialias) {
         if (yangMacro > 0.0f) {
             // A form at zero weight only advances its history, which saves its antiderivatives.
             const auto base = hotKnee < 1.0f
                 ? antialiasResidual(adaa.even, xEven, evenBaseDirect, adaaEvenResidual,
-                                    adaaEvenFirstAntiderivative, adaaEvenSecondAntiderivative)
+                                    adaaEvenAntiderivatives,
+                                    [](double t) noexcept { return adaaEvenAntiderivatives(t).second; })
                 : skipResidual(adaa.even, xEven);
             const auto hot = hotKnee > 0.0f
                 ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, evenHotResidual,
-                                    evenHotFirst, evenHotSecond)
+                                    evenHotAntiderivatives,
+                                    [](double t) noexcept { return evenHotAntiderivatives(t).second; })
                 : skipResidual(adaa.evenHot, xEven);
             evenResidual = base + hotKnee * (hot - base);
         } else {
             skipResidual(adaa.even, xEven);
             skipResidual(adaa.evenHot, xEven);
+            // At yang 0 the even residual is multiplied by zero, so it stays unevaluated.
         }
     } else {
         // Keep the residual input history current so re-enabling
@@ -732,6 +755,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         adaa.even.x1 = xEven;
         adaa.even.antiderivativesValid = false;
         skipResidual(adaa.evenHot, xEven);
+        evenResidual = yangMacro > 0.0f ? evenDirect() : 0.0f;
     }
 #if YINYENG_ODD_TOPOLOGY == 1
     {
@@ -816,7 +840,8 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     } else {
         adaa.triode.lastInput = triodeIn;
     }
-    if (!triodeAntialiased)
+    // At yin 0 the odd residuals are multiplied by zero, so their direct forms are not evaluated.
+    if (!triodeAntialiased && yinMacro > 0.0f)
         triodeResidual = triodeDirect();
 
     // Fundamental compensation (see the constants near the top): remove the
