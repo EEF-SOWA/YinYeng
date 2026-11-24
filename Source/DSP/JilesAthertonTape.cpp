@@ -255,6 +255,11 @@ void JilesAthertonTape::prepare(double sampleRate) noexcept {
     deEmphasis = inverseOf(preEmphasis);
     recordLoss = firstOrderShelf(kRecordLossZeroHz, kRecordLossPoleHz, sampleRate);
     recordInverse = inverseOf(recordLoss);
+    // The drive and output scale ride in the record-loss pair's numerators: no per-sample multiply.
+    recordLoss.b0 *= kDrive;
+    recordLoss.b1 *= kDrive;
+    recordInverse.b0 *= kOutputScale;
+    recordInverse.b1 *= kOutputScale;
     gapLoss = firstOrderShelf(kGapLossZeroHz, kGapLossPoleHz, sampleRate);
 
     {
@@ -307,7 +312,7 @@ float JilesAthertonTape::processTaped(float input, float amount) noexcept {
     quietSamples = std::abs(x) < kSilenceFloor ? std::min(quietSamples + 1, silenceHoldSamples + 1) : 0;
     const auto silent = quietSamples > silenceHoldSamples;
 
-    const auto field = kDrive * recordLoss.processFirstOrder(preEmphasis.processFirstOrder(x));
+    const auto field = recordLoss.processFirstOrder(preEmphasis.processFirstOrder(x));
     double value = 0.0;
     double antiderivative = 0.0;
     langevin(field, value, antiderivative);
@@ -325,7 +330,7 @@ float JilesAthertonTape::processTaped(float input, float amount) noexcept {
     previousValue = value;
     previousAntiderivative = antiderivative;
 
-    const auto played = deEmphasis.processFirstOrder(recordInverse.processFirstOrder(magnetisation * kOutputScale));
+    const auto played = deEmphasis.processFirstOrder(recordInverse.processFirstOrder(magnetisation));
     const auto taped = gapLoss.processFirstOrder(headBump.process(droopCompensation.processFirstOrder(played)));
     // Filter states decay toward denormals only on quiet input, so they are flushed only then.
     if (quietSamples > 0)
