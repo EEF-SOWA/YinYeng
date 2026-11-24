@@ -254,10 +254,12 @@ private:
         return 0.0f;
     }
 
-    template <typename Residual, typename First, typename Second>
-    float antialiasResidual(Adaa2State& state, float x2, float fallback,
+    // antiderivatives(t) returns F1 and F2 together; secondAntiderivative(t) only F2, for the oldest
+    // point. fallback is a callable, evaluated only when used.
+    template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
+    float antialiasResidual(Adaa2State& state, float x2, Fallback fallback,
                             Residual residual,
-                            First firstAntiderivative,
+                            Antiderivatives antiderivatives,
                             Second secondAntiderivative) noexcept;
 };
 
