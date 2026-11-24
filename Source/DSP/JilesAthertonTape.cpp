@@ -202,15 +202,20 @@ double magnetise(double irreversible, double previousField, double previousValue
 
 double JilesAthertonTape::Biquad::process(double input) noexcept {
     const auto output = b0 * input + s1;
-    s1 = flushTiny(b1 * input - a1 * output + s2);
-    s2 = flushTiny(b2 * input - a2 * output);
+    s1 = b1 * input - a1 * output + s2;
+    s2 = b2 * input - a2 * output;
     return output;
 }
 
 double JilesAthertonTape::Biquad::processFirstOrder(double input) noexcept {
     const auto output = b0 * input + s1;
-    s1 = flushTiny(b1 * input - a1 * output);
+    s1 = b1 * input - a1 * output;
     return output;
+}
+
+void JilesAthertonTape::Biquad::flush() noexcept {
+    s1 = flushTiny(s1);
+    s2 = flushTiny(s2);
 }
 
 void JilesAthertonTape::Biquad::clear() noexcept {
@@ -316,6 +321,10 @@ float JilesAthertonTape::processTaped(float input, float amount) noexcept {
 
     const auto played = deEmphasis.processFirstOrder(recordInverse.processFirstOrder(magnetisation * kOutputScale));
     const auto taped = gapLoss.processFirstOrder(headBump.process(droopCompensation.processFirstOrder(played)));
+    // Filter states decay toward denormals only on quiet input, so they are flushed only then.
+    if (quietSamples > 0)
+        for (auto* section : {&preEmphasis, &recordLoss, &recordInverse, &deEmphasis, &droopCompensation, &headBump, &gapLoss})
+            section->flush();
     if (silent && std::abs(taped) < kSilenceFlush) {
         reset();
         return dry - amount * dry;
