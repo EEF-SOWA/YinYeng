@@ -51,6 +51,7 @@ private:
         double process(double input) noexcept;
         // For sections with b2 = a2 = 0, whose s2 stays zero.
         double processFirstOrder(double input) noexcept;
+        void flush() noexcept;
         void clear() noexcept;
     };
 
