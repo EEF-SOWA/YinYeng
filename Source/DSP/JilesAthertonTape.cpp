@@ -172,6 +172,12 @@ double magnetise(double irreversible, double previousField, double previousValue
     const auto length = std::abs(h) * kInversePinning;
     const auto targetScale = direction * (1.0 - kReversibility);
     auto u = direction * irreversible;
+    // One Heun step is the common case on programme material: no substep loop.
+    if (count == 1 && !rk4) {
+        const auto k1 = irreversibleSlope(u, previousValue, targetScale);
+        const auto k2 = irreversibleSlope(u + length * k1, value, targetScale);
+        return direction * std::clamp(u + 0.5 * length * (k1 + k2), kReversibility - 1.0, 1.0 - kReversibility);
+    }
     auto startValue = previousValue;
     for (int index = 0; index < count; ++index) {
         const auto start = previousField + h * static_cast<double>(index);
