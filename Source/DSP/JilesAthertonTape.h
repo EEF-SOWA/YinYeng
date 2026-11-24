@@ -20,7 +20,15 @@ public:
 
     // amount (0..1) blends input -> taped. amount <= 0 returns input bit-exact
     // and drops the magnetic state, so an idle stage costs nothing.
-    float process(float input, float amount) noexcept;
+    // Inline so the idle path costs the caller no out-of-line call per sample.
+    float process(float input, float amount) noexcept {
+        if (!(amount > 0.0f)) {
+            if (!fresh)
+                reset();
+            return input;
+        }
+        return processTaped(input, amount);
+    }
     void process(float* samples, std::size_t count, float amount) noexcept;
 
     // Quality-path takeover. The magnetisation is rate-independent, so it is
@@ -41,11 +49,14 @@ private:
         double s2 = 0.0;
 
         double process(double input) noexcept;
+        // For sections with b2 = a2 = 0, whose s2 stays zero.
+        double processFirstOrder(double input) noexcept;
         void clear() noexcept;
     };
 
     static Biquad firstOrderShelf(double zeroHz, double poleHz, double sampleRate) noexcept;
     static Biquad inverseOf(const Biquad& shelf) noexcept;
+    float processTaped(float input, float amount) noexcept;
     // Advances the irreversible magnetisation along the field ramp; value is L at the new field.
     void magnetise(double field, double value) noexcept;
 

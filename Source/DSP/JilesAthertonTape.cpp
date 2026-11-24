@@ -149,9 +149,10 @@ double perSampleDecay(double ms, double sampleRate) noexcept {
 
 // JA with alpha = 0 (Chowdhury's dM/dt over dH/dt) splits exactly into M = c L(H) + Mi: the
 // reversible part is a static curve, and dMi/dH relaxes Mi toward (1 - c) L(H) at rate 1/k, only
-// in the direction the field moves.
-double irreversibleSlope(double irreversible, double value, double direction) noexcept {
-    return std::max(direction * ((1.0 - kReversibility) * value - irreversible), 0.0) * kInversePinning;
+// in the direction the field moves. On u = direction * Mi over the field length scaled by 1/k the
+// slope is max(direction (1 - c) L - u, 0): the sign flips and scale leave the loop-carried chain.
+double irreversibleSlope(double directed, double value, double targetScale) noexcept {
+    return std::max(targetScale * value - directed, 0.0);
 }
 } // namespace
 
@@ -159,6 +160,12 @@ double JilesAthertonTape::Biquad::process(double input) noexcept {
     const auto output = b0 * input + s1;
     s1 = flushTiny(b1 * input - a1 * output + s2);
     s2 = flushTiny(b2 * input - a2 * output);
+    return output;
+}
+
+double JilesAthertonTape::Biquad::processFirstOrder(double input) noexcept {
+    const auto output = b0 * input + s1;
+    s1 = flushTiny(b1 * input - a1 * output);
     return output;
 }
 
@@ -245,11 +252,15 @@ void JilesAthertonTape::magnetise(double field, double value) noexcept {
     // JA is rate independent: integrate over H along the linear field ramp, so dH/dt never appears.
     const auto direction = step > 0.0 ? 1.0 : -1.0;
     const auto rk4 = solver == Solver::rk4;
-    const auto span = rk4 ? kRk4StepSpan : kRk2StepSpan;
+    // Both spans are powers of two, so the multiply is exact.
+    const auto inverseSpan = rk4 ? 1.0 / kRk4StepSpan : 1.0 / kRk2StepSpan;
     const auto maxSubsteps = rk4 ? kRk4MaxSubsteps : kRk2MaxSubsteps;
-    const auto count = 1 + static_cast<int>(std::min(std::abs(step) / span, static_cast<double>(maxSubsteps - 1)));
-    const auto h = step / static_cast<double>(count);
-    auto m = irreversible;
+    const auto count = 1 + static_cast<int>(std::min(std::abs(step) * inverseSpan, static_cast<double>(maxSubsteps - 1)));
+    const auto h = count == 1 ? step : step / static_cast<double>(count);
+    // Exact rewrites: direction flips sign and k is a power of two.
+    const auto length = std::abs(h) * kInversePinning;
+    const auto targetScale = direction * (1.0 - kReversibility);
+    auto u = direction * irreversible;
     auto startValue = previousValue;
     for (int index = 0; index < count; ++index) {
         const auto start = previousField + h * static_cast<double>(index);
@@ -260,36 +271,31 @@ void JilesAthertonTape::magnetise(double field, double value) noexcept {
         if (rk4) {
             double midValue = 0.0;
             langevin(start + 0.5 * h, midValue, unused);
-            const auto k1 = irreversibleSlope(m, startValue, direction);
-            const auto k2 = irreversibleSlope(m + 0.5 * h * k1, midValue, direction);
-            const auto k3 = irreversibleSlope(m + 0.5 * h * k2, midValue, direction);
-            const auto k4 = irreversibleSlope(m + h * k3, endValue, direction);
-            m += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
+            const auto k1 = irreversibleSlope(u, startValue, targetScale);
+            const auto k2 = irreversibleSlope(u + 0.5 * length * k1, midValue, targetScale);
+            const auto k3 = irreversibleSlope(u + 0.5 * length * k2, midValue, targetScale);
+            const auto k4 = irreversibleSlope(u + length * k3, endValue, targetScale);
+            u += length * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
         } else {
             // Heun: the explicit trapezoid keeps the irreversible kick when the predictor overshoots.
-            const auto k1 = irreversibleSlope(m, startValue, direction);
-            const auto k2 = irreversibleSlope(m + h * k1, endValue, direction);
-            m += 0.5 * h * (k1 + k2);
+            const auto k1 = irreversibleSlope(u, startValue, targetScale);
+            const auto k2 = irreversibleSlope(u + length * k1, endValue, targetScale);
+            u += 0.5 * length * (k1 + k2);
         }
-        m = std::clamp(m, kReversibility - 1.0, 1.0 - kReversibility);
+        u = std::clamp(u, kReversibility - 1.0, 1.0 - kReversibility);
         startValue = endValue;
     }
-    irreversible = m;
+    irreversible = direction * u;
 }
 
-float JilesAthertonTape::process(float input, float amount) noexcept {
-    if (!(amount > 0.0f)) {
-        if (!fresh)
-            reset();
-        return input;
-    }
+float JilesAthertonTape::processTaped(float input, float amount) noexcept {
     fresh = false;
     const auto dry = std::isfinite(input) ? input : 0.0f;
     const auto x = static_cast<double>(dry);
     quietSamples = std::abs(x) < kSilenceFloor ? std::min(quietSamples + 1, silenceHoldSamples + 1) : 0;
     const auto silent = quietSamples > silenceHoldSamples;
 
-    const auto field = kDrive * recordLoss.process(preEmphasis.process(x));
+    const auto field = kDrive * recordLoss.processFirstOrder(preEmphasis.processFirstOrder(x));
     double value = 0.0;
     double antiderivative = 0.0;
     langevin(field, value, antiderivative);
@@ -307,8 +313,8 @@ float JilesAthertonTape::process(float input, float amount) noexcept {
     previousValue = value;
     previousAntiderivative = antiderivative;
 
-    const auto played = deEmphasis.process(recordInverse.process(magnetisation * kOutputScale));
-    const auto taped = gapLoss.process(headBump.process(droopCompensation.process(played)));
+    const auto played = deEmphasis.processFirstOrder(recordInverse.processFirstOrder(magnetisation * kOutputScale));
+    const auto taped = gapLoss.processFirstOrder(headBump.process(droopCompensation.processFirstOrder(played)));
     if (silent && std::abs(taped) < kSilenceFlush) {
         reset();
         return dry - amount * dry;
@@ -317,8 +323,13 @@ float JilesAthertonTape::process(float input, float amount) noexcept {
 }
 
 void JilesAthertonTape::process(float* samples, std::size_t count, float amount) noexcept {
+    if (!(amount > 0.0f)) {
+        if (!fresh)
+            reset();
+        return;
+    }
     for (std::size_t index = 0; index < count; ++index)
-        samples[index] = process(samples[index], amount);
+        samples[index] = processTaped(samples[index], amount);
 }
 
 } // namespace yinyeng
