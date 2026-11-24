@@ -16,6 +16,18 @@ float getParam(const juce::AudioProcessorValueTreeState& state, const char* id) 
 }
 }
 
+void YinYengAudioProcessor::IntegerDelay::prepare(int channels, int delaySamples) {
+    jassert(channels <= static_cast<int>(positions.size()));
+    delay = delaySamples;
+    ring.setSize(channels, juce::jmax(1, delaySamples), false, false, true);
+    reset();
+}
+
+void YinYengAudioProcessor::IntegerDelay::reset() noexcept {
+    ring.clear();
+    positions.fill(0);
+}
+
 YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages)
     : stages(oversamplingStages) {}
 
@@ -43,8 +55,6 @@ void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlock
     const int upBlock = maxBlockSize << static_cast<int>(activeStages);
     upL.setSize(1, upBlock, false, false, true);
     upR.setSize(1, upBlock, false, false, true);
-    compensationDelay.prepare({ sampleRate, static_cast<juce::uint32>(maxBlockSize),
-                                static_cast<juce::uint32>(channels) });
     dsp.prepare(sampleRate * static_cast<double>(1u << activeStages),
                 static_cast<std::size_t>(maxBlockSize) * (1u << activeStages));
     processCalls = 0;
@@ -110,14 +120,11 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
     // Discarded on mono; keeps osR's downsample delay line in step with osL.
     osR.down(upRB, channels > 1 ? scratch.getWritePointer(1) : upLB, numSamples);
 
-    compensationDelay.setDelay(static_cast<float>(compensationSamples));
     for (int channel = 0; channel < channels; ++channel) {
         auto* source = scratch.getReadPointer(channel);
         auto* destination = output.getWritePointer(channel);
-        for (int sample = 0; sample < numSamples; ++sample) {
-            compensationDelay.pushSample(channel, source[sample]);
-            destination[sample] = compensationDelay.popSample(channel);
-        }
+        for (int sample = 0; sample < numSamples; ++sample)
+            destination[sample] = compensationDelay.process(channel, source[sample]);
     }
 
     // Quiet time only counts once the output tail is below -100 dBFS: the
@@ -168,8 +175,10 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         path->prepare(sampleRate, blockSize, channels);
         maximumLatency = juce::jmax(maximumLatency, path->latencySamples);
     }
-    for (auto* path : qualityPaths)
+    for (auto* path : qualityPaths) {
         path->compensationSamples = maximumLatency - path->latencySamples;
+        path->compensationDelay.prepare(channels, path->compensationSamples);
+    }
 
     // Stereo component-tolerance detune: emulate the L/R part spread of a
     // real analogue unit (about 4.5% on the right channel's YANG circuit).
@@ -184,9 +193,7 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     qualityWarmupScratch.setSize(channels, blockSize, false, false, true);
     primingScratch.setSize(channels, blockSize, false, false, true);
     bypassScratch.setSize(channels, blockSize, false, false, true);
-    bypassDelay.prepare({ sampleRate, static_cast<juce::uint32>(blockSize), static_cast<juce::uint32>(channels) });
-    bypassDelay.reset();
-    bypassDelay.setDelay(static_cast<float>(maximumLatency));
+    bypassDelay.prepare(channels, maximumLatency);
     inputHistoryCapacity = blockSize; // primeQualityPath reads only the newest block
     inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
     inputHistoryWritePosition = 0;
@@ -343,8 +350,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         const auto processedGain = 1.0f - bypassDryMix;
         const auto bypassGain = bypassDryMix;
         for (int channel = 0; channel < channels; ++channel) {
-            bypassDelay.pushSample(channel, inputScratch.getSample(channel, sample));
-            bypassScratch.setSample(channel, sample, bypassDelay.popSample(channel));
+            bypassScratch.setSample(channel, sample, bypassDelay.process(channel, inputScratch.getSample(channel, sample)));
             outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
                                                 + bypassScratch.getSample(channel, sample) * bypassGain);
         }

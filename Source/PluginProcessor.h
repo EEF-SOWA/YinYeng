@@ -111,7 +111,25 @@ public:
 
 private:
     friend struct PluginTestAccess;
-    static constexpr int kMaxDelaySamples = 8192;
+    // Whole-sample delay: JUCE's DelayLine pays a modulo per push and per pop.
+    struct IntegerDelay {
+        void prepare(int channels, int delaySamples);
+        void reset() noexcept;
+        float process(int channel, float sample) noexcept {
+            if (delay == 0)
+                return sample;
+            auto& position = positions[static_cast<std::size_t>(channel)];
+            auto* data = ring.getWritePointer(channel);
+            const auto delayed = data[position];
+            data[position] = sample;
+            position = position + 1 == delay ? 0 : position + 1;
+            return delayed;
+        }
+
+        juce::AudioBuffer<float> ring;
+        std::array<int, 2> positions {};
+        int delay = 0;
+    };
     struct QualityPath {
         explicit QualityPath(std::size_t stages);
 
@@ -131,7 +149,7 @@ private:
         eon::Oversampler osL, osR;
         juce::AudioBuffer<float> upL, upR;
         yinyeng::Processor dsp;
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> compensationDelay { kMaxDelaySamples };
+        IntegerDelay compensationDelay;
         juce::AudioBuffer<float> scratch;
         int latencySamples = 0;
         int fractionDelay = 0; // oversampled samples that make the round trip whole
@@ -172,7 +190,7 @@ private:
     juce::AudioBuffer<float> inputHistory;
     juce::AudioBuffer<float> primingScratch;
     juce::AudioBuffer<float> bypassScratch;
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> bypassDelay { kMaxDelaySamples };
+    IntegerDelay bypassDelay;
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
     int inputHistorySize = 0;
