@@ -181,6 +181,12 @@ constexpr float kFluxBlockTimeMs = 120.0f;
 // Tape output stage. Output gain above 0 dB fades in a Jiles-Atherton tape (JilesAthertonTape) by
 // +6 dB: hysteresis compression and level-dependent HF loss; at 0 dB and below it is bit-exact bypass.
 constexpr float kTapeFullGain = 2.0f;
+constexpr float kTapeDampedCutoffHz = 7000.0f;
+constexpr float kTapeDampingKnee = 0.25f;
+constexpr float kTapeDampingSpan = 0.75f;
+constexpr float kTapeDampingDepth = 0.6f; // JA already dulls highs; full depth on top overshoots the old tape
+constexpr float kTapeAttackMs = 5.0f;
+constexpr float kTapeReleaseMs = 150.0f;
 constexpr float kFinishOpenCutoffHz = 18000.0f;
 constexpr float kFinishDampedCutoffHz = 5000.0f;
 constexpr float kFinishNoiseAmplitude = 1.5e-4f; // voiced at Normal's 192 kHz internal rate
@@ -295,6 +301,9 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     for (auto& channelStages : tapeStages)
         for (auto& stage : channelStages)
             stage.prepare(sampleRate);
+    tapeAttackCoefficient = envelopeCoefficient(sampleRate, kTapeAttackMs);
+    tapeReleaseCoefficient = envelopeCoefficient(sampleRate, kTapeReleaseMs);
+    tapeDampedCoefficient = onePoleLowpassCoefficient(sampleRate, kTapeDampedCutoffHz);
     reset();
 }
 
@@ -309,6 +318,7 @@ void Processor::reset() {
     for (auto& channelStages : tapeStages)
         for (auto& stage : channelStages)
             stage.reset();
+    tapeEnvelope = 0.0f;
     linkedDriveMagnitude = 0.0f;
     driftCacheBlock = std::numeric_limits<std::uint64_t>::max();
     for (std::size_t finishChannel = 0; finishChannel < shapingStates.size(); ++finishChannel)
@@ -630,12 +640,38 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
 
         const auto ceilingAmount = std::min(1.0f, kCeilingMacroSlope * std::max(smoothed.yin, smoothed.yang));
         const auto tapeAmount = std::clamp((smoothed.outputGain - 1.0f) / (kTapeFullGain - 1.0f), 0.0f, 1.0f);
-        const auto finishChannel = [this, smoothed, compensation, ceilingAmount, tapeAmount](const ShapedSample& shaped,
-                                                                                            std::size_t channel) noexcept {
+        auto tapeDamping = 0.0f;
+        if (tapeAmount > 0.0f) {
+            // Linked across channels so the damping cannot shift the stereo image.
+            auto level = std::max(std::abs(leftShaped.dry), std::abs(compensation * leftShaped.wet));
+            if (!mono)
+                level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
+            level = std::isfinite(level) ? level * smoothed.outputGain : 0.0f;
+            const auto coefficient = level > tapeEnvelope ? tapeAttackCoefficient : tapeReleaseCoefficient;
+            tapeEnvelope = coefficient * tapeEnvelope + (1.0f - coefficient) * level;
+            if (!std::isfinite(tapeEnvelope))
+                tapeEnvelope = 0.0f;
+            tapeDamping = tapeAmount * kTapeDampingDepth * std::clamp((tapeEnvelope - kTapeDampingKnee) / kTapeDampingSpan, 0.0f, 1.0f);
+        } else {
+            tapeEnvelope = 0.0f;
+        }
+        // Linear, so it adds HF loss without new aliasing; zero damping returns the tape output exactly.
+        const auto dampTape = [this, tapeDamping](float value, float& state) noexcept {
+            state = tapeDampedCoefficient * state + (1.0f - tapeDampedCoefficient) * value;
+            if (!std::isfinite(state))
+                state = 0.0f;
+            return tapeDamping == 0.0f ? value : value + tapeDamping * (state - value);
+        };
+        const auto finishChannel = [this, smoothed, compensation, ceilingAmount, tapeAmount, &dampTape](
+                                       const ShapedSample& shaped, std::size_t channel) noexcept {
+            auto& state = shapingStates[channel];
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
-            const auto outputDry = tapeStages[channel][0].process(multiplyFinite(shaped.dry, smoothed.outputGain), tapeAmount);
-            const auto outputWet = tapeStages[channel][1].process(multiplyFinite(compensatedWet, smoothed.outputGain),
-                                                                  tapeAmount);
+            const auto outputDry = dampTape(
+                tapeStages[channel][0].process(multiplyFinite(shaped.dry, smoothed.outputGain), tapeAmount),
+                state.tapeDryLowpass);
+            const auto outputWet = dampTape(
+                tapeStages[channel][1].process(multiplyFinite(compensatedWet, smoothed.outputGain), tapeAmount),
+                state.tapeWetLowpass);
             const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
