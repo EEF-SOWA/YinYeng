@@ -154,6 +154,50 @@ double perSampleDecay(double ms, double sampleRate) noexcept {
 double irreversibleSlope(double directed, double value, double targetScale) noexcept {
     return std::max(targetScale * value - directed, 0.0);
 }
+
+// Advances Mi along the field ramp from previousField (L = previousValue) to field (L = value).
+// A free function so the compiler inlines it into its one caller.
+double magnetise(double irreversible, double previousField, double previousValue, double field, double value, bool rk4) noexcept {
+    const auto step = field - previousField;
+    if (step == 0.0)
+        return irreversible;
+    // JA is rate independent: integrate over H along the linear field ramp, so dH/dt never appears.
+    const auto direction = step > 0.0 ? 1.0 : -1.0;
+    // Both spans are powers of two, so the multiply is exact.
+    const auto inverseSpan = rk4 ? 1.0 / kRk4StepSpan : 1.0 / kRk2StepSpan;
+    const auto maxSubsteps = rk4 ? kRk4MaxSubsteps : kRk2MaxSubsteps;
+    const auto count = 1 + static_cast<int>(std::min(std::abs(step) * inverseSpan, static_cast<double>(maxSubsteps - 1)));
+    const auto h = count == 1 ? step : step / static_cast<double>(count);
+    // Exact rewrites: direction flips sign and k is a power of two.
+    const auto length = std::abs(h) * kInversePinning;
+    const auto targetScale = direction * (1.0 - kReversibility);
+    auto u = direction * irreversible;
+    auto startValue = previousValue;
+    for (int index = 0; index < count; ++index) {
+        const auto start = previousField + h * static_cast<double>(index);
+        auto endValue = value;
+        double unused = 0.0;
+        if (index + 1 < count)
+            langevin(start + h, endValue, unused);
+        if (rk4) {
+            double midValue = 0.0;
+            langevin(start + 0.5 * h, midValue, unused);
+            const auto k1 = irreversibleSlope(u, startValue, targetScale);
+            const auto k2 = irreversibleSlope(u + 0.5 * length * k1, midValue, targetScale);
+            const auto k3 = irreversibleSlope(u + 0.5 * length * k2, midValue, targetScale);
+            const auto k4 = irreversibleSlope(u + length * k3, endValue, targetScale);
+            u += length * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
+        } else {
+            // Heun: the explicit trapezoid keeps the irreversible kick when the predictor overshoots.
+            const auto k1 = irreversibleSlope(u, startValue, targetScale);
+            const auto k2 = irreversibleSlope(u + length * k1, endValue, targetScale);
+            u += 0.5 * length * (k1 + k2);
+        }
+        u = std::clamp(u, kReversibility - 1.0, 1.0 - kReversibility);
+        startValue = endValue;
+    }
+    return direction * u;
+}
 } // namespace
 
 double JilesAthertonTape::Biquad::process(double input) noexcept {
@@ -245,49 +289,6 @@ void JilesAthertonTape::copyStateFrom(const JilesAthertonTape& other) noexcept {
     fresh = other.fresh && fresh;
 }
 
-void JilesAthertonTape::magnetise(double field, double value) noexcept {
-    const auto step = field - previousField;
-    if (step == 0.0)
-        return;
-    // JA is rate independent: integrate over H along the linear field ramp, so dH/dt never appears.
-    const auto direction = step > 0.0 ? 1.0 : -1.0;
-    const auto rk4 = solver == Solver::rk4;
-    // Both spans are powers of two, so the multiply is exact.
-    const auto inverseSpan = rk4 ? 1.0 / kRk4StepSpan : 1.0 / kRk2StepSpan;
-    const auto maxSubsteps = rk4 ? kRk4MaxSubsteps : kRk2MaxSubsteps;
-    const auto count = 1 + static_cast<int>(std::min(std::abs(step) * inverseSpan, static_cast<double>(maxSubsteps - 1)));
-    const auto h = count == 1 ? step : step / static_cast<double>(count);
-    // Exact rewrites: direction flips sign and k is a power of two.
-    const auto length = std::abs(h) * kInversePinning;
-    const auto targetScale = direction * (1.0 - kReversibility);
-    auto u = direction * irreversible;
-    auto startValue = previousValue;
-    for (int index = 0; index < count; ++index) {
-        const auto start = previousField + h * static_cast<double>(index);
-        auto endValue = value;
-        double unused = 0.0;
-        if (index + 1 < count)
-            langevin(start + h, endValue, unused);
-        if (rk4) {
-            double midValue = 0.0;
-            langevin(start + 0.5 * h, midValue, unused);
-            const auto k1 = irreversibleSlope(u, startValue, targetScale);
-            const auto k2 = irreversibleSlope(u + 0.5 * length * k1, midValue, targetScale);
-            const auto k3 = irreversibleSlope(u + 0.5 * length * k2, midValue, targetScale);
-            const auto k4 = irreversibleSlope(u + length * k3, endValue, targetScale);
-            u += length * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
-        } else {
-            // Heun: the explicit trapezoid keeps the irreversible kick when the predictor overshoots.
-            const auto k1 = irreversibleSlope(u, startValue, targetScale);
-            const auto k2 = irreversibleSlope(u + length * k1, endValue, targetScale);
-            u += 0.5 * length * (k1 + k2);
-        }
-        u = std::clamp(u, kReversibility - 1.0, 1.0 - kReversibility);
-        startValue = endValue;
-    }
-    irreversible = direction * u;
-}
-
 float JilesAthertonTape::processTaped(float input, float amount) noexcept {
     fresh = false;
     const auto dry = std::isfinite(input) ? input : 0.0f;
@@ -305,7 +306,7 @@ float JilesAthertonTape::processTaped(float input, float amount) noexcept {
         ? (antiderivative - previousAntiderivative) / step
         : 0.5 * (value + previousValue);
     const auto previousIrreversible = irreversible;
-    magnetise(field, value);
+    irreversible = magnetise(irreversible, previousField, previousValue, field, value, solver == Solver::rk4);
     // The trapezoid mean keeps the irreversible part on the ADAA output's half-sample timing.
     const auto magnetisation = kReversibility * reversibleMean + 0.5 * (irreversible + previousIrreversible);
     irreversible = flushTiny(irreversible * (silent ? demagCoefficient : leakCoefficient));

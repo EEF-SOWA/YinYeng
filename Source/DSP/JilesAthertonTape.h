@@ -57,8 +57,6 @@ private:
     static Biquad firstOrderShelf(double zeroHz, double poleHz, double sampleRate) noexcept;
     static Biquad inverseOf(const Biquad& shelf) noexcept;
     float processTaped(float input, float amount) noexcept;
-    // Advances the irreversible magnetisation along the field ramp; value is L at the new field.
-    void magnetise(double field, double value) noexcept;
 
     Solver solver = Solver::rk2;
     Biquad preEmphasis;
