@@ -2194,7 +2194,8 @@ void testTapeKeepsQuietHighsAndDullsLoudOnes() {
     const auto loudLow = tapeToneGainDb(12.0f, 1000.0f, 0.5f);
     const auto loudHigh = tapeToneGainDb(12.0f, 10000.0f, 0.5f);
     std::cout << "  tape loud +12 dB 1 kHz=" << loudLow << " dB 10 kHz=" << loudHigh << " dB\n";
-    require(loudHigh < loudLow - 2.0f, "tape stage did not dull loud highs");
+    // 5.2 dB measured with the post-tape damping; the hysteresis alone gives 2.3 dB.
+    require(loudHigh < loudLow - 4.0f, "tape stage did not dull loud highs");
 }
 
 void testOutputGainRampIntoTapeIsSmooth() {

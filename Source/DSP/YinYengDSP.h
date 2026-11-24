@@ -86,6 +86,7 @@ public:
             shapingStates[channel].fluxDcBlock = other.shapingStates[channel].fluxDcBlock;
         }
         sagEnvelope = other.sagEnvelope;
+        tapeEnvelope = other.tapeEnvelope;
         linkedDriveMagnitude = other.linkedDriveMagnitude;
         // Without the tape magnetisation a switch at hot output restarts the hysteresis cold.
         for (std::size_t channel = 0; channel < tapeStages.size(); ++channel)
@@ -161,6 +162,9 @@ private:
         // and a fixed-seed noise generator. Exact zeros keep digital silence
         // bit-silent even with the finish enabled.
         float finishLowpass = 0.0f;
+        // Post-tape HF damping lowpass per branch, so dry and wet keep separate paths into the mix.
+        float tapeDryLowpass = 0.0f;
+        float tapeWetLowpass = 0.0f;
         std::uint32_t noiseState = 0;
         bool residualAtRest = true;
         std::uint32_t silentSamples = 0;
@@ -208,6 +212,11 @@ private:
     float sagEnvelope = 0.0f;
     // Tape per channel and branch ([channel][dry, wet]) so dry and wet keep separate paths into the mix.
     std::array<std::array<JilesAthertonTape, 2>, 2> tapeStages;
+    // Stereo-linked tape level follower: loud highs dull on top of the hysteresis, the self-erasure loss.
+    float tapeEnvelope = 0.0f;
+    float tapeAttackCoefficient = 0.0f;
+    float tapeReleaseCoefficient = 0.0f;
+    float tapeDampedCoefficient = 0.0f;
     float sagCoefficient = 0.0f;
     // Shared program magnitude for both harmonic engines: the previous
     // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.
