@@ -318,6 +318,8 @@ if(YINYENG_BUILD_PLUGIN)
         juce::juce_recommended_warning_flags)
     # Packaging turns this on; local builds and tests stay without LTO.
     if(YINYENG_ENABLE_LTO)
+        # The DSP library holds the per-sample calls; without it LTO could not inline across its files.
+        target_link_libraries(YinYengDSP PRIVATE juce::juce_recommended_lto_flags)
         target_link_libraries(YinYeng PRIVATE juce::juce_recommended_lto_flags)
         foreach(yinyeng_format_target YinYeng_VST3 YinYeng_AU YinYeng_Standalone)
             if(TARGET ${yinyeng_format_target})
