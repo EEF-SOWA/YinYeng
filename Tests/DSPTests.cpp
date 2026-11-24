@@ -2180,6 +2180,34 @@ float tapeToneGainDb(float outputDb, float toneHz, float amplitude) {
                               / toneMagnitudeHann(clean, warmup, numSamples - warmup, toneHz, sampleRateHz));
 }
 
+// The dry tape idles at Mix 1 and starts cold when Mix moves; its first samples must not step.
+void testMixRampWakesTheDryTapeSmoothly() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t numSamples = 24000;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, numSamples);
+    yinyeng::Parameters parameters;
+    parameters.yin = 0.5f;
+    parameters.autoGain = false;
+    parameters.outputDb = 6.0f;
+    processor.setParameters(parameters);
+    std::vector<float> left(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index)
+        left[index] = 0.6f * std::sin(2.0f * static_cast<float>(M_PI) * 40.0f * static_cast<float>(index) / sampleRateHz);
+    auto right = left;
+    processor.processStereo(left.data(), right.data(), numSamples / 2);
+    parameters.mix = 0.0f;
+    processor.setParameters(parameters);
+    processor.processStereo(left.data() + numSamples / 2, right.data() + numSamples / 2, numSamples / 2);
+    float largestStep = 0.0f;
+    for (std::size_t index = 1; index < numSamples; ++index) {
+        require(std::isfinite(left[index]) && std::abs(left[index]) <= 0.999f, "mix ramp broke the output bound");
+        largestStep = std::max(largestStep, std::abs(left[index] - left[index - 1]));
+    }
+    std::cout << "  mix ramp largest step=" << largestStep << '\n';
+    require(largestStep < 0.01f, "dry tape stepped as Mix ramped down from 1");
+}
+
 void testTapeKeepsQuietHighsAndDullsLoudOnes() {
     for (const auto outputDb : { 3.0f, 6.0f, 12.0f }) {
         for (const auto toneHz : { 1000.0f, 10000.0f, 15000.0f }) {
@@ -2371,6 +2399,7 @@ int main() {
     testOutputGainDrivesTheTapeStage();
     testOutputGainRampIntoTapeIsSmooth();
     testTapeKeepsQuietHighsAndDullsLoudOnes();
+    testMixRampWakesTheDryTapeSmoothly();
     testPunishDrivesTheHarmonicsHarder();
     testPunishSurvivesFullInputDrive();
     testPunishToggleAppliesLive();

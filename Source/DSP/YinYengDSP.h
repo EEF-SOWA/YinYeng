@@ -94,8 +94,8 @@ public:
                 tapeStages[channel][branch].copyStateFrom(other.tapeStages[channel][branch]);
     }
 
-    // Left dry tape remanence, exposed so tests can verify a quality-path takeover carries it.
-    double getTapeMagnetisation() const noexcept { return tapeStages[0][0].getIrreversibleMagnetisation(); }
+    // Left wet tape remanence (the dry tape idles at Mix 1), exposed so tests can verify a quality-path takeover carries it.
+    double getTapeMagnetisation() const noexcept { return tapeStages[0][1].getIrreversibleMagnetisation(); }
 
 private:
     struct LinearSmoother {

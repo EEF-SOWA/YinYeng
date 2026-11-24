@@ -64,10 +64,12 @@ float multiplyFinite(float value, float gain) noexcept {
     if (value == 0.0f || gain == 0.0f)
         return 0.0f;
 
-    if (std::abs(value) > maximum / std::abs(gain))
+    // Overflow check on the product: a division here ran three times per oversampled sample.
+    const auto product = value * gain;
+    if (std::isinf(product))
         return std::signbit(value) == std::signbit(gain) ? maximum : -maximum;
 
-    return value * gain;
+    return product;
 }
 
 // Wet-branch colour ceiling. Auto Gain-off saturation previously peaked around
@@ -665,12 +667,15 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         const auto finishChannel = [this, smoothed, compensation, ceilingAmount, tapeAmount, &dampTape](
                                        const ShapedSample& shaped, std::size_t channel) noexcept {
             auto& state = shapingStates[channel];
+            // A branch the mix weights by exactly zero skips its tape; amount 0 also resets it, so it restarts clean.
+            const auto dryTapeAmount = smoothed.mix == 1.0f ? 0.0f : tapeAmount;
+            const auto wetTapeAmount = smoothed.mix == 0.0f ? 0.0f : tapeAmount;
             const auto compensatedWet = multiplyFinite(shaped.wet, compensation);
             const auto outputDry = dampTape(
-                tapeStages[channel][0].process(multiplyFinite(shaped.dry, smoothed.outputGain), tapeAmount),
+                tapeStages[channel][0].process(multiplyFinite(shaped.dry, smoothed.outputGain), dryTapeAmount),
                 state.tapeDryLowpass);
             const auto outputWet = dampTape(
-                tapeStages[channel][1].process(multiplyFinite(compensatedWet, smoothed.outputGain), tapeAmount),
+                tapeStages[channel][1].process(multiplyFinite(compensatedWet, smoothed.outputGain), wetTapeAmount),
                 state.tapeWetLowpass);
             const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
