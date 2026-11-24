@@ -133,6 +133,9 @@ private:
         float oddFundCal = 1.0f;
         float in1 = 0.0f;
         float in2 = 0.0f;
+        // The odd shaper's curvature one and two samples back: its ADAA-2 window divides by their mean with the current one.
+        float oddCurvature1 = 1.5707964f;
+        float oddCurvature2 = 1.5707964f;
     };
 
     ChannelState state{};

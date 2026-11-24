@@ -99,7 +99,7 @@ AntiderivativePair adaaEvenAntiderivatives(double t) noexcept {
 
 // OddOrderShaper's arctan curve S = atan(g t) / g for the YIN residual, with its
 // first two antiderivatives for ADAA-2, in double like the even forms below.
-// The curvature g moves every sample, so each evaluation takes it explicitly.
+// The direct curve takes g explicitly; the ADAA-2 path evaluates the g = 1 forms on u = g t.
 // shortcut: mirrors OddOrderShaper.cpp's curve and law by hand; expose them from OddOrderShaper.h if they move again.
 constexpr float kOddRestCurvature = 1.5707964f;
 
@@ -677,18 +677,22 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // The linear term and its compensation take the window a straight line gets from the same ADAA:
     // ADAA-2 passes (x0 + x1 + x2) / 3 (one sample late), ADAA-1 the two-point mean (half a sample).
     auto shaperBasis = input;
+    // The stencil runs on u = g t, where the curve atan u does not move with g, so its cache holds across samples.
+    const auto uOdd = tOdd * oddCurvature;
     if (antialias && yinMacro > 0.0f) {
-        // An antiderivative cached last sample belongs to last sample's curvature.
-        adaa.odd.antiderivativesValid = false;
-        oddShaped = antialiasResidual(adaa.odd, tOdd, oddDirect,
-                                      [curvature](double t) noexcept { return oddShape(t, curvature); },
-                                      [curvature](double t) noexcept { return oddShapeAntiderivatives(t, curvature); },
-                                      [curvature](double t) noexcept { return oddShapeSecond(t, curvature); });
+        const auto uDirect = [uOdd] { return static_cast<float>(oddShape(uOdd, 1.0)); };
+        oddShaped = antialiasResidual(adaa.odd, uOdd, uDirect,
+                                      [](double u) noexcept { return oddShape(u, 1.0); },
+                                      [](double u) noexcept { return oddShapeAntiderivatives(u, 1.0); },
+                                      [](double u) noexcept { return oddShapeSecond(u, 1.0); })
+                  / ((oddCurvature + state.oddCurvature1 + state.oddCurvature2) / 3.0f);
         shaperBasis = adaa2Enabled ? (input + state.in1 + state.in2) / 3.0f : 0.5f * (input + state.in1);
     } else {
-        skipResidual(adaa.odd, tOdd);
+        skipResidual(adaa.odd, uOdd);
         oddShaped = yinMacro > 0.0f ? oddDirect() : 0.0f;
     }
+    state.oddCurvature2 = state.oddCurvature1;
+    state.oddCurvature1 = oddCurvature;
     auto oddResidual = shaperBasis * oddDrive * driveLevelGain - oddShaped;
     // Both even powers carry their second-harmonic term with the same sign and
     // vanish at x = 0, so the branch stays silent on digital silence and its
