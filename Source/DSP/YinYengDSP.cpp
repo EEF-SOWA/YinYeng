@@ -15,6 +15,13 @@
     #include <arm64intr.h>
 #endif
 
+// Left out of line, the per-sample shapeChannel and finishChannel calls spilled and reloaded their state every sample.
+#if defined(_MSC_VER)
+    #define YINYENG_DSP_FORCE_INLINE
+#else
+    #define YINYENG_DSP_FORCE_INLINE __attribute__((always_inline))
+#endif
+
 namespace yinyeng {
 
 namespace {
@@ -399,7 +406,7 @@ Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
     };
 }
 
-Processor::ShapedSample Processor::shapeChannel(float input,
+inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(float input,
                                                  int channel,
                                                  const SmoothedParameters& smoothed,
                                                  float sagGain) noexcept {
@@ -665,7 +672,7 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             return tapeDamping == 0.0f ? value : value + tapeDamping * (state - value);
         };
         const auto finishChannel = [this, smoothed, compensation, ceilingAmount, tapeAmount, &dampTape](
-                                       const ShapedSample& shaped, std::size_t channel) noexcept {
+                                       const ShapedSample& shaped, std::size_t channel) YINYENG_DSP_FORCE_INLINE noexcept {
             auto& state = shapingStates[channel];
             // A branch the mix weights by exactly zero skips its tape; amount 0 also resets it, so it restarts clean.
             const auto dryTapeAmount = smoothed.mix == 1.0f ? 0.0f : tapeAmount;
