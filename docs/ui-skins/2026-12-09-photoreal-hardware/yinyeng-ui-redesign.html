@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YinYeng — Photorealistic Procedural Hardware</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Avenir Next", "DIN Alternate", "SF Pro Display", "Helvetica Neue", "Apple SD Gothic Neo", sans-serif;
+    }
+    #unit-canvas {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      cursor: default;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-4">
+  <div class="max-w-[880px] mx-auto space-y-2.5 min-w-0">
+    <!-- Minimal Host Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] px-0.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-semibold text-[var(--foreground)]">YinYeng · Pure-Code Photorealistic Render</span>
+        <span>·</span>
+        <span>노브 드래그/휠, 더블클릭 초기화, 스위치·토글 클릭</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center rounded border border-[var(--border)] bg-[var(--card)] p-0.5">
+          <button data-skin="kilnPaper" class="skin-btn px-2 py-0.5 rounded cursor-pointer transition-colors">백자·한지</button>
+          <button data-skin="yinYang" class="skin-btn px-2 py-0.5 rounded cursor-pointer transition-colors">흑벼루·금</button>
+          <button data-skin="cryoMagma" class="skin-btn px-2 py-0.5 rounded cursor-pointer transition-colors">고청동</button>
+          <button data-skin="lacquer" class="skin-btn px-2 py-0.5 rounded cursor-pointer transition-colors">주칠</button>
+        </div>
+        <select id="preset-select" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer outline-none">
+          <option value="kilnWarmth">01 · Kiln Warmth</option>
+          <option value="sumiBus">02 · Sumi Tape Bus</option>
+          <option value="triodeGrit">03 · Triode Odd Grit</option>
+          <option value="wdfSilk">04 · WDF Even Silk</option>
+          <option value="punishDrum">05 · 역린 Drum Smash</option>
+          <option value="init">00 · Clean Init</option>
+        </select>
+        <button id="btn-audition" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer font-medium">
+          ▶ Test Tone
+        </button>
+      </div>
+    </div>
+
+    <!-- Single Unified Photorealistic Studio Hardware Canvas (1680x880 internal HiDPI) -->
+    <div class="relative rounded-xl overflow-hidden" style="box-shadow: 0 36px 70px -16px rgba(0,0,0,0.75), 0 14px 26px -8px rgba(0,0,0,0.55);">
+      <canvas id="unit-canvas" width="1680" height="880"></canvas>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // YINYENG PURE-CODE PHOTOREALISTIC PROCEDURAL HARDWARE ENGINE
+    // Zero external images. Every texture (walnut wood grain, hanji/brushed
+    // metal faceplate, 64-tooth normal-mapped knurled lathe-turned knobs,
+    // randomized slotted brass screws, machined chrome bat toggles, backlit
+    // tungsten glass harmonic window) is synthesized mathematically in JS.
+    // =========================================================================
+
+    const W = 1680;
+    const H = 880;
+    const canvas = document.getElementById('unit-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const SKINS = {
+      kilnPaper: {
+        name: 'Kiln Paper',
+        isLight: true,
+        plateBase: [228, 219, 202],
+        plateGrain: 9,
+        fiberStrength: 1.0,
+        brushStrength: 0.25,
+        text: '#221b15',
+        subtext: '#5c4e41',
+        engraveHi: 'rgba(255,252,244,0.65)',
+        engraveLo: 'rgba(20,14,8,0.28)',
+        yinColor: '#1b5d99',
+        yangColor: '#b31e18',
+        gold: '#9c732c',
+        vermilion: '#c7261a',
+        yinCap: [26, 46, 68],
+        yangCap: [108, 26, 20],
+        trimCap: [42, 37, 32],
+        woodTone: [68, 36, 22],
+        scopeBg: '#15120e',
+        scopeGlow: 'rgba(255, 210, 140, 0.16)',
+      },
+      yinYang: {
+        name: 'Yin Yang',
+        isLight: false,
+        plateBase: [28, 28, 32],
+        plateGrain: 6,
+        fiberStrength: 0.12,
+        brushStrength: 1.0,
+        text: '#efe6d5',
+        subtext: '#9e9586',
+        engraveHi: 'rgba(255,250,235,0.14)',
+        engraveLo: 'rgba(0,0,0,0.85)',
+        yinColor: '#5ba8f5',
+        yangColor: '#f2b632',
+        gold: '#d4a342',
+        vermilion: '#d93829',
+        yinCap: [24, 34, 48],
+        yangCap: [56, 42, 16],
+        trimCap: [28, 28, 32],
+        woodTone: [38, 22, 16],
+        scopeBg: '#0c0b09',
+        scopeGlow: 'rgba(255, 205, 120, 0.14)',
+      },
+      cryoMagma: {
+        name: 'Cryo Magma',
+        isLight: false,
+        plateBase: [27, 37, 46],
+        plateGrain: 7,
+        fiberStrength: 0.18,
+        brushStrength: 0.9,
+        text: '#e6f0f5',
+        subtext: '#8299a8',
+        engraveHi: 'rgba(210,240,255,0.15)',
+        engraveLo: 'rgba(0,0,0,0.85)',
+        yinColor: '#35d2f2',
+        yangColor: '#ff7830',
+        gold: '#b89454',
+        vermilion: '#ff384d',
+        yinCap: [18, 52, 62],
+        yangCap: [78, 32, 12],
+        trimCap: [24, 34, 42],
+        woodTone: [32, 24, 20],
+        scopeBg: '#090e12',
+        scopeGlow: 'rgba(120, 220, 255, 0.12)',
+      },
+      lacquer: {
+        name: 'Lacquer',
+        isLight: false,
+        plateBase: [62, 18, 26],
+        plateGrain: 4,
+        fiberStrength: 0.08,
+        brushStrength: 0.35,
+        text: '#f5ece6',
+        subtext: '#c2a0a6',
+        engraveHi: 'rgba(255,220,210,0.16)',
+        engraveLo: 'rgba(0,0,0,0.85)',
+        yinColor: '#42d4a8',
+        yangColor: '#f5b038',
+        gold: '#d6a656',
+        vermilion: '#ff3b30',
+        yinCap: [16, 56, 44],
+        yangCap: [82, 54, 14],
+        trimCap: [46, 16, 22],
+        woodTone: [34, 12, 12],
+        scopeBg: '#120507',
+        scopeGlow: 'rgba(255, 190, 120, 0.15)',
+      }
+    };
+
+    const PRESETS = {
+      kilnWarmth: { yin: 36, yang: 44, input: 0, mix: 100, output: 1.5, autoGain: true, analog: false, punish: false, link: false, bypass: false, quality: 1 },
+      sumiBus:    { yin: 24, yang: 30, input: 1.2, mix: 76, output: 3.5, autoGain: true, analog: true, punish: false, link: false, bypass: false, quality: 2 },
+      triodeGrit: { yin: 80, yang: 16, input: 3.0, mix: 100, output: 0.0, autoGain: true, analog: false, punish: false, link: false, bypass: false, quality: 1 },
+      wdfSilk:    { yin: 14, yang: 84, input: 0.0, mix: 92, output: 2.2, autoGain: true, analog: true, punish: false, link: false, bypass: false, quality: 2 },
+      punishDrum: { yin: 68, yang: 68, input: 4.0, mix: 64, output: 4.5, autoGain: true, analog: true, punish: true, link: true, bypass: false, quality: 2 },
+      init:       { yin: 0, yang: 0, input: 0, mix: 100, output: 0, autoGain: true, analog: false, punish: false, link: false, bypass: false, quality: 1 },
+    };
+
+    const state = {
+      skin: 'kilnPaper',
+      ...PRESETS.kilnWarmth,
+    };
+
+    // Layout geometry (1680 x 880 tightly-spaced studio mastering unit)
+    const CHASSIS = { x: 42, y: 30, w: 1596, h: 820, cheekW: 56 };
+    const PLATE = { x: CHASSIS.x + CHASSIS.cheekW, y: CHASSIS.y + 8, w: CHASSIS.w - CHASSIS.cheekW * 2, h: CHASSIS.h - 16 };
+
+    const KNOBS = [
+      { id: 'yin',    label: 'YIN',    hanja: '陰', sub: 'ODD · H3/H5',  x: 420,  y: 378, r: 132, min: 0,   max: 100, def: 35, macro: true },
+      { id: 'yang',   label: 'YANG',   hanja: '陽', sub: 'EVEN · H2/H4', x: 1260, y: 378, r: 132, min: 0,   max: 100, def: 42, macro: true },
+      { id: 'input',  label: 'INPUT',  hanja: '',   sub: 'dB',           x: 265,  y: 726, r: 52,  min: -18, max: 18,  def: 0,  macro: false },
+      { id: 'mix',    label: 'MIX',    hanja: '',   sub: '%',            x: 465,  y: 726, r: 52,  min: 0,   max: 100, def: 100,macro: false },
+      { id: 'output', label: 'OUTPUT', hanja: '',   sub: 'dB · TAPE',    x: 665,  y: 726, r: 52,  min: -18, max: 18,  def: 0,  macro: false },
+    ];
+
+    const TOGGLES = [
+      { id: 'link',   label: 'LINK',   hanja: '合',   x: 760, y: 552, r: 30 },
+      { id: 'punish', label: 'PUNISH', hanja: '逆鱗', x: 920, y: 552, r: 30 },
+    ];
+
+    const PUSH_BTNS = [
+      { id: 'autoGain', label: 'AUTO GAIN', x: 940,  y: 696, w: 176, h: 60 },
+      { id: 'analog',   label: 'ANALOG',    x: 1136, y: 696, w: 156, h: 60 },
+      { id: 'bypass',   label: 'BYPASS',    x: 1312, y: 696, w: 156, h: 60 },
+    ];
+
+    const QUALITY_BTNS = [
+      { q: 0, label: 'ECO 2X',  x: 1222, y: 74, w: 86, h: 36 },
+      { q: 1, label: 'NORM 4X', x: 1314, y: 74, w: 94, h: 36 },
+      { q: 2, label: 'HIGH 8X', x: 1414, y: 74, w: 94, h: 36 },
+    ];
+
+    const SCOPE = { x: 640, y: 204, w: 400, h: 274 };
+    const METER_IN  = { x: 146, y: 214, w: 32, h: 344 };
+    const METER_OUT = { x: 1502, y: 214, w: 32, h: 344 };
+
+    // Deterministic PRNG for consistent photorealistic textures & screw angles
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function effectiveYang() { return state.link ? state.yin : state.yang; }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+    // =========================================================================
+    // OFFSCREEN PROCEDURAL BITMAP CACHES (Built once per skin)
+    // =========================================================================
+    let staticLayer = null;
+    const knobSprites = {};
+
+    // 1. Physically-based 3D Normal-Mapped Lathe-Turned Knurled Knob Sprite
+    function buildKnobSprite(radius, capRgb, accentHex, isMacro) {
+      const pad = Math.ceil(radius * 0.42);
+      const size = (radius + pad) * 2;
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const g = c.getContext('2d');
+      const cx = size * 0.5;
+      const cy = size * 0.5;
+
+      // Cast multi-layer soft studio shadow onto faceplate (top-left light -> bottom-right shadow)
+      for (let i = 0; i < 4; i++) {
+        g.save();
+        g.beginPath();
+        g.arc(cx + 5 + i * 3.5, cy + 12 + i * 5.5, radius * (0.99 - i * 0.015), 0, Math.PI * 2);
+        g.fillStyle = `rgba(0, 0, 0, ${0.32 - i * 0.065})`;
+        g.filter = `blur(${4 + i * 5}px)`;
+        g.fill();
+        g.restore();
+      }
+      // Tight contact ambient occlusion ring right under the skirt
+      g.save();
+      g.beginPath();
+      g.arc(cx + 1.5, cy + 4, radius * 1.015, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(0,0,0,0.68)';
+      g.filter = 'blur(3px)';
+      g.fill();
+      g.restore();
+
+      // Pixel-by-pixel 3D Phong/Blinn shading of the knob cylinder + knurling + brass bevel + lathe cap
+      const img = g.getImageData(0, 0, size, size);
+      const d = img.data;
+
+      // Light 1: Softbox top-left-front; Light 2: Warm studio rim bottom-right
+      const L1 = normalize3(-0.48, -0.62, 0.62);
+      const L2 = normalize3(0.55, 0.58, 0.42);
+      const V  = [0, 0, 1];
+      const H1 = normalize3(L1[0] + V[0], L1[1] + V[1], L1[2] + V[2]);
+      const H2 = normalize3(L2[0] + V[0], L2[1] + V[1], L2[2] + V[2]);
+
+      const rSkirt = radius;
+      const rBrassOut = radius * 0.885;
+      const rBrassIn  = radius * 0.805;
+      const rCap      = radius * 0.805;
+      const teeth     = isMacro ? 68 : 42;
+
+      const rng = mulberry32(isMacro ? 91827 : 33412);
+
+      for (let py = 0; py < size; py++) {
+        const dy = py - cy;
+        for (let px = 0; px < size; px++) {
+          const dx = px - cx;
+          const dist = Math.hypot(dx, dy);
+          if (dist > rSkirt + 1.2) continue;
+
+          const aa = clamp(rSkirt + 1.0 - dist, 0, 1);
+          const theta = Math.atan2(dy, dx);
+          const nxBase = dist > 0.001 ? dx / dist : 0;
+          const nyBase = dist > 0.001 ? dy / dist : 0;
+
+          let r = 0, gr = 0, b = 0;
+          let nx = 0, ny = 0, nz = 1;
+          let specPow = 36, specStr = 0.55, metal = 0.4;
+
+          if (dist > rBrassOut) {
+            // Outer 68-tooth dark forged iron / anodized knurled skirt
+            const flute = Math.cos(theta * teeth);
+            const fluteDeriv = -Math.sin(theta * teeth);
+            const t = (dist - rBrassOut) / (rSkirt - rBrassOut);
+            // Sloped bevel normal + circumferential knurl ridge normal
+            const tx = -nyBase, ty = nxBase;
+            const nVec = normalize3(
+              nxBase * (0.55 + 0.35 * t) + tx * fluteDeriv * 0.42,
+              nyBase * (0.55 + 0.35 * t) + ty * fluteDeriv * 0.42,
+              0.55 - 0.35 * t
+            );
+            nx = nVec[0]; ny = nVec[1]; nz = nVec[2];
+            const ridgeShade = 0.72 + 0.28 * flute;
+            r = 34 * ridgeShade; gr = 31 * ridgeShade; b = 29 * ridgeShade;
+            specPow = 42; specStr = 0.65; metal = 0.75;
+          } else if (dist > rBrassIn) {
+            // Stepped Machined Antique Brass Chamfer Collar (유기/황동 테두리)
+            const t = (dist - rBrassIn) / (rBrassOut - rBrassIn);
+            // Curved convex bevel profile
+            const slope = (t - 0.38) * 1.4;
+            const nVec = normalize3(nxBase * slope, nyBase * slope, 0.75);
+            nx = nVec[0]; ny = nVec[1]; nz = nVec[2];
+            // Conic anisotropic brushed brass reflection
+            const aniso = 0.84 + 0.16 * Math.sin(theta * 2.0 + 0.9);
+            r = 212 * aniso; gr = 172 * aniso; b = 96 * aniso;
+            specPow = 54; specStr = 0.95; metal = 0.92;
+          } else {
+            // Domed Ceramic / Glazed Lacquer / Lathe-Turned Cap
+            const u = dist / rCap; // 0..1
+            // Gentle spherical dome + concentric lathe micro-grooves
+            const groove = Math.sin(dist * 2.3) * 0.035;
+            const domeSlope = u * 0.42 + groove;
+            const nVec = normalize3(nxBase * domeSlope, nyBase * domeSlope, Math.sqrt(Math.max(0.1, 1 - domeSlope * domeSlope)));
+            nx = nVec[0]; ny = nVec[1]; nz = nVec[2];
+
+            // Subtle concentric lathe sheen + micro-speckle
+            const lathe = 0.94 + 0.06 * Math.sin(dist * 2.3) + (rng() - 0.5) * 0.025;
+            const radialAniso = 0.92 + 0.08 * Math.cos((theta + 0.75) * 2.0);
+            r = capRgb[0] * lathe * radialAniso;
+            gr = capRgb[1] * lathe * radialAniso;
+            b = capRgb[2] * lathe * radialAniso;
+            specPow = 64; specStr = 0.72; metal = 0.35;
+
+            // Inner chamfer shadow right inside brass rim
+            if (u > 0.93) {
+              const rimAo = 1 - ((u - 0.93) / 0.07) * 0.55;
+              r *= rimAo; gr *= rimAo; b *= rimAo;
+            }
+          }
+
+          // Physically-based Dual-Softbox Lighting
+          const ndl1 = Math.max(0, nx * L1[0] + ny * L1[1] + nz * L1[2]);
+          const ndl2 = Math.max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
+          const ndh1 = Math.max(0, nx * H1[0] + ny * H1[1] + nz * H1[2]);
+          const ndh2 = Math.max(0, nx * H2[0] + ny * H2[1] + nz * H2[2]);
+
+          const spec1 = Math.pow(ndh1, specPow) * specStr;
+          const spec2 = Math.pow(ndh2, specPow * 0.6) * specStr * 0.28;
+
+          const amb = 0.24;
+          const diff = amb + ndl1 * 0.92 + ndl2 * 0.22;
+
+          // Specular tinted by base color for metals, white for ceramic/dielectric
+          const sr = (1 - metal) * 255 + metal * Math.min(255, r * 1.45);
+          const sg = (1 - metal) * 250 + metal * Math.min(255, gr * 1.42);
+          const sb = (1 - metal) * 240 + metal * Math.min(255, b * 1.35);
+
+          const outR = clamp(r * diff + sr * spec1 + 255 * spec2 * 0.65, 0, 255);
+          const outG = clamp(gr * diff + sg * spec1 + 210 * spec2 * 0.55, 0, 255);
+          const outB = clamp(b * diff + sb * spec1 + 150 * spec2 * 0.35, 0, 255);
+
+          const idx = (py * size + px) * 4;
+          // Alpha composite over existing drop shadow
+          const srcA = aa;
+          const dstA = d[idx + 3] / 255;
+          const outA = srcA + dstA * (1 - srcA);
+          if (outA > 0) {
+            d[idx]     = (outR * srcA + d[idx]     * dstA * (1 - srcA)) / outA;
+            d[idx + 1] = (outG * srcA + d[idx + 1] * dstA * (1 - srcA)) / outA;
+            d[idx + 2] = (outB * srcA + d[idx + 2] * dstA * (1 - srcA)) / outA;
+            d[idx + 3] = outA * 255;
+          }
+        }
+      }
+      g.putImageData(img, 0, 0);
+
+      // Subtle glossy top-left softbox studio reflection arc on the ceramic cap
+      g.save();
+      const gloss = g.createRadialGradient(cx - rCap * 0.34, cy - rCap * 0.38, 2, cx - rCap * 0.2, cy - rCap * 0.25, rCap * 0.85);
+      gloss.addColorStop(0, 'rgba(255,252,245,0.22)');
+      gloss.addColorStop(0.45, 'rgba(255,252,245,0.04)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      g.beginPath();
+      g.arc(cx, cy, rCap - 1, 0, Math.PI * 2);
+      g.fillStyle = gloss;
+      g.fill();
+      g.restore();
+
+      return { canvas: c, cx, cy };
+    }
+
+    function normalize3(x, y, z) {
+      const m = Math.hypot(x, y, z) || 1;
+      return [x / m, y / m, z / m];
+    }
+
+    // 2. Build Complete Static Photorealistic Chassis (Desk + Wood Cheeks + Faceplate + Engraved Markings + Screws)
+    function buildStaticLayer() {
+      const s = SKINS[state.skin];
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+
+      // --- A. Dark Studio Tabletop Backdrop ---
+      const bg = g.createRadialGradient(W * 0.48, H * 0.18, 80, W * 0.5, H * 0.52, W * 0.72);
+      bg.addColorStop(0, '#2a2622');
+      bg.addColorStop(0.55, '#161412');
+      bg.addColorStop(1, '#090807');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, W, H);
+
+      // Heavy cast shadow of the hardware unit sitting on the studio desk
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.88)';
+      g.shadowBlur = 44;
+      g.shadowOffsetX = 0;
+      g.shadowOffsetY = 22;
+      g.fillStyle = '#070605';
+      g.beginPath();
+      g.roundRect(CHASSIS.x, CHASSIS.y, CHASSIS.w, CHASSIS.h, 14);
+      g.fill();
+      g.restore();
+
+      // --- B. Procedural Walnut/Ebony Hardwood Side Cheeks (Pixel Grain) ---
+      drawWoodCheek(g, CHASSIS.x, CHASSIS.y, CHASSIS.cheekW, CHASSIS.h, s.woodTone, true);
+      drawWoodCheek(g, CHASSIS.x + CHASSIS.w - CHASSIS.cheekW, CHASSIS.y, CHASSIS.cheekW, CHASSIS.h, s.woodTone, false);
+
+      // --- C. Procedural Material Faceplate (Hanji Paper / Brushed Metal / Lacquer) ---
+      const plateCanvas = document.createElement('canvas');
+      plateCanvas.width = PLATE.w; plateCanvas.height = PLATE.h;
+      const pg = plateCanvas.getContext('2d');
+      const pImg = pg.createImageData(PLATE.w, PLATE.h);
+      const pd = pImg.data;
+      const rng = mulberry32(42077);
+
+      const [br, bgc, bb] = s.plateBase;
+      // Precompute subtle horizontal brushed-metal streak offsets per row
+      const rowStreak = new Float32Array(PLATE.h);
+      for (let y = 0; y < PLATE.h; y++) {
+        rowStreak[y] = (rng() - 0.5) * 14 * s.brushStrength;
+      }
+
+      for (let y = 0; y < PLATE.h; y++) {
+        const ny = y / PLATE.h;
+        const streak = rowStreak[y];
+        for (let x = 0; x < PLATE.w; x++) {
+          const nx = x / PLATE.w;
+          // Studio overhead softbox lighting (warm top-left key light + subtle falloff)
+          const dx = nx - 0.42;
+          const dy = ny - 0.16;
+          const keyLight = 1.10 - (dx * dx * 0.34 + dy * dy * 0.42);
+          // Fine micro-grain + optional hanji fiber wave
+          const grain = (rng() - 0.5) * s.plateGrain;
+          const fiber = s.fiberStrength > 0.3
+            ? Math.sin(x * 0.045 + Math.sin(y * 0.07) * 3.0) * 3.2 * s.fiberStrength
+            : 0;
+          const idx = (y * PLATE.w + x) * 4;
+          pd[idx]     = clamp(br * keyLight + streak + grain + fiber, 0, 255);
+          pd[idx + 1] = clamp(bgc * keyLight + streak + grain + fiber * 0.92, 0, 255);
+          pd[idx + 2] = clamp(bb * keyLight + streak + grain + fiber * 0.80, 0, 255);
+          pd[idx + 3] = 255;
+        }
+      }
+      pg.putImageData(pImg, 0, 0);
+
+      // Diagonal clearcoat reflection sheen for Lacquer / dark skins
+      if (!s.isLight) {
+        const sheen = pg.createLinearGradient(0, 0, PLATE.w * 0.85, PLATE.h);
+        sheen.addColorStop(0, 'rgba(255,248,235,0.06)');
+        sheen.addColorStop(0.32, 'rgba(255,248,235,0.015)');
+        sheen.addColorStop(0.55, 'rgba(0,0,0,0.05)');
+        sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+        pg.fillStyle = sheen;
+        pg.fillRect(0, 0, PLATE.w, PLATE.h);
+      }
+
+      // Draw faceplate onto static canvas
+      g.drawImage(plateCanvas, PLATE.x, PLATE.y);
+
+      // --- D. Machined Faceplate Perimeter Chamfer & Shadows ---
+      g.save();
+      g.strokeStyle = 'rgba(255,250,238,0.40)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(PLATE.x, PLATE.y + 1); g.lineTo(PLATE.x + PLATE.w, PLATE.y + 1); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,0.65)';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(PLATE.x, PLATE.y + PLATE.h - 1.5); g.lineTo(PLATE.x + PLATE.w, PLATE.y + PLATE.h - 1.5); g.stroke();
+      // Left/right shadow where wood cheeks meet the metal faceplate
+      const sideShL = g.createLinearGradient(PLATE.x, 0, PLATE.x + 22, 0);
+      sideShL.addColorStop(0, 'rgba(0,0,0,0.58)'); sideShL.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sideShL; g.fillRect(PLATE.x, PLATE.y, 22, PLATE.h);
+      const sideShR = g.createLinearGradient(PLATE.x + PLATE.w, 0, PLATE.x + PLATE.w - 22, 0);
+      sideShR.addColorStop(0, 'rgba(0,0,0,0.58)'); sideShR.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sideShR; g.fillRect(PLATE.x + PLATE.w - 22, PLATE.y, 22, PLATE.h);
+      g.restore();
+
+      // --- E. Traditional Etched Brass Corner Brackets (귀장석) + Randomized Slotted Brass Screws ---
+      drawBrassCornerBracket(g, PLATE.x, PLATE.y, 1, 1, 0.42);
+      drawBrassCornerBracket(g, PLATE.x + PLATE.w, PLATE.y, -1, 1, 1.85);
+      drawBrassCornerBracket(g, PLATE.x, PLATE.y + PLATE.h, 1, -1, -0.78);
+      drawBrassCornerBracket(g, PLATE.x + PLATE.w, PLATE.y + PLATE.h, -1, -1, 2.34);
+
+      // --- F. Carved Horizontal Grooves (Top Header & Lower Console Divider) ---
+      drawCarvedRule(g, PLATE.x + 34, 134, PLATE.w - 68, s);
+      drawCarvedRule(g, PLATE.x + 34, 622, PLATE.w - 68, s);
+
+      // --- G. Brand Carved Cinnabar Seal (陰陽) + Silkscreened Title ---
+      drawCinnabarSeal(g, PLATE.x + 54, 66, 46, 46, s.vermilion);
+      drawEngravedText(g, 'YIN & YENG', PLATE.x + 114, 92, '700 28px "Avenir Next", "DIN Alternate", sans-serif', s.text, s, 'left');
+      drawEngravedText(g, 'EON AUDIO  ·  음양 배음 프로세서', PLATE.x + 115, 114, '600 13px "Avenir Next", sans-serif', s.subtext, s, 'left');
+
+      // --- H. Sunken Dial Wells + Engraved Bagua 8-Trigrams + Precision Scale Marks ---
+      KNOBS.forEach(k => {
+        // Sunken machined dish around knob
+        const wellR = k.macro ? k.r + 22 : k.r + 14;
+        const dish = g.createLinearGradient(k.x, k.y - wellR, k.x, k.y + wellR);
+        dish.addColorStop(0, 'rgba(0,0,0,0.45)');
+        dish.addColorStop(0.55, 'rgba(0,0,0,0.12)');
+        dish.addColorStop(1, 'rgba(255,252,242,0.32)');
+        g.save();
+        g.beginPath(); g.arc(k.x, k.y, wellR, 0, Math.PI * 2);
+        g.fillStyle = dish; g.fill();
+        g.restore();
+
+        if (k.macro) {
+          // 8 Engraved Bagua Trigrams around macro dial
+          const bagua = ['000', '001', '010', '011', '100', '101', '110', '111'];
+          bagua.forEach((bits, i) => {
+            const deg = -135 + (i / 7) * 270;
+            const rad = (deg - 90) * Math.PI / 180;
+            g.save();
+            g.translate(k.x + Math.cos(rad) * (k.r + 42), k.y + Math.sin(rad) * (k.r + 42));
+            g.rotate(rad + Math.PI / 2);
+            g.fillStyle = s.subtext;
+            g.globalAlpha = 0.72;
+            for (let b = 0; b < 3; b++) {
+              const yy = -6 + b * 5.2;
+              if (bits[b] === '1') {
+                g.fillRect(-10, yy, 20, 2.5);
+              } else {
+                g.fillRect(-10, yy, 8, 2.5);
+                g.fillRect(2, yy, 8, 2.5);
+              }
+            }
+            g.restore();
+          });
+
+          // Engraved Macro Header above dial
+          drawEngravedText(g, `${k.hanja}  ${k.label}`, k.x, 182, '700 22px "Avenir Next", sans-serif', s.text, s, 'center');
+          drawEngravedText(g, k.sub, k.x, 204, '600 13px "SF Mono", Menlo, monospace', s.subtext, s, 'center');
+        } else {
+          // 11 radial ticks around small trim knobs
+          for (let i = 0; i <= 10; i++) {
+            const deg = -135 + (i / 10) * 270;
+            const rad = (deg - 90) * Math.PI / 180;
+            const major = (i === 0 || i === 5 || i === 10);
+            const r1 = k.r + 17;
+            const r2 = k.r + (major ? 26 : 22);
+            g.beginPath();
+            g.moveTo(k.x + Math.cos(rad) * r1, k.y + Math.sin(rad) * r1);
+            g.lineTo(k.x + Math.cos(rad) * r2, k.y + Math.sin(rad) * r2);
+            g.strokeStyle = s.subtext;
+            g.globalAlpha = major ? 0.85 : 0.45;
+            g.lineWidth = major ? 2 : 1.3;
+            g.stroke();
+          }
+          g.globalAlpha = 1;
+          drawEngravedText(g, k.label, k.x, k.y - k.r - 36, '700 14px "Avenir Next", sans-serif', s.text, s, 'center');
+        }
+      });
+
+      // --- I. Toggle Switch Engraved Labels ---
+      TOGGLES.forEach(t => {
+        drawEngravedText(g, `${t.hanja} ${t.label}`, t.x, t.y + 52, '700 14px "Avenir Next", sans-serif', s.text, s, 'center');
+      });
+
+      // --- J. Meter Engraved Labels & Scale ---
+      drawEngravedText(g, 'IN', METER_IN.x + METER_IN.w / 2, METER_IN.y - 16, '700 14px "SF Mono", Menlo, monospace', s.subtext, s, 'center');
+      drawEngravedText(g, 'OUT', METER_OUT.x + METER_OUT.w / 2, METER_OUT.y - 16, '700 14px "SF Mono", Menlo, monospace', s.subtext, s, 'center');
+
+      // --- K. Sunken Brass Scope Bezel ---
+      drawMiteredBrassBezel(g, SCOPE.x - 10, SCOPE.y - 10, SCOPE.w + 20, SCOPE.h + 20, 12);
+      drawMiteredBrassBezel(g, METER_IN.x - 5, METER_IN.y - 5, METER_IN.w + 10, METER_IN.h + 10, 6);
+      drawMiteredBrassBezel(g, METER_OUT.x - 5, METER_OUT.y - 5, METER_OUT.w + 10, METER_OUT.h + 10, 6);
+
+      // --- L. Sunken Switch Housing Well (Lower Right) ---
+      g.save();
+      g.fillStyle = s.isLight ? 'rgba(40,28,16,0.22)' : 'rgba(0,0,0,0.48)';
+      g.beginPath(); g.roundRect(926, 684, 556, 84, 10); g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 2; g.stroke();
+      g.restore();
+
+      // Build Knob Sprites for current skin
+      knobSprites.yin    = buildKnobSprite(132, s.yinCap, s.yinColor, true);
+      knobSprites.yang   = buildKnobSprite(132, s.yangCap, s.yangColor, true);
+      knobSprites.trim   = buildKnobSprite(52,  s.trimCap, s.gold, false);
+
+      staticLayer = c;
+    }
+
+    function drawWoodCheek(g, x, y, w, h, baseRgb, isLeft) {
+      const wc = document.createElement('canvas');
+      wc.width = w; wc.height = h;
+      const wg = wc.getContext('2d');
+      const img = wg.createImageData(w, h);
+      const d = img.data;
+      const rng = mulberry32(isLeft ? 10293 : 55123);
+      const [br, bg, bb] = baseRgb;
+
+      for (let py = 0; py < h; py++) {
+        for (let px = 0; px < w; px++) {
+          const u = px / w;
+          // Cylindrical edge rounding shading
+          const bevel = isLeft
+            ? Math.sin(clamp(u * 1.15, 0, 1) * Math.PI * 0.85)
+            : Math.sin(clamp((1 - u) * 1.15, 0, 1) * Math.PI * 0.85);
+          // Domain-warped organic wood grain rings
+          const warp = Math.sin(py * 0.012 + px * 0.04) * 5.0 + Math.sin(py * 0.037) * 1.8;
+          const ring = Math.sin((px * 0.42 + warp) * 1.35);
+          const grain = 0.72 + 0.28 * ring + (rng() - 0.5) * 0.08;
+          const light = (0.38 + 0.78 * bevel) * (1.08 - (py / h) * 0.26);
+
+          const idx = (py * w + px) * 4;
+          d[idx]     = clamp(br * grain * light, 0, 255);
+          d[idx + 1] = clamp(bg * grain * light, 0, 255);
+          d[idx + 2] = clamp(bb * grain * light, 0, 255);
+          d[idx + 3] = 255;
+        }
+      }
+      wg.putImageData(img, 0, 0);
+
+      g.save();
+      g.beginPath();
+      if (isLeft) g.roundRect(x, y, w, h, [14, 0, 0, 14]);
+      else g.roundRect(x, y, w, h, [0, 14, 14, 0]);
+      g.clip();
+      g.drawImage(wc, x, y);
+      // Varnish top-left specular strip
+      const spec = g.createLinearGradient(x, y, x + w, y);
+      spec.addColorStop(0, 'rgba(255,220,180,0.16)');
+      spec.addColorStop(0.35, 'rgba(255,220,180,0.03)');
+      spec.addColorStop(1, 'rgba(0,0,0,0.45)');
+      g.fillStyle = spec;
+      g.fillRect(x, y, w, h);
+      g.restore();
+    }
+
+    function drawBrassCornerBracket(g, x, y, sx, sy, screwAngle) {
+      g.save();
+      g.translate(x, y);
+      g.scale(sx, sy);
+      const grad = g.createLinearGradient(0, 0, 44, 44);
+      grad.addColorStop(0, '#f4d993');
+      grad.addColorStop(0.45, '#ad843a');
+      grad.addColorStop(0.85, '#593e14');
+      grad.addColorStop(1, '#8a6627');
+      g.beginPath();
+      g.moveTo(0, 0); g.lineTo(48, 0); g.lineTo(36, 12); g.lineTo(12, 12); g.lineTo(12, 36); g.lineTo(0, 48);
+      g.closePath();
+      g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 6; g.shadowOffsetX = 2; g.shadowOffsetY = 3;
+      g.fillStyle = grad; g.fill();
+      g.shadowColor = 'transparent';
+      g.strokeStyle = 'rgba(30,18,5,0.65)'; g.lineWidth = 1.2; g.stroke();
+
+      // Slotted Machined Brass Screw inside bracket
+      drawSlottedScrew(g, 11, 11, 6.2, screwAngle);
+      g.restore();
+    }
+
+    function drawSlottedScrew(g, cx, cy, r, angle) {
+      g.save();
+      g.beginPath(); g.arc(cx, cy, r + 1.5, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(0,0,0,0.68)'; g.fill();
+      const sg = g.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 1, cx, cy, r);
+      sg.addColorStop(0, '#fff2c7');
+      sg.addColorStop(0.45, '#ba9045');
+      sg.addColorStop(1, '#3b280b');
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.fillStyle = sg; g.fill();
+      // Screw slot
+      g.translate(cx, cy);
+      g.rotate(angle);
+      g.fillStyle = 'rgba(20,12,4,0.85)';
+      g.fillRect(-r * 0.78, -1.2, r * 1.56, 2.4);
+      g.fillStyle = 'rgba(255,240,195,0.45)';
+      g.fillRect(-r * 0.78, 1.2, r * 1.56, 0.8);
+      g.restore();
+    }
+
+    function drawCarvedRule(g, x, y, w, s) {
+      g.save();
+      g.fillStyle = s.engraveLo; g.fillRect(x, y, w, 1.8);
+      g.fillStyle = s.engraveHi; g.fillRect(x, y + 1.8, w, 1.2);
+      g.restore();
+    }
+
+    function drawEngravedText(g, text, x, y, font, color, s, align) {
+      g.save();
+      g.font = font;
+      g.textAlign = align;
+      g.fillStyle = s.engraveHi;
+      g.fillText(text, x, y + 1.2);
+      g.fillStyle = color;
+      g.fillText(text, x, y);
+      g.restore();
+    }
+
+    function drawCinnabarSeal(g, x, y, w, h, color) {
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.48)'; g.shadowBlur = 7; g.shadowOffsetY = 3;
+      const sg = g.createLinearGradient(x, y, x + w, y + h);
+      sg.addColorStop(0, '#df3729'); sg.addColorStop(0.6, color); sg.addColorStop(1, '#7a1109');
+      g.fillStyle = sg;
+      g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill();
+      g.shadowColor = 'transparent';
+      g.strokeStyle = 'rgba(255,205,190,0.42)'; g.lineWidth = 1.2;
+      g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, h - 4, 3); g.stroke();
+      g.fillStyle = '#fff5eb';
+      g.font = '700 18px "Songti SC", "Hiragino Mincho ProN", serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('陰陽', x + w / 2, y + h / 2 + 1);
+      g.restore();
+    }
+
+    function drawMiteredBrassBezel(g, x, y, w, h, rad) {
+      g.save();
+      const bg = g.createLinearGradient(x, y, x + w, y + h);
+      bg.addColorStop(0, '#e8ca7e');
+      bg.addColorStop(0.32, '#8c692c');
+      bg.addColorStop(0.68, '#38270d');
+      bg.addColorStop(1, '#a88138');
+      g.shadowColor = 'rgba(0,0,0,0.58)'; g.shadowBlur = 10; g.shadowOffsetY = 4;
+      g.fillStyle = bg;
+      g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill();
+      g.shadowColor = 'transparent';
+      g.strokeStyle = 'rgba(0,0,0,0.72)'; g.lineWidth = 1.5; g.stroke();
+      g.restore();
+    }
+
+    // =========================================================================
+    // REAL-TIME DYNAMIC RENDER LOOP (60fps)
+    // =========================================================================
+    let phase = 0;
+
+    function drawFrame() {
+      if (!staticLayer) buildStaticLayer();
+      const s = SKINS[state.skin];
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(staticLayer, 0, 0);
+
+      // 1. Quality Tier Recessed Buttons (Top Right)
+      QUALITY_BTNS.forEach(b => {
+        const active = state.quality === b.q;
+        ctx.save();
+        ctx.fillStyle = active ? s.gold : (s.isLight ? 'rgba(30,22,15,0.16)' : 'rgba(0,0,0,0.45)');
+        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 5); ctx.fill();
+        ctx.strokeStyle = active ? 'rgba(255,240,200,0.45)' : 'rgba(0,0,0,0.42)';
+        ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.font = '700 13px "SF Mono", Menlo, monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = active ? '#fffdf8' : s.subtext;
+        ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+        ctx.restore();
+      });
+
+      // 2. Render 3D Knobs + Rotating Forged Brass Pointers + Glowing Arcs + Sunken Readouts
+      KNOBS.forEach(k => {
+        const rawVal = k.id === 'yang' ? effectiveYang() : state[k.id];
+        const norm = (rawVal - k.min) / (k.max - k.min);
+        const startRad = (-135 - 90) * Math.PI / 180;
+        const endRad   = (135 - 90) * Math.PI / 180;
+        const curRad   = startRad + norm * (endRad - startRad);
+        const midRad   = -Math.PI / 2;
+
+        // Arc track inside recessed well
+        const arcR = k.macro ? k.r + 13 : k.r + 8;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = k.macro ? 5.5 : 4;
+        ctx.strokeStyle = s.isLight ? 'rgba(30,22,14,0.18)' : 'rgba(255,255,255,0.10)';
+        ctx.beginPath(); ctx.arc(k.x, k.y, arcR, startRad, endRad); ctx.stroke();
+
+        const accent = state.bypass ? s.subtext
+          : (k.id === 'yin' ? s.yinColor : (k.id === 'yang' ? s.yangColor : s.gold));
+        ctx.strokeStyle = accent;
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = k.macro ? 8 : 4;
+        ctx.beginPath();
+        if (k.min < 0) {
+          if (Math.abs(curRad - midRad) > 0.02) {
+            ctx.arc(k.x, k.y, arcR, Math.min(midRad, curRad), Math.max(midRad, curRad));
+          }
+        } else if (norm > 0.005) {
+          ctx.arc(k.x, k.y, arcR, startRad, curRad);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Blit Pre-Rendered 3D Normal-Mapped Knob Sprite
+        const spr = k.id === 'yin' ? knobSprites.yin : (k.id === 'yang' ? knobSprites.yang : knobSprites.trim);
+        ctx.save();
+        if (k.id === 'yang' && state.link) ctx.globalAlpha = 0.88;
+        ctx.drawImage(spr.canvas, k.x - spr.cx, k.y - spr.cy);
+        ctx.restore();
+
+        // Rotating Machined Brass Pointer + Cast Shadow onto the Knob Cap
+        ctx.save();
+        ctx.translate(k.x, k.y);
+        ctx.rotate(curRad + Math.PI / 2);
+
+        if (k.macro) {
+          // Pointer cast shadow
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.75)';
+          ctx.shadowBlur = 5;
+          ctx.shadowOffsetX = 2.5;
+          ctx.shadowOffsetY = 4;
+          const pg = ctx.createLinearGradient(-4, -k.r * 0.72, 4, 0);
+          pg.addColorStop(0, '#fff0be');
+          pg.addColorStop(0.5, '#c49848');
+          pg.addColorStop(1, '#5e4316');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.moveTo(-4.5, -10);
+          ctx.lineTo(-2.2, -k.r * 0.72);
+          ctx.arc(0, -k.r * 0.72, 2.2, Math.PI, 0);
+          ctx.lineTo(4.5, -10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Glowing Indicator Jewel near tip
+          ctx.save();
+          ctx.fillStyle = accent;
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = 7;
+          ctx.beginPath(); ctx.arc(0, -k.r * 0.62, 3.6, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+
+          // Center Chrysanthemum Machined Brass Boss
+          const bg = ctx.createRadialGradient(-4, -4, 1, 0, 0, 15);
+          bg.addColorStop(0, '#fff4cf'); bg.addColorStop(0.5, '#b88d3f'); bg.addColorStop(1, '#3d2a0c');
+          ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fillStyle = bg; ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+        } else {
+          // Small Trim Knob Brass Pointer Bar
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.72)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 2;
+          ctx.strokeStyle = '#f5dea0';
+          ctx.lineWidth = 3.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, -k.r * 0.66); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Numeric Readout Pill / Engraved Value
+        if (k.macro) {
+          const valStr = k.id === 'yang' && state.link ? `${Math.round(rawVal)}% · 合` : `${Math.round(rawVal)}%`;
+          drawSunkenReadout(ctx, k.x - 52, k.y + k.r + 36, 104, 30, valStr, s);
+        } else {
+          const valStr = k.id === 'mix' ? `${Math.round(rawVal)}%` : `${rawVal >= 0 ? '+' : ''}${rawVal.toFixed(1)} dB`;
+          drawEngravedText(ctx, valStr, k.x, k.y + k.r + 34, '700 15px "SF Mono", Menlo, monospace', s.text, s, 'center');
+          if (k.id === 'output') {
+            // Warm glowing JA Tape amber jewel lamp next to OUTPUT
+            const tapeOn = state.output > 0.05 && !state.bypass;
+            drawJewelLamp(ctx, k.x + 48, k.y - k.r - 41, 6, tapeOn, '#ff8e2b');
+          }
+        }
+      });
+
+      // 3. Render Physical 3D Chrome/Brass Bat Toggle Switches (LINK & 역린 PUNISH)
+      TOGGLES.forEach(t => {
+        const isOn = state[t.id];
+        drawMetalBatToggle(ctx, t.x, t.y, isOn, t.id === 'punish' ? s.vermilion : s.yinColor);
+      });
+
+      // 4. Render Illuminated Vintage Broadcast Pushbuttons (AUTO GAIN / ANALOG / BYPASS)
+      PUSH_BTNS.forEach(b => {
+        const isOn = state[b.id];
+        const color = b.id === 'autoGain' ? s.gold : (b.id === 'analog' ? s.yangColor : s.vermilion);
+        drawHardwarePushButton(ctx, b.x, b.y, b.w, b.h, b.label, isOn, color, s);
+      });
+
+      // Auto Gain Compensation Readout right beneath AUTO GAIN button
+      const compDb = -(state.yin * 0.018 + effectiveYang() * 0.015 + (state.punish ? 2.4 : 0));
+      const compTxt = state.autoGain ? `COMP ${compDb.toFixed(1)} dB` : 'COMP OFF';
+      drawEngravedText(ctx, compTxt, 1028, 792, '600 13px "SF Mono", Menlo, monospace', s.subtext, s, 'center');
+
+      // 5. Render Backlit Recessed Glass Harmonic & Taiji Mirror Scope
+      drawPhotorealScope(ctx, s);
+
+      // 6. Render Recessed Glass Plasma/LED Stereo Meters
+      drawPhotorealMeters(ctx, s);
+
+      phase += 0.036;
+      requestAnimationFrame(drawFrame);
+    }
+
+    function drawSunkenReadout(g, x, y, w, h, text, s) {
+      g.save();
+      g.fillStyle = s.isLight ? '#211b15' : '#090807';
+      g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill();
+      g.strokeStyle = 'rgba(255,245,220,0.22)'; g.lineWidth = 1; g.stroke();
+      g.fillStyle = '#f5e7ca';
+      g.font = '700 15px "SF Mono", Menlo, monospace';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, x + w / 2, y + h / 2 + 0.5);
+      g.restore();
+    }
+
+    function drawJewelLamp(g, x, y, r, on, color) {
+      g.save();
+      // Brass bezel ring
+      g.beginPath(); g.arc(x, y, r + 2.5, 0, Math.PI * 2);
+      g.fillStyle = '#5c4318'; g.fill();
+      if (on) {
+        g.shadowColor = color; g.shadowBlur = 14;
+        const lg = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 0.5, x, y, r);
+        lg.addColorStop(0, '#ffffff');
+        lg.addColorStop(0.45, color);
+        lg.addColorStop(1, color);
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+        g.fillStyle = lg; g.fill();
+      } else {
+        const lg = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 0.5, x, y, r);
+        lg.addColorStop(0, '#615950');
+        lg.addColorStop(0.6, '#26221e');
+        lg.addColorStop(1, '#100e0c');
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+        g.fillStyle = lg; g.fill();
+      }
+      g.restore();
+    }
+
+    // Real 3D Machined Hex Nut + Threaded Collar + Tilted Metal Bat Toggle with Shifting Cast Shadow
+    function drawMetalBatToggle(g, x, y, isOn, lampColor) {
+      g.save();
+      // Pilot lamp right above toggle
+      drawJewelLamp(g, x, y - 46, 5.5, isOn, lampColor);
+
+      // Recessed mounting washer shadow
+      g.beginPath(); g.arc(x + 1, y + 3, 25, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(0,0,0,0.52)'; g.fill();
+
+      // Machined Hex Nut (6-sided brass/chrome)
+      const nutG = g.createLinearGradient(x - 20, y - 20, x + 20, y + 20);
+      nutG.addColorStop(0, '#f5e2ad'); nutG.addColorStop(0.5, '#9e7c3d'); nutG.addColorStop(1, '#3d2c10');
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 - Math.PI / 6;
+        const px = x + Math.cos(a) * 21;
+        const py = y + Math.sin(a) * 21;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.fillStyle = nutG; g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.65)'; g.lineWidth = 1.4; g.stroke();
+
+      // Inner dark threaded socket
+      g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2);
+      g.fillStyle = '#141210'; g.fill();
+
+      // Cast Shadow of the Bat Lever (shifts UP or DOWN depending on switch state!)
+      const tipY = isOn ? y - 28 : y + 28;
+      g.save();
+      g.strokeStyle = 'rgba(0,0,0,0.55)';
+      g.lineWidth = 11;
+      g.lineCap = 'round';
+      g.filter = 'blur(4px)';
+      g.beginPath();
+      g.moveTo(x + 3, y + 4);
+      g.lineTo(x + 9, tipY + 9);
+      g.stroke();
+      g.restore();
+
+      // 3D Tapered Machined Metal Bat Lever
+      const batG = g.createLinearGradient(x - 8, y, x + 8, tipY);
+      batG.addColorStop(0, '#ffffff');
+      batG.addColorStop(0.35, '#d4c9b4');
+      batG.addColorStop(0.75, '#6e6558');
+      batG.addColorStop(1, '#292520');
+      g.beginPath();
+      g.moveTo(x - 4.5, y);
+      g.lineTo(x - 7.5, tipY);
+      g.arc(x, tipY, 7.5, Math.PI, 0, !isOn);
+      g.lineTo(x + 4.5, y);
+      g.closePath();
+      g.fillStyle = batG; g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 1; g.stroke();
+
+      // Specular gleam on rounded bat tip
+      g.beginPath(); g.arc(x - 2.2, tipY - (isOn ? 1.5 : -1.5), 2.8, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,255,255,0.72)'; g.fill();
+      g.restore();
+    }
+
+    function drawHardwarePushButton(g, x, y, w, h, label, isOn, glowColor, s) {
+      g.save();
+      const dy = isOn ? 2.5 : 0;
+      // Outer recessed metal collar
+      g.fillStyle = '#110f0d';
+      g.beginPath(); g.roundRect(x - 2, y - 2, w + 4, h + 4, 8); g.fill();
+
+      // Cast drop shadow when unpressed
+      if (!isOn) {
+        g.shadowColor = 'rgba(0,0,0,0.68)'; g.shadowBlur = 9; g.shadowOffsetY = 5;
+      }
+      // Sculpted physical keycap body
+      const kg = g.createLinearGradient(x, y + dy, x, y + dy + h);
+      if (s.isLight) {
+        kg.addColorStop(0, isOn ? '#cfc2ac' : '#f7f1e5');
+        kg.addColorStop(0.55, isOn ? '#dfd3be' : '#e4dac7');
+        kg.addColorStop(1, isOn ? '#ebe2d1' : '#c7baa3');
+      } else {
+        kg.addColorStop(0, isOn ? '#171619' : '#3a3940');
+        kg.addColorStop(0.55, isOn ? '#222126' : '#252429');
+        kg.addColorStop(1, isOn ? '#2a2930' : '#151418');
+      }
+      g.fillStyle = kg;
+      g.beginPath(); g.roundRect(x, y + dy, w, h, 6); g.fill();
+      g.shadowColor = 'transparent';
+
+      // Top bevel specular highlight
+      g.strokeStyle = isOn ? 'rgba(0,0,0,0.65)' : 'rgba(255,250,240,0.34)';
+      g.lineWidth = 1.4;
+      g.beginPath(); g.roundRect(x + 1, y + dy + 1, w - 2, h - 2, 5); g.stroke();
+
+      // Internal illuminated jewel bar + label
+      drawJewelLamp(g, x + 22, y + dy + h / 2, 5.5, isOn, glowColor);
+      g.font = '700 14px "Avenir Next", sans-serif';
+      g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillStyle = s.text;
+      g.fillText(label, x + 38, y + dy + h / 2 + 0.5);
+      g.restore();
+    }
+
+    function drawPhotorealScope(g, s) {
+      const { x, y, w, h } = SCOPE;
+      const yin01 = state.bypass ? 0 : state.yin / 100;
+      const yang01 = state.bypass ? 0 : effectiveYang() / 100;
+      const punishBoost = (!state.bypass && state.punish) ? 1.45 : 1.0;
+      const mix01 = state.mix / 100;
+
+      g.save();
+      g.beginPath(); g.roundRect(x, y, w, h, 7); g.clip();
+
+      // Deep smoked CRT / Incandescent Glass Backdrop
+      g.fillStyle = s.scopeBg;
+      g.fillRect(x, y, w, h);
+
+      // Warm incandescent lamp glow from top-center inside glass box
+      const lamp = g.createRadialGradient(x + w * 0.5, y + 10, 10, x + w * 0.5, y + h * 0.45, w * 0.65);
+      lamp.addColorStop(0, s.scopeGlow);
+      lamp.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = lamp;
+      g.fillRect(x, y, w, h);
+
+      // Fine etched glass graticule
+      g.strokeStyle = 'rgba(235, 205, 150, 0.08)';
+      g.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        g.beginPath(); g.moveTo(x, y + (h * i) / 4); g.lineTo(x + w, y + (h * i) / 4); g.stroke();
+      }
+      for (let i = 1; i < 6; i++) {
+        g.beginPath(); g.moveTo(x + (w * i) / 6, y); g.lineTo(x + (w * i) / 6, y + h); g.stroke();
+      }
+
+      // Rotating 3D Taiji Medallion with subtle shadow onto back glass
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.44;
+      const r = 74;
+      const rot = (yang01 - yin01) * 1.15 + Math.sin(phase * 0.35) * 0.05;
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(rot);
+      g.globalAlpha = 0.24;
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
+      g.fillStyle = '#f5e7cc'; g.fill();
+      g.beginPath();
+      g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);
+      g.arc(0, r / 2, r / 2, Math.PI / 2, -Math.PI / 2, true);
+      g.arc(0, -r / 2, r / 2, Math.PI / 2, -Math.PI / 2, false);
+      g.closePath();
+      g.fillStyle = '#0c0a08'; g.fill();
+      g.globalAlpha = 0.85;
+      g.shadowColor = s.yinColor; g.shadowBlur = 12;
+      g.beginPath(); g.arc(0, -r / 2, r * (0.14 + 0.05 * yin01), 0, Math.PI * 2);
+      g.fillStyle = s.yinColor; g.fill();
+      g.shadowColor = s.yangColor; g.shadowBlur = 12;
+      g.beginPath(); g.arc(0, r / 2, r * (0.14 + 0.05 * yang01), 0, Math.PI * 2);
+      g.fillStyle = s.yangColor; g.fill();
+      g.restore();
+
+      // Glowing Gold-Phosphor Transfer Curve
+      g.save();
+      g.beginPath();
+      for (let i = 0; i <= 64; i++) {
+        const xn = (i / 64) * 2 - 1;
+        const drive = 1 + (yin01 * 1.6 + yang01 * 1.1) * punishBoost;
+        const odd = Math.tanh(xn * drive) - xn;
+        const even = (xn * xn - 0.33) * yang01 * 0.42 * punishBoost;
+        const wet = clamp(xn + (odd * yin01 * 0.85 + even) * mix01, -1, 1);
+        const px = x + 22 + (i / 64) * (w - 44);
+        const py = y + 32 + (1 - (wet + 1) * 0.5) * (h - 64);
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.shadowColor = '#f2be52'; g.shadowBlur = 9;
+      g.strokeStyle = 'rgba(255, 232, 175, 0.85)';
+      g.lineWidth = 2.4;
+      g.stroke();
+      g.restore();
+
+      // H1-H7 Illuminated Harmonic Bars
+      const tapePush = (!state.bypass && state.output > 0) ? Math.min(1, state.output / 12) : 0;
+      const hm = [
+        { l: 'H1', v: 0.88, t: 'f' },
+        { l: 'H2', v: Math.min(0.9, yang01 * 0.72 * punishBoost * mix01 + tapePush * 0.08), t: 'e' },
+        { l: 'H3', v: Math.min(0.9, (yin01 * 0.68 + tapePush * 0.25) * punishBoost * mix01), t: 'o' },
+        { l: 'H4', v: Math.min(0.7, yang01 * yang01 * 0.45 * punishBoost * mix01), t: 'e' },
+        { l: 'H5', v: Math.min(0.7, yin01 * yin01 * 0.48 * punishBoost * mix01), t: 'o' },
+        { l: 'H6', v: Math.min(0.5, yang01 * yang01 * 0.22 * punishBoost * mix01), t: 'e' },
+        { l: 'H7', v: Math.min(0.5, yin01 * yin01 * 0.24 * punishBoost * mix01), t: 'o' },
+      ];
+      const thd = Math.sqrt(hm.slice(1).reduce((a, b) => a + b.v * b.v, 0)) * 12;
+
+      const slotW = (w - 36) / hm.length;
+      const baseBottom = y + h - 30;
+      const maxBarH = h * 0.54;
+      g.font = '600 13px "SF Mono", Menlo, monospace';
+      g.textAlign = 'center';
+
+      hm.forEach((item, idx) => {
+        const bx = x + 18 + idx * slotW + slotW * 0.22;
+        const bw = slotW * 0.56;
+        const jit = state.bypass ? 0 : Math.sin(phase * 2.2 + idx * 1.4) * 0.015 * (item.v > 0.02 ? 1 : 0);
+        const bh = Math.max(4, (item.v + jit) * maxBarH);
+        const by = baseBottom - bh;
+        const col = item.t === 'o' ? s.yinColor : (item.t === 'e' ? s.yangColor : '#8c8070');
+
+        g.save();
+        g.fillStyle = col;
+        g.globalAlpha = item.t === 'f' ? 0.36 : 0.92;
+        if (item.t !== 'f' && item.v > 0.05) { g.shadowColor = col; g.shadowBlur = 10; }
+        g.beginPath(); g.roundRect(bx, by, bw, bh, 3); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.fillRect(bx + 1, by, bw - 2, 2);
+        g.restore();
+
+        g.fillStyle = 'rgba(245,235,215,0.75)';
+        g.fillText(item.l, bx + bw / 2, y + h - 10);
+      });
+
+      // Top HUD inside Glass
+      g.fillStyle = 'rgba(245,235,215,0.75)';
+      g.textAlign = 'left';
+      g.fillText('HARMONIC SPECTRUM', x + 14, y + 22);
+      g.textAlign = 'right';
+      g.fillText(state.bypass ? 'BYPASS' : `THD ${thd.toFixed(1)}%`, x + w - 14, y + 22);
+
+      // Deep Inset Bezel Shadow + Curved Studio Glass Reflection Glare
+      const insetSh = g.createLinearGradient(x, y, x, y + 28);
+      insetSh.addColorStop(0, 'rgba(0,0,0,0.88)'); insetSh.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = insetSh; g.fillRect(x, y, w, 28);
+
+      const glare = g.createLinearGradient(x, y, x + w * 0.72, y + h * 0.65);
+      glare.addColorStop(0, 'rgba(255,252,245,0.18)');
+      glare.addColorStop(0.28, 'rgba(255,252,245,0.04)');
+      glare.addColorStop(0.45, 'rgba(255,255,255,0)');
+      g.fillStyle = glare; g.fillRect(x, y, w, h);
+
+      g.restore();
+    }
+
+    function drawPhotorealMeters(g, s) {
+      const yin01 = state.bypass ? 0 : state.yin / 100;
+      const yang01 = state.bypass ? 0 : effectiveYang() / 100;
+      const inLvl = 0.52 + 0.16 * Math.sin(phase * 1.7) + 0.08 * Math.sin(phase * 4.1);
+      const driveF = Math.pow(10, state.input / 36);
+      const outF = state.autoGain ? 1.0 : Math.pow(10, state.output / 36);
+      const satLift = state.bypass ? 1.0 : (1 + (yin01 + yang01) * 0.12 * (state.autoGain ? 0.2 : 1));
+
+      drawSingleMeter(g, METER_IN, clamp(inLvl * driveF, 0.06, 0.96), s.yinColor);
+      drawSingleMeter(g, METER_OUT, clamp(inLvl * driveF * satLift * outF, 0.06, 0.98), s.yangColor);
+    }
+
+    function drawSingleMeter(g, m, pct, baseCol) {
+      g.save();
+      g.beginPath(); g.roundRect(m.x, m.y, m.w, m.h, 4); g.clip();
+      g.fillStyle = '#090807'; g.fillRect(m.x, m.y, m.w, m.h);
+
+      const segs = 28;
+      const gap = 3;
+      const segH = (m.h - gap * (segs + 1)) / segs;
+      const lit = Math.round(pct * segs);
+      const peakIdx = Math.min(segs - 1, lit + 2);
+
+      for (let i = 0; i < segs; i++) {
+        const sy = m.y + m.h - gap - (i + 1) * segH - i * gap;
+        const isLit = i < lit;
+        const isPeak = i === peakIdx;
+        const col = i > segs - 4 ? '#ff3b30' : (i > segs - 9 ? '#ffb02e' : baseCol);
+        if (isLit || isPeak) {
+          g.save();
+          g.fillStyle = col;
+          g.shadowColor = col; g.shadowBlur = 7;
+          g.fillRect(m.x + 4, sy, m.w - 8, segH);
+          g.restore();
+        } else {
+          g.fillStyle = 'rgba(255,255,255,0.06)';
+          g.fillRect(m.x + 4, sy, m.w - 8, segH);
+        }
+      }
+
+      // Glass cover sheen
+      const sheen = g.createLinearGradient(m.x, m.y, m.x + m.w, m.y);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+      sheen.addColorStop(0.4, 'rgba(255,255,255,0.02)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.38)');
+      g.fillStyle = sheen; g.fillRect(m.x, m.y, m.w, m.h);
+      g.restore();
+    }
+
+    // =========================================================================
+    // INTERACTIVE HIT-TESTING (KNOBS, TOGGLES, PUSHBUTTONS, QUALITY TIERS)
+    // =========================================================================
+    function canvasPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * W,
+        y: ((e.clientY - rect.top) / rect.height) * H,
+      };
+    }
+
+    let dragState = null;
+
+    canvas.addEventListener('pointerdown', e => {
+      const p = canvasPos(e);
+
+      // 1. Check Knobs
+      for (const k of KNOBS) {
+        if (Math.hypot(p.x - k.x, p.y - k.y) <= k.r + 16) {
+          e.preventDefault();
+          canvas.setPointerCapture(e.pointerId);
+          dragState = {
+            knob: k,
+            startY: e.clientY,
+            startVal: k.id === 'yang' ? effectiveYang() : state[k.id],
+          };
+          return;
+        }
+      }
+
+      // 2. Check Bat Toggles
+      for (const t of TOGGLES) {
+        if (Math.hypot(p.x - t.x, p.y - t.y) <= 38) {
+          state[t.id] = !state[t.id];
+          playMechanicalClick();
+          updateAudioGraph();
+          return;
+        }
+      }
+
+      // 3. Check Push Buttons
+      for (const b of PUSH_BTNS) {
+        if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+          state[b.id] = !state[b.id];
+          playMechanicalClick();
+          updateAudioGraph();
+          return;
+        }
+      }
+
+      // 4. Check Quality Tier Buttons
+      for (const q of QUALITY_BTNS) {
+        if (p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) {
+          state.quality = q.q;
+          playMechanicalClick();
+          return;
+        }
+      }
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      const p = canvasPos(e);
+      if (dragState) {
+        const k = dragState.knob;
+        const dy = dragState.startY - e.clientY;
+        const delta = (dy / 145) * (k.max - k.min) * (e.shiftKey ? 0.2 : 1.0);
+        const next = clamp(dragState.startVal + delta, k.min, k.max);
+        if (k.id === 'yang' && state.link) state.yin = next;
+        else state[k.id] = next;
+        updateAudioGraph();
+        return;
+      }
+
+      // Cursor affordance
+      let cursor = 'default';
+      if (KNOBS.some(k => Math.hypot(p.x - k.x, p.y - k.y) <= k.r + 16)) cursor = 'ns-resize';
+      else if (
+        TOGGLES.some(t => Math.hypot(p.x - t.x, p.y - t.y) <= 38) ||
+        PUSH_BTNS.some(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) ||
+        QUALITY_BTNS.some(q => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h)
+      ) cursor = 'pointer';
+      canvas.style.cursor = cursor;
+    });
+
+    canvas.addEventListener('pointerup', () => { dragState = null; });
+    canvas.addEventListener('pointercancel', () => { dragState = null; });
+
+    canvas.addEventListener('dblclick', e => {
+      const p = canvasPos(e);
+      for (const k of KNOBS) {
+        if (Math.hypot(p.x - k.x, p.y - k.y) <= k.r + 16) {
+          if (k.id === 'yang' && state.link) state.yin = k.def;
+          else state[k.id] = k.def;
+          updateAudioGraph();
+          return;
+        }
+      }
+    });
+
+    canvas.addEventListener('wheel', e => {
+      const p = canvasPos(e);
+      for (const k of KNOBS) {
+        if (Math.hypot(p.x - k.x, p.y - k.y) <= k.r + 16) {
+          e.preventDefault();
+          const step = (k.max - k.min) * (e.shiftKey ? 0.005 : 0.025);
+          const cur = k.id === 'yang' ? effectiveYang() : state[k.id];
+          const next = clamp(cur + (e.deltaY < 0 ? 1 : -1) * step, k.min, k.max);
+          if (k.id === 'yang' && state.link) state.yin = next;
+          else state[k.id] = next;
+          updateAudioGraph();
+          return;
+        }
+      }
+    }, { passive: false });
+
+    // Host Controls
+    function syncHostButtons() {
+      document.querySelectorAll('.skin-btn').forEach(btn => {
+        const active = btn.dataset.skin === state.skin;
+        btn.style.background = active ? 'var(--primary)' : 'transparent';
+        btn.style.color = active ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+        btn.style.fontWeight = active ? '600' : '400';
+      });
+    }
+
+    document.querySelectorAll('.skin-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.skin = btn.dataset.skin;
+        staticLayer = null;
+        syncHostButtons();
+      });
+    });
+
+    document.getElementById('preset-select').addEventListener('change', e => {
+      if (PRESETS[e.target.value]) {
+        Object.assign(state, PRESETS[e.target.value]);
+        updateAudioGraph();
+      }
+    });
+
+    // Optional Local Web Audio API Test Tone + Subtle Mechanical Toggle Click
+    let audioCtx = null, osc1 = null, osc2 = null, shaper = null, masterGain = null, audioOn = false;
+
+    function playMechanicalClick() {
+      if (!audioOn || !audioCtx) return;
+      const buf = audioCtx.createBuffer(1, 256, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < 256; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / 24);
+      const src = audioCtx.createBufferSource();
+      const g = audioCtx.createGain();
+      g.gain.value = 0.08;
+      src.buffer = buf; src.connect(g); g.connect(audioCtx.destination); src.start();
+    }
+
+    function makeWaveShaperCurve() {
+      const n = 2048, curve = new Float32Array(n);
+      const yin01 = state.bypass ? 0 : state.yin / 100;
+      const yang01 = state.bypass ? 0 : effectiveYang() / 100;
+      const punish = (!state.bypass && state.punish) ? 1.8 : 1.0;
+      const mix01 = state.mix / 100;
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / n - 1;
+        const odd = Math.tanh(x * (1 + yin01 * 4.5 * punish)) - x;
+        const even = (x * x - 0.3) * yang01 * 0.65 * punish;
+        curve[i] = clamp(x + (odd * yin01 + even) * mix01, -1, 1);
+      }
+      return curve;
+    }
+
+    function updateAudioGraph() {
+      if (!audioOn || !shaper || !masterGain) return;
+      shaper.curve = makeWaveShaperCurve();
+      const outLin = state.autoGain ? 0.14 : Math.min(0.32, 0.14 * Math.pow(10, state.output / 24));
+      masterGain.gain.setTargetAtTime(outLin, audioCtx.currentTime, 0.03);
+    }
+
+    document.getElementById('btn-audition').addEventListener('click', () => {
+      const btn = document.getElementById('btn-audition');
+      if (!audioOn) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        osc1 = audioCtx.createOscillator(); osc2 = audioCtx.createOscillator();
+        osc1.type = 'sine'; osc1.frequency.value = 110;
+        osc2.type = 'sine'; osc2.frequency.value = 164.81;
+        shaper = audioCtx.createWaveShaper(); shaper.oversample = '4x';
+        masterGain = audioCtx.createGain(); masterGain.gain.value = 0.14;
+        osc1.connect(shaper); osc2.connect(shaper);
+        shaper.connect(masterGain); masterGain.connect(audioCtx.destination);
+        osc1.start(); osc2.start();
+        audioOn = true; updateAudioGraph();
+        btn.textContent = '■ Test Tone';
+      } else {
+        try { osc1.stop(); osc2.stop(); audioCtx.close(); } catch (_) {}
+        audioOn = false;
+        btn.textContent = '▶ Test Tone';
+      }
+    });
+
+    syncHostButtons();
+    buildStaticLayer();
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>
