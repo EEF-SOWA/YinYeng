@@ -7,6 +7,7 @@
 #include "DSP/JilesAthertonTape.h"
 #include "DSP/LevelMatcher.h"
 #include "DSP/OddOrderShaper.h"
+#include "DSP/YangCompressor.h"
 
 #include <yinyeng_dsp_ffi.h>
 
@@ -288,6 +289,83 @@ void testJilesAthertonTapeParity() {
     }
 }
 
+void requireStateMatches(const yinyeng::YangCompressor& ref, const YyYangCompressor& rs) {
+    const auto st = std::bit_cast<YyYangCompressor>(ref);
+    require(sameBits(st.detectorCoefficient, rs.detectorCoefficient) && sameBits(st.attackCoefficient, rs.attackCoefficient)
+                && sameBits(st.fastReleaseCoefficient, rs.fastReleaseCoefficient)
+                && sameBits(st.slowChargeCoefficient, rs.slowChargeCoefficient)
+                && sameBits(st.slowReleaseCoefficient, rs.slowReleaseCoefficient) && sameBits(st.meanSquare, rs.meanSquare)
+                && sameBits(st.fastReduction, rs.fastReduction) && sameBits(st.slowReduction, rs.slowReduction),
+            "YangCompressor state differs from C++");
+}
+
+// Detector input: bursts and holds (both release stages), silence (the floors), the
+// ceiling, NaN and infinities.
+std::vector<float> makeDetectorInput(std::size_t n, double rate, unsigned seed) {
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+    std::vector<float> x(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto t = static_cast<double>(i) / rate;
+        const auto segment = static_cast<std::size_t>(t / 0.25) % 6;
+        const auto tone = static_cast<float>(std::sin(2.0 * M_PI * 100.0 * t));
+        x[i] = segment == 0   ? 2.0f * tone // held compression charges the slow cell
+               : segment == 1 ? 0.0f
+               : segment == 2 ? ((i / 2400) % 4 == 0 ? 1.5f * noise(rng) : 0.05f * noise(rng)) // short bursts
+               : segment == 3 ? 0.3f * tone
+               : segment == 4 ? 60.0f * noise(rng) // above the detector ceiling
+                              : 1.0e-9f * tone;
+    }
+    x[n / 3] = std::numeric_limits<float>::quiet_NaN();
+    x[n / 3 + 1] = std::numeric_limits<float>::infinity();
+    x[n / 3 + 2] = -3.0e38f;
+    return x;
+}
+
+void testYangCompressorParity() {
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0, 384000.0, 0.0, -1.0 }) {
+        yinyeng::YangCompressor ref;
+        ref.prepare(rate);
+        YyYangCompressor rs;
+        yy_yang_compressor_init(&rs);
+        yy_yang_compressor_prepare(&rs, rate);
+        requireStateMatches(ref, rs);
+
+        const auto x = makeDetectorInput(static_cast<std::size_t>(std::max(rate, 48000.0) * 3.0), std::max(rate, 48000.0),
+                                         static_cast<unsigned>(std::abs(rate)) + 3u);
+        std::vector<float> gains(x);
+        std::size_t pos = 0;
+        for (std::size_t round = 0; pos < x.size(); ++round) {
+            const std::size_t sizes[] = { 0, 1, 16, 333, 4096 };
+            const auto n = std::min(sizes[round % std::size(sizes)], x.size() - pos);
+            // In place on the Rust side.
+            yy_yang_compressor_process_block(&rs, gains.data() + pos, gains.data() + pos, n);
+            for (std::size_t i = pos; i < pos + n; ++i)
+                require(sameBits(gains[i], ref.nextGain(x[i])), "YangCompressor gain differs from C++");
+            pos += n;
+            requireStateMatches(ref, rs);
+        }
+        require(sameBits(yy_yang_compressor_current_gain(&rs), ref.currentGain()), "YangCompressor current gain differs");
+
+        yinyeng::YangCompressor refCopy;
+        refCopy.prepare(96000.0);
+        refCopy.copyStateFrom(ref);
+        YyYangCompressor rsCopy;
+        yy_yang_compressor_init(&rsCopy);
+        yy_yang_compressor_prepare(&rsCopy, 96000.0);
+        yy_yang_compressor_copy_state(&rsCopy, &rs);
+        requireStateMatches(refCopy, rsCopy);
+
+        ref.reset();
+        yy_yang_compressor_reset(&rs);
+        requireStateMatches(ref, rs);
+    }
+    for (const float peak : { 0.0f, 1.0e-6f, 0.1f, 0.5f, 1.0f, 2.0f, 100.0f, 3.0e38f, -1.0f,
+                              std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN() })
+        require(sameBits(yy_yang_compressor_static_gain(peak), yinyeng::YangCompressor::staticGain(peak)),
+                "YangCompressor static curve differs from C++");
+}
+
 void testNullPointersAreNoOps() {
     YyLevelMatcher rs;
     yy_level_matcher_init(&rs);
@@ -327,6 +405,20 @@ void testNullPointersAreNoOps() {
     yy_tape_process_block(nullptr, &sample, 1, 1.0f);
     yy_tape_process_block(&tape, nullptr, 1, 1.0f);
     require(sample == 0.5f && tape.irreversible == 0.25, "null tape call changed state or output");
+
+    YyYangCompressor yang;
+    yy_yang_compressor_init(&yang);
+    yang.meanSquare = 0.25;
+    float detector = 1.0f, gain = -1.0f;
+    yy_yang_compressor_init(nullptr);
+    yy_yang_compressor_prepare(nullptr, 48000.0);
+    yy_yang_compressor_reset(nullptr);
+    yy_yang_compressor_copy_state(&yang, nullptr);
+    yy_yang_compressor_process_block(nullptr, &detector, &gain, 1);
+    yy_yang_compressor_process_block(&yang, nullptr, &gain, 1);
+    yy_yang_compressor_process_block(&yang, &detector, nullptr, 1);
+    require(gain == -1.0f && yang.meanSquare == 0.25, "null compressor call changed state or output");
+    require(yy_yang_compressor_current_gain(nullptr) == 1.0f, "null compressor gain is not unity");
 }
 } // namespace
 
@@ -335,9 +427,11 @@ int main() {
     static_assert(sizeof(yinyeng::LevelMatcher) == sizeof(YyLevelMatcher), "C++ LevelMatcher layout changed");
     static_assert(sizeof(yinyeng::OddOrderShaper) == sizeof(YyOddOrderShaper), "C++ OddOrderShaper layout changed");
     static_assert(sizeof(yinyeng::JilesAthertonTape) == sizeof(YyJilesAthertonTape), "C++ JilesAthertonTape layout changed");
+    static_assert(sizeof(yinyeng::YangCompressor) == sizeof(YyYangCompressor), "C++ YangCompressor layout changed");
     testLevelMatcherParity();
     testOddOrderShaperParity();
     testJilesAthertonTapeParity();
+    testYangCompressorParity();
     testNullPointersAreNoOps();
     std::cout << "PASS: Rust port matches C++ bit for bit\n";
     return 0;

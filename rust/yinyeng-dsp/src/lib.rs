@@ -5,7 +5,9 @@
 mod jiles_atherton_tape;
 mod level_matcher;
 mod odd_order_shaper;
+mod yang_compressor;
 
 pub use jiles_atherton_tape::{Biquad, JilesAthertonTape, Solver};
 pub use level_matcher::LevelMatcher;
 pub use odd_order_shaper::OddOrderShaper;
+pub use yang_compressor::YangCompressor;

@@ -298,7 +298,8 @@ if(YINYENG_BUILD_TESTS)
         # compiles its own copy of the C++ sources without fused multiply-adds (Rust never
         # fuses), so the reference has the same rounding; the shipped YinYengDSP keeps its codegen.
         add_executable(YinYengRustParityTests Tests/RustParityTests.cpp
-            Source/DSP/LevelMatcher.cpp Source/DSP/OddOrderShaper.cpp Source/DSP/JilesAthertonTape.cpp)
+            Source/DSP/LevelMatcher.cpp Source/DSP/OddOrderShaper.cpp Source/DSP/JilesAthertonTape.cpp
+            Source/DSP/YangCompressor.cpp)
         target_include_directories(YinYengRustParityTests PRIVATE Source)
         target_compile_features(YinYengRustParityTests PRIVATE cxx_std_20)
         target_link_libraries(YinYengRustParityTests PRIVATE yinyeng_dsp_rust)
