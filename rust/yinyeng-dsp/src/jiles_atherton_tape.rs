@@ -75,7 +75,7 @@ struct LangevinNode {
 }
 
 // Langevin L(q) = coth q - 1/q, F = ln(sinh q / q) and L' on a Hermite table.
-// Built by `prepare` (forced there), never on the audio thread.
+// Built on first construction (forced in `Default`), never on the audio thread.
 static LANGEVIN_TABLE: LazyLock<[LangevinNode; LANGEVIN_TABLE_SIZE + 1]> = LazyLock::new(|| {
     let mut nodes = [LangevinNode {
         antiderivative: 0.0,
@@ -324,6 +324,8 @@ pub struct JilesAthertonTape {
 
 impl Default for JilesAthertonTape {
     fn default() -> Self {
+        // C++ builds the table at load time; building it at construction keeps it off the audio thread.
+        LazyLock::force(&LANGEVIN_TABLE);
         Self {
             solver: Solver::Rk2,
             pre_emphasis: Biquad::default(),
@@ -348,8 +350,6 @@ impl Default for JilesAthertonTape {
 
 impl JilesAthertonTape {
     pub fn prepare(&mut self, sample_rate: f64) {
-        // Builds the shared Langevin table here, off the audio thread.
-        LazyLock::force(&LANGEVIN_TABLE);
         self.pre_emphasis = Biquad::first_order_shelf(
             EMPHASIS_ZERO_HZ,
             EMPHASIS_GAIN * EMPHASIS_ZERO_HZ,
