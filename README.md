@@ -36,7 +36,8 @@ release artefacts through a clean path, e.g.
 The plugin does not use it yet. `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the
 `yinyeng-dsp-ffi` staticlib and adds `YinYengRustParityTests`, which checks the
 C ABI against the C++ classes: f32 outputs bit for bit, f64 state within 1e-12
-relative (clang fuses multiply-adds on arm64, Rust does not).
+relative. C++ keeps clang's fused multiply-adds on arm64 and Rust does not fuse,
+so the f64 state check uses that tolerance by design.
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml
