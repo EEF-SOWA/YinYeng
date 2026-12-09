@@ -51,6 +51,43 @@ void yy_odd_order_shaper_copy_state (YyOddOrderShaper* dst, const YyOddOrderShap
 void yy_odd_order_shaper_process_block (YyOddOrderShaper* state, const float* input, const float* envelope,
                                         float* output, size_t n, bool antialias);
 
+// Port of yinyeng::JilesAthertonTape (Source/DSP/JilesAthertonTape.*). Same fields, same defaults after init.
+typedef struct YyTapeBiquad
+{
+    double b0, b1, b2, a1, a2, s1, s2;
+} YyTapeBiquad;
+
+typedef struct YyJilesAthertonTape
+{
+    int32_t solver; // 0 = rk2, 1 = rk4: write only through yy_tape_set_solver
+    YyTapeBiquad preEmphasis;
+    YyTapeBiquad deEmphasis;
+    YyTapeBiquad recordLoss;
+    YyTapeBiquad recordInverse;
+    YyTapeBiquad headBump;
+    YyTapeBiquad gapLoss;
+    YyTapeBiquad droopCompensation;
+    double irreversible;
+    double previousField;
+    double previousValue;
+    double previousAntiderivative;
+    double leakCoefficient;
+    double demagCoefficient;
+    size_t silenceHoldSamples;
+    size_t quietSamples;
+    bool fresh;
+} YyJilesAthertonTape;
+
+void yy_tape_init (YyJilesAthertonTape* state);
+// Also builds the shared Langevin table on first use: call it off the audio thread.
+void yy_tape_prepare (YyJilesAthertonTape* state, double sampleRate);
+void yy_tape_reset (YyJilesAthertonTape* state);
+void yy_tape_set_solver (YyJilesAthertonTape* state, bool rk4);
+// Carries the magnetisation only (a quality-path takeover).
+void yy_tape_copy_state (YyJilesAthertonTape* dst, const YyJilesAthertonTape* src);
+// In place: samples[i] = process(samples[i], amount). Any null pointer makes the call a no-op.
+void yy_tape_process_block (YyJilesAthertonTape* state, float* samples, size_t n, float amount);
+
 #ifdef __cplusplus
 }
 #endif

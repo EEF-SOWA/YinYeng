@@ -4,7 +4,7 @@
 //! never allocates, every pointer is null-checked, and nothing here can panic.
 //! The workspace builds with `panic = "abort"`.
 
-use yinyeng_dsp::{LevelMatcher, OddOrderShaper};
+use yinyeng_dsp::{JilesAthertonTape, LevelMatcher, OddOrderShaper, Solver};
 
 /// Writes the unprepared default state into `state`.
 ///
@@ -175,6 +175,91 @@ pub unsafe extern "C" fn yy_odd_order_shaper_process_block(
     }
 }
 
+/// Writes the unprepared default state into `state`.
+///
+/// # Safety
+/// `state` must be null or point to writable memory for one `YyJilesAthertonTape`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_tape_init(state: *mut JilesAthertonTape) {
+    if state.is_null() {
+        return;
+    }
+    // SAFETY: non-null and, per the contract, valid for one write; it may be uninitialised.
+    unsafe { state.write(JilesAthertonTape::default()) };
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyJilesAthertonTape`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_tape_prepare(state: *mut JilesAthertonTape, sample_rate: f64) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(t) = unsafe { state.as_mut() } {
+        t.prepare(sample_rate);
+    }
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyJilesAthertonTape`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_tape_reset(state: *mut JilesAthertonTape) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(t) = unsafe { state.as_mut() } {
+        t.reset();
+    }
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyJilesAthertonTape`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_tape_set_solver(state: *mut JilesAthertonTape, rk4: bool) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(t) = unsafe { state.as_mut() } {
+        t.set_solver(if rk4 { Solver::Rk4 } else { Solver::Rk2 });
+    }
+}
+
+/// # Safety
+/// Each pointer must be null or point to an initialised `YyJilesAthertonTape`; they may be equal.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_tape_copy_state(
+    dst: *mut JilesAthertonTape,
+    src: *const JilesAthertonTape,
+) {
+    // SAFETY: as in yy_level_matcher_copy_state.
+    let Some(other) = (unsafe { src.as_ref() }).copied() else {
+        return;
+    };
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(t) = unsafe { dst.as_mut() } {
+        t.copy_state_from(&other);
+    }
+}
+
+/// Processes `n` samples in place.
+///
+/// # Safety
+/// `state` must point to an initialised `YyJilesAthertonTape` and `samples` must be
+/// readable and writable for `n` floats, not overlapping `state`. Any null pointer
+/// makes this a no-op.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_tape_process_block(
+    state: *mut JilesAthertonTape,
+    samples: *mut f32,
+    n: usize,
+    amount: f32,
+) {
+    if samples.is_null() {
+        return;
+    }
+    // SAFETY: as in yy_level_matcher_prepare.
+    let Some(t) = (unsafe { state.as_mut() }) else {
+        return;
+    };
+    // SAFETY: non-null, and the caller guarantees n floats that no other reference aliases.
+    let samples = unsafe { std::slice::from_raw_parts_mut(samples, n) };
+    t.process_block(samples, amount);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +273,11 @@ mod tests {
         assert_eq!(offset_of!(LevelMatcher, gain_coefficient), 40);
         assert_eq!(offset_of!(LevelMatcher, sample_rate), 48);
         assert_eq!(size_of::<OddOrderShaper>(), 8);
+        assert_eq!(size_of::<JilesAthertonTape>(), 472);
+        assert_eq!(offset_of!(JilesAthertonTape, pre_emphasis), 8);
+        assert_eq!(offset_of!(JilesAthertonTape, irreversible), 400);
+        assert_eq!(offset_of!(JilesAthertonTape, silence_hold_samples), 448);
+        assert_eq!(offset_of!(JilesAthertonTape, fresh), 464);
         assert_eq!(align_of::<OddOrderShaper>(), 8);
     }
 
