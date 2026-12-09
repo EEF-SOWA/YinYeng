@@ -30,6 +30,20 @@ metacharacter such as `&` (CMake emits the bundle path unquoted). Build
 release artefacts through a clean path, e.g.
 `ln -s <repo> /tmp/yinyeng-src && cmake -S /tmp/yinyeng-src -B /tmp/yinyeng-rel`.
 
+### Rust port (in progress)
+
+`rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`).
+The plugin does not use it yet. `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the
+`yinyeng-dsp-ffi` staticlib and adds `YinYengRustParityTests`, which checks the
+C ABI against the C++ classes bit for bit.
+
+```bash
+cargo test --manifest-path rust/Cargo.toml
+cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+cmake -S . -B build-rust -DCMAKE_BUILD_TYPE=Release -DYINYENG_DSP_RUST=ON
+cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-failure
+```
+
 ## Evidence
 
 - [`TEST_REPORT.md`](TEST_REPORT.md): dated engineering verification notes

@@ -56,6 +56,59 @@ target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
 target_compile_options(YinYengDSP PRIVATE ${YINYENG_WARN_FLAGS})
 
+# Rust port of the DSP core (rust/). OFF by default so builds without cargo are
+# unaffected; ON imports the yinyeng-dsp-ffi staticlib through Corrosion and
+# exposes it with its C header as `yinyeng_dsp_rust`. Nothing ships it yet.
+option(YINYENG_DSP_RUST "Build the Rust yinyeng-dsp-ffi staticlib (needs cargo)" OFF)
+if(YINYENG_DSP_RUST)
+    list(LENGTH CMAKE_OSX_ARCHITECTURES yinyeng_osx_arch_count)
+    if(APPLE AND yinyeng_osx_arch_count GREATER 1)
+        # Corrosion builds a single Rust target, so a universal build runs one
+        # cargo build per arch and merges them with lipo.
+        # shortcut: always the release Rust profile, add per-config targets if debug Rust is needed.
+        find_program(YINYENG_CARGO cargo REQUIRED)
+        set(yinyeng_rust_dir ${CMAKE_CURRENT_BINARY_DIR}/yinyeng-dsp-rust)
+        set(yinyeng_rust_targets)
+        set(yinyeng_rust_slices)
+        foreach(arch IN LISTS CMAKE_OSX_ARCHITECTURES)
+            string(REPLACE "arm64" "aarch64" triple "${arch}-apple-darwin")
+            list(APPEND yinyeng_rust_targets --target ${triple})
+            list(APPEND yinyeng_rust_slices ${yinyeng_rust_dir}/${triple}/release/libyinyeng_dsp_ffi.a)
+        endforeach()
+        set(yinyeng_rust_universal ${yinyeng_rust_dir}/libyinyeng_dsp_ffi.a)
+        set(yinyeng_rust_env)
+        if(CMAKE_OSX_DEPLOYMENT_TARGET)
+            set(yinyeng_rust_env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
+        endif()
+        add_custom_target(yinyeng_dsp_ffi_cargo
+            COMMAND ${CMAKE_COMMAND} -E env ${yinyeng_rust_env}
+                    ${YINYENG_CARGO} build --release -p yinyeng-dsp-ffi ${yinyeng_rust_targets}
+                    --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
+                    --target-dir ${yinyeng_rust_dir}
+            # Copy only on change so an unchanged crate does not relink the consumer.
+            COMMAND lipo -create ${yinyeng_rust_slices} -output ${yinyeng_rust_universal}.tmp
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${yinyeng_rust_universal}.tmp ${yinyeng_rust_universal}
+            BYPRODUCTS ${yinyeng_rust_universal}
+            VERBATIM)
+        add_library(yinyeng_dsp_ffi STATIC IMPORTED GLOBAL)
+        set_target_properties(yinyeng_dsp_ffi PROPERTIES IMPORTED_LOCATION ${yinyeng_rust_universal})
+        add_dependencies(yinyeng_dsp_ffi yinyeng_dsp_ffi_cargo)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(Corrosion
+            GIT_REPOSITORY https://github.com/corrosion-rs/corrosion.git
+            GIT_TAG        v0.6.1
+            GIT_SHALLOW    TRUE)
+        FetchContent_MakeAvailable(Corrosion)
+        corrosion_import_crate(MANIFEST_PATH ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
+                               CRATES yinyeng-dsp-ffi)
+    endif()
+    add_library(yinyeng_dsp_rust INTERFACE)
+    target_include_directories(yinyeng_dsp_rust INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/rust/yinyeng-dsp-ffi/include)
+    target_link_libraries(yinyeng_dsp_rust INTERFACE yinyeng_dsp_ffi)
+endif()
+
 # Shared framework-free DSP core, pinned via cmake/Platform.cmake and fetched
 # at configure time; eon-platform is the single source of truth.
 include(FetchContent)
@@ -239,6 +292,14 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
     target_compile_options(YinYengLevelMatcherTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengLevelMatcherTests COMMAND YinYengLevelMatcherTests)
+
+    if(YINYENG_DSP_RUST)
+        # Bit parity of the Rust C ABI against the C++ classes, in one process.
+        add_executable(YinYengRustParityTests Tests/RustParityTests.cpp)
+        target_link_libraries(YinYengRustParityTests PRIVATE YinYengDSP yinyeng_dsp_rust)
+        target_compile_options(YinYengRustParityTests PRIVATE ${YINYENG_WARN_FLAGS})
+        add_test(NAME YinYengRustParityTests COMMAND YinYengRustParityTests)
+    endif()
 
     add_executable(YinYengFactoryPresetTests Tests/FactoryPresetTests.cpp)
     target_link_libraries(YinYengFactoryPresetTests PRIVATE YinYengDSP)
