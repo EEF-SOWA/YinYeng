@@ -35,9 +35,9 @@ release artefacts through a clean path, e.g.
 `rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`, `OddOrderShaper`).
 The plugin does not use it yet. `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the
 `yinyeng-dsp-ffi` staticlib and adds `YinYengRustParityTests`, which checks the
-C ABI against the C++ classes: f32 outputs bit for bit, f64 state within 1e-12
-relative. C++ keeps clang's fused multiply-adds on arm64 and Rust does not fuse,
-so the f64 state check uses that tolerance by design. Use Ninja: with the default
+C ABI against the C++ classes: coefficients bit for bit, f32 outputs within 1 ulp,
+f64 state within 1e-12 relative. C++ keeps clang's fused multiply-adds on arm64 and
+Rust does not fuse, so those tolerances are by design. Use Ninja: with the default
 Unix Makefiles generator the parity test was seen linking the previous Rust
 staticlib after a fast rebuild (likely make 3.81's 1 s timestamps).
 
