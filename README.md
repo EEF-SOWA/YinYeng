@@ -32,14 +32,15 @@ release artefacts through a clean path, e.g.
 
 ### Rust port (in progress)
 
-`rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`, `OddOrderShaper`).
-The plugin does not use it yet. `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the
-`yinyeng-dsp-ffi` staticlib and adds `YinYengRustParityTests`, which checks the
-C ABI against the C++ classes: coefficients bit for bit, f32 outputs within 1 ulp,
-f64 state within 1e-12 relative. C++ keeps clang's fused multiply-adds on arm64 and
-Rust does not fuse, so those tolerances are by design. Use Ninja: with the default
-Unix Makefiles generator the parity test was seen linking the previous Rust
-staticlib after a fast rebuild (likely make 3.81's 1 s timestamps).
+`rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`,
+`OddOrderShaper`, `JilesAthertonTape`). The plugin does not use it yet.
+`-DYINYENG_DSP_RUST=ON` (needs cargo) builds the `yinyeng-dsp-ffi` staticlib and adds
+`YinYengRustParityTests`, which checks the C ABI against the C++ classes bit for bit,
+outputs and every state field. Rust never fuses multiply-adds, so the test compiles its
+own copy of the C++ sources with `-ffp-contract=off`; the shipped `YinYengDSP` keeps
+clang's default, which differs from the port by under -132 dBFS on realistic input.
+Use Ninja: with the default Unix Makefiles generator the parity test was seen linking
+the previous Rust staticlib after a fast rebuild (likely make 3.81's 1 s timestamps).
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml

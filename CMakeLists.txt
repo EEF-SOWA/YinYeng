@@ -294,10 +294,16 @@ if(YINYENG_BUILD_TESTS)
     add_test(NAME YinYengLevelMatcherTests COMMAND YinYengLevelMatcherTests)
 
     if(YINYENG_DSP_RUST)
-        # Bit parity of the Rust C ABI against the C++ classes, in one process.
-        add_executable(YinYengRustParityTests Tests/RustParityTests.cpp Source/DSP/OddOrderShaper.cpp)
-        target_link_libraries(YinYengRustParityTests PRIVATE YinYengDSP yinyeng_dsp_rust)
-        target_compile_options(YinYengRustParityTests PRIVATE ${YINYENG_WARN_FLAGS})
+        # Bit parity of the Rust C ABI against the C++ classes, in one process. The test
+        # compiles its own copy of the C++ sources without fused multiply-adds (Rust never
+        # fuses), so the reference has the same rounding; the shipped YinYengDSP keeps its codegen.
+        add_executable(YinYengRustParityTests Tests/RustParityTests.cpp
+            Source/DSP/LevelMatcher.cpp Source/DSP/OddOrderShaper.cpp Source/DSP/JilesAthertonTape.cpp)
+        target_include_directories(YinYengRustParityTests PRIVATE Source)
+        target_compile_features(YinYengRustParityTests PRIVATE cxx_std_20)
+        target_link_libraries(YinYengRustParityTests PRIVATE yinyeng_dsp_rust)
+        target_compile_options(YinYengRustParityTests PRIVATE ${YINYENG_WARN_FLAGS}
+            $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
         add_test(NAME YinYengRustParityTests COMMAND YinYengRustParityTests)
     endif()
 
