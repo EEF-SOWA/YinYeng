@@ -1,5 +1,6 @@
-// Bit parity of the Rust port (rust/yinyeng-dsp-ffi) against the C++ DSP classes.
-// Both run in one process on the same inputs; every output float must match bit for bit.
+// Parity of the Rust port (rust/yinyeng-dsp-ffi) against the C++ DSP classes, in one
+// process on the same inputs: every f32 output and every coefficient must match bit for
+// bit; recursive f64 state within kStateRelTolerance (see there).
 #include "DSP/LevelMatcher.h"
 
 #include <yinyeng_dsp_ffi.h>
@@ -12,6 +13,7 @@
 #include <iostream>
 #include <limits>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -24,6 +26,25 @@ void require(bool condition, const char* message) {
 
 bool sameBits(float a, float b) noexcept {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
+}
+
+// shortcut: Apple clang fuses a*x + b*y (fmla/fmadd) in LevelMatcher on arm64, Rust never
+// fuses, so f64 state drifts by ~1e-14 relative; replace once the FMA policy is decided.
+constexpr double kStateRelTolerance = 1.0e-12;
+
+void requireStateMatches(const yinyeng::LevelMatcher& ref, const YyLevelMatcher& rs) {
+    // Same field order and types as the header struct (sizes checked in main).
+    const auto st = std::bit_cast<YyLevelMatcher>(ref);
+    for (const auto [a, b] : { std::pair { st.dryEnergy, rs.dryEnergy }, std::pair { st.wetEnergy, rs.wetEnergy },
+                               std::pair { st.gain, rs.gain } })
+        require(std::abs(a - b) <= kStateRelTolerance * std::max(std::abs(a), 1.0e-300),
+                "LevelMatcher f64 state drifted from C++");
+    require(sameBits(st.heldTarget, rs.heldTarget) && st.targetHold == rs.targetHold
+                && st.targetHoldSamples == rs.targetHoldSamples
+                && sameBits(st.analysisCoefficient, rs.analysisCoefficient)
+                && sameBits(st.gainCoefficient, rs.gainCoefficient)
+                && std::bit_cast<std::uint64_t>(st.sampleRate) == std::bit_cast<std::uint64_t>(rs.sampleRate),
+            "LevelMatcher coefficients or hold state differ from C++");
 }
 
 // Program-like powers with silence gaps, level jumps and hostile values mixed in.
@@ -75,6 +96,7 @@ void testLevelMatcherParity() {
                 require(sameBits(gains[i], ref.processGain(enabled)), "LevelMatcher gain differs from C++");
             }
             pos += n;
+            requireStateMatches(ref, rs);
         }
         require(sameBits(static_cast<float>(rs.gain), ref.currentGain()), "LevelMatcher final gain differs");
         require(sameBits(yy_level_matcher_compensation_db(&rs), ref.compensationDb()),
@@ -94,6 +116,7 @@ void testLevelMatcherParity() {
             refCopy.observeEnergy(dry[i], wet[i]);
             require(sameBits(g, refCopy.processGain(true)), "LevelMatcher gain differs after copyState");
         }
+        requireStateMatches(refCopy, rsCopy);
 
         ref.reset();
         yy_level_matcher_reset(&rs);
@@ -121,8 +144,9 @@ void testNullPointersAreNoOps() {
 
 int main() {
     static_assert(sizeof(YyLevelMatcher) == 56, "YyLevelMatcher layout differs from the Rust struct");
+    static_assert(sizeof(yinyeng::LevelMatcher) == sizeof(YyLevelMatcher), "C++ LevelMatcher layout changed");
     testLevelMatcherParity();
     testNullPointersAreNoOps();
-    std::cout << "PASS: Rust port matches C++ bit for bit\n";
+    std::cout << "PASS: Rust port f32 outputs match C++ bit for bit\n";
     return 0;
 }

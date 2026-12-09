@@ -3,7 +3,6 @@ name = "yinyeng-dsp-ffi"
 description = "C ABI over yinyeng-dsp for the JUCE host (header: include/yinyeng_dsp_ffi.h)"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
 
 [lib]
 crate-type = ["staticlib"]
