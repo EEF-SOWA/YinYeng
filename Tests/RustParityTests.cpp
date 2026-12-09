@@ -28,8 +28,9 @@ bool sameBits(float a, float b) noexcept {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
 }
 
-// shortcut: Apple clang fuses a*x + b*y (fmla/fmadd) in LevelMatcher on arm64, Rust never
-// fuses, so f64 state drifts by ~1e-14 relative; replace once the FMA policy is decided.
+// Policy (decided 2026-12-09): C++ keeps clang's default fused multiply-adds (fmla/fmadd on
+// arm64, so shipped output and evidence stay put); Rust never fuses. f64 state may differ by
+// ~1e-14 relative, so it is checked within this tolerance while f32 outputs stay bit exact.
 constexpr double kStateRelTolerance = 1.0e-12;
 
 void requireStateMatches(const yinyeng::LevelMatcher& ref, const YyLevelMatcher& rs) {
