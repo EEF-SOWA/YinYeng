@@ -78,8 +78,8 @@ typedef struct YyJilesAthertonTape
     bool fresh;
 } YyJilesAthertonTape;
 
-void yy_tape_init (YyJilesAthertonTape* state);
 // Also builds the shared Langevin table on first use: call it off the audio thread.
+void yy_tape_init (YyJilesAthertonTape* state);
 void yy_tape_prepare (YyJilesAthertonTape* state, double sampleRate);
 void yy_tape_reset (YyJilesAthertonTape* state);
 void yy_tape_set_solver (YyJilesAthertonTape* state, bool rk4);
