@@ -33,7 +33,7 @@ release artefacts through a clean path, e.g.
 ### Rust port (in progress)
 
 `rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`,
-`OddOrderShaper`, `JilesAthertonTape`). The plugin does not use it yet.
+`OddOrderShaper`, `JilesAthertonTape`, `YangCompressor`). The plugin does not use it yet.
 `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the `yinyeng-dsp-ffi` staticlib and adds
 `YinYengRustParityTests`, which checks the C ABI against the C++ classes bit for bit,
 outputs and every state field. Rust never fuses multiply-adds, so the test compiles its

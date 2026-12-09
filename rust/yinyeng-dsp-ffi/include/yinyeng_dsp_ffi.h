@@ -88,6 +88,29 @@ void yy_tape_copy_state (YyJilesAthertonTape* dst, const YyJilesAthertonTape* sr
 // In place: samples[i] = process(samples[i], amount). Any null pointer makes the call a no-op.
 void yy_tape_process_block (YyJilesAthertonTape* state, float* samples, size_t n, float amount);
 
+// Port of yinyeng::YangCompressor (Source/DSP/YangCompressor.*). Same fields, same defaults after init.
+typedef struct YyYangCompressor
+{
+    double detectorCoefficient;
+    double attackCoefficient;
+    double fastReleaseCoefficient;
+    double slowChargeCoefficient;
+    double slowReleaseCoefficient;
+    double meanSquare;
+    double fastReduction;
+    double slowReduction;
+} YyYangCompressor;
+
+void yy_yang_compressor_init (YyYangCompressor* state);
+void yy_yang_compressor_prepare (YyYangCompressor* state, double sampleRate);
+void yy_yang_compressor_reset (YyYangCompressor* state);
+void yy_yang_compressor_copy_state (YyYangCompressor* dst, const YyYangCompressor* src);
+// gains[i] = nextGain(detectorInput[i]). The buffers may be the same. Any null pointer makes the call a no-op.
+void yy_yang_compressor_process_block (YyYangCompressor* state, const float* detectorInput, float* gains, size_t n);
+// Returns 1 for a null state.
+float yy_yang_compressor_current_gain (const YyYangCompressor* state);
+float yy_yang_compressor_static_gain (float sinePeak);
+
 #ifdef __cplusplus
 }
 #endif

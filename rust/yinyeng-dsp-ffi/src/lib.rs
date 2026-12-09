@@ -4,7 +4,7 @@
 //! never allocates, every pointer is null-checked, and nothing here can panic.
 //! The workspace builds with `panic = "abort"`.
 
-use yinyeng_dsp::{JilesAthertonTape, LevelMatcher, OddOrderShaper, Solver};
+use yinyeng_dsp::{JilesAthertonTape, LevelMatcher, OddOrderShaper, Solver, YangCompressor};
 
 /// Writes the unprepared default state into `state`.
 ///
@@ -260,6 +260,99 @@ pub unsafe extern "C" fn yy_tape_process_block(
     t.process_block(samples, amount);
 }
 
+/// Writes the unprepared default state into `state`.
+///
+/// # Safety
+/// `state` must be null or point to writable memory for one `YyYangCompressor`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_yang_compressor_init(state: *mut YangCompressor) {
+    if state.is_null() {
+        return;
+    }
+    // SAFETY: non-null and, per the contract, valid for one write; it may be uninitialised.
+    unsafe { state.write(YangCompressor::default()) };
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyYangCompressor`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_yang_compressor_prepare(state: *mut YangCompressor, sample_rate: f64) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(c) = unsafe { state.as_mut() } {
+        c.prepare(sample_rate);
+    }
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyYangCompressor`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_yang_compressor_reset(state: *mut YangCompressor) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(c) = unsafe { state.as_mut() } {
+        c.reset();
+    }
+}
+
+/// # Safety
+/// Each pointer must be null or point to an initialised `YyYangCompressor`; they may be equal.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_yang_compressor_copy_state(
+    dst: *mut YangCompressor,
+    src: *const YangCompressor,
+) {
+    // SAFETY: as in yy_level_matcher_copy_state.
+    let Some(other) = (unsafe { src.as_ref() }).copied() else {
+        return;
+    };
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(c) = unsafe { dst.as_mut() } {
+        c.copy_state_from(&other);
+    }
+}
+
+/// Processes `n` samples. `detector_input` and `gains` may be the same buffer.
+///
+/// # Safety
+/// `state` must point to an initialised `YyYangCompressor`; `detector_input` must be
+/// readable and `gains` writable for `n` floats. Any null pointer makes this a no-op.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_yang_compressor_process_block(
+    state: *mut YangCompressor,
+    detector_input: *const f32,
+    gains: *mut f32,
+    n: usize,
+) {
+    if detector_input.is_null() || gains.is_null() {
+        return;
+    }
+    // SAFETY: as in yy_level_matcher_prepare.
+    let Some(c) = (unsafe { state.as_mut() }) else {
+        return;
+    };
+    // Raw reads and writes, not slices: in-place calls alias the buffers.
+    for i in 0..n {
+        // SAFETY: i < n, and the caller guarantees n valid floats behind both pointers.
+        unsafe {
+            gains
+                .add(i)
+                .write(c.next_gain(detector_input.add(i).read()))
+        };
+    }
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyYangCompressor`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_yang_compressor_current_gain(state: *const YangCompressor) -> f32 {
+    // SAFETY: null is handled by as_ref.
+    unsafe { state.as_ref() }.map_or(1.0, YangCompressor::current_gain)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn yy_yang_compressor_static_gain(sine_peak: f32) -> f32 {
+    YangCompressor::static_gain(sine_peak)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,6 +367,8 @@ mod tests {
         assert_eq!(offset_of!(LevelMatcher, sample_rate), 48);
         assert_eq!(size_of::<OddOrderShaper>(), 8);
         assert_eq!(size_of::<JilesAthertonTape>(), 472);
+        assert_eq!(size_of::<YangCompressor>(), 64);
+        assert_eq!(offset_of!(YangCompressor, mean_square), 40);
         assert_eq!(offset_of!(JilesAthertonTape, pre_emphasis), 8);
         assert_eq!(offset_of!(JilesAthertonTape, irreversible), 400);
         assert_eq!(offset_of!(JilesAthertonTape, silence_hold_samples), 448);
