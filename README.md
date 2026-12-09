@@ -32,17 +32,18 @@ release artefacts through a clean path, e.g.
 
 ### Rust port (in progress)
 
-`rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`).
+`rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`, `OddOrderShaper`).
 The plugin does not use it yet. `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the
 `yinyeng-dsp-ffi` staticlib and adds `YinYengRustParityTests`, which checks the
 C ABI against the C++ classes: f32 outputs bit for bit, f64 state within 1e-12
 relative. C++ keeps clang's fused multiply-adds on arm64 and Rust does not fuse,
-so the f64 state check uses that tolerance by design.
+so the f64 state check uses that tolerance by design. Use Ninja: macOS make 3.81
+keeps 1 s timestamps and can skip the relink after a fast Rust rebuild.
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-cmake -S . -B build-rust -DCMAKE_BUILD_TYPE=Release -DYINYENG_DSP_RUST=ON
+cmake -S . -B build-rust -G Ninja -DCMAKE_BUILD_TYPE=Release -DYINYENG_DSP_RUST=ON
 cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-failure
 ```
 

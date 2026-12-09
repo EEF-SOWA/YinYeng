@@ -3,5 +3,7 @@
 //! C ABI parity CTest can compare bit for bit.
 
 mod level_matcher;
+mod odd_order_shaper;
 
 pub use level_matcher::LevelMatcher;
+pub use odd_order_shaper::OddOrderShaper;

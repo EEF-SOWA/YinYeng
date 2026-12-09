@@ -4,7 +4,7 @@
 //! never allocates, every pointer is null-checked, and nothing here can panic.
 //! The workspace builds with `panic = "abort"`.
 
-use yinyeng_dsp::LevelMatcher;
+use yinyeng_dsp::{LevelMatcher, OddOrderShaper};
 
 /// Writes the unprepared default state into `state`.
 ///
@@ -93,6 +93,88 @@ pub unsafe extern "C" fn yy_level_matcher_compensation_db(state: *const LevelMat
     unsafe { state.as_ref() }.map_or(0.0, LevelMatcher::compensation_db)
 }
 
+/// Writes the default state into `state`.
+///
+/// # Safety
+/// `state` must be null or point to writable memory for one `YyOddOrderShaper`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_odd_order_shaper_init(state: *mut OddOrderShaper) {
+    if state.is_null() {
+        return;
+    }
+    // SAFETY: non-null and, per the contract, valid for one write; it may be uninitialised.
+    unsafe { state.write(OddOrderShaper::default()) };
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyOddOrderShaper`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_odd_order_shaper_prepare(state: *mut OddOrderShaper, sample_rate: f64) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(s) = unsafe { state.as_mut() } {
+        s.prepare(sample_rate);
+    }
+}
+
+/// # Safety
+/// `state` must be null or point to an initialised `YyOddOrderShaper`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_odd_order_shaper_reset(state: *mut OddOrderShaper) {
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(s) = unsafe { state.as_mut() } {
+        s.reset();
+    }
+}
+
+/// # Safety
+/// Each pointer must be null or point to an initialised `YyOddOrderShaper`; they may be equal.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_odd_order_shaper_copy_state(
+    dst: *mut OddOrderShaper,
+    src: *const OddOrderShaper,
+) {
+    // SAFETY: as in yy_level_matcher_copy_state.
+    let Some(other) = (unsafe { src.as_ref() }).copied() else {
+        return;
+    };
+    // SAFETY: as in yy_level_matcher_prepare.
+    if let Some(s) = unsafe { dst.as_mut() } {
+        s.copy_state_from(&other);
+    }
+}
+
+/// Processes `n` samples. `input` and `output` may be the same buffer.
+///
+/// # Safety
+/// `state` must point to an initialised `YyOddOrderShaper`; `input` and `envelope`
+/// must be readable and `output` writable for `n` floats. Any null pointer makes
+/// this a no-op.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yy_odd_order_shaper_process_block(
+    state: *mut OddOrderShaper,
+    input: *const f32,
+    envelope: *const f32,
+    output: *mut f32,
+    n: usize,
+    antialias: bool,
+) {
+    if input.is_null() || envelope.is_null() || output.is_null() {
+        return;
+    }
+    // SAFETY: as in yy_level_matcher_prepare.
+    let Some(s) = (unsafe { state.as_mut() }) else {
+        return;
+    };
+    // Raw reads and writes, not slices: in-place calls alias input and output.
+    for i in 0..n {
+        // SAFETY: i < n, and the caller guarantees n valid floats behind every pointer.
+        unsafe {
+            let y = s.process(input.add(i).read(), envelope.add(i).read(), antialias);
+            output.add(i).write(y);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +187,8 @@ mod tests {
         assert_eq!(offset_of!(LevelMatcher, held_target), 24);
         assert_eq!(offset_of!(LevelMatcher, gain_coefficient), 40);
         assert_eq!(offset_of!(LevelMatcher, sample_rate), 48);
+        assert_eq!(size_of::<OddOrderShaper>(), 8);
+        assert_eq!(align_of::<OddOrderShaper>(), 8);
     }
 
     #[test]
@@ -135,5 +219,31 @@ mod tests {
         }
         assert_eq!(g, [0.0]);
         assert_eq!(m, LevelMatcher::default());
+
+        let mut s = OddOrderShaper { last_input: 0.5 };
+        let (x, mut y) = ([1.0f32], [0.0f32]);
+        unsafe {
+            yy_odd_order_shaper_init(std::ptr::null_mut());
+            yy_odd_order_shaper_reset(std::ptr::null_mut());
+            yy_odd_order_shaper_copy_state(&mut s, std::ptr::null());
+            yy_odd_order_shaper_process_block(
+                &mut s,
+                x.as_ptr(),
+                std::ptr::null(),
+                y.as_mut_ptr(),
+                1,
+                true,
+            );
+            yy_odd_order_shaper_process_block(
+                std::ptr::null_mut(),
+                x.as_ptr(),
+                x.as_ptr(),
+                y.as_mut_ptr(),
+                1,
+                true,
+            );
+        }
+        assert_eq!(y, [0.0]);
+        assert_eq!(s.last_input, 0.5);
     }
 }

@@ -36,6 +36,21 @@ void yy_level_matcher_process_block (YyLevelMatcher* state, const double* drySqu
 // Returns 0 dB for a null state.
 float yy_level_matcher_compensation_db (const YyLevelMatcher* state);
 
+// Port of yinyeng::OddOrderShaper (Source/DSP/OddOrderShaper.*). Same field, same default after init.
+typedef struct YyOddOrderShaper
+{
+    double lastInput;
+} YyOddOrderShaper;
+
+void yy_odd_order_shaper_init (YyOddOrderShaper* state);
+void yy_odd_order_shaper_prepare (YyOddOrderShaper* state, double sampleRate);
+void yy_odd_order_shaper_reset (YyOddOrderShaper* state);
+void yy_odd_order_shaper_copy_state (YyOddOrderShaper* dst, const YyOddOrderShaper* src);
+// output[i] = process(input[i], envelope[i], antialias). input and output may be the same
+// buffer. Any null pointer makes the call a no-op.
+void yy_odd_order_shaper_process_block (YyOddOrderShaper* state, const float* input, const float* envelope,
+                                        float* output, size_t n, bool antialias);
+
 #ifdef __cplusplus
 }
 #endif
