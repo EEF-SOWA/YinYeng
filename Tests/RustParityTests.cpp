@@ -2,6 +2,7 @@
 // process on the same inputs: every f32 output and every coefficient must match bit for
 // bit; recursive f64 state within kStateRelTolerance (see there).
 #include "DSP/LevelMatcher.h"
+#include "DSP/OddOrderShaper.h"
 
 #include <yinyeng_dsp_ffi.h>
 
@@ -125,6 +126,71 @@ void testLevelMatcherParity() {
     }
 }
 
+// Drive-domain input: quiet and hot passages, DC, denormal range, a NaN-free hostile tail.
+std::vector<float> makeShaperInput(std::size_t n, unsigned seed) {
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+    std::vector<float> x(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto segment = (i / 7000) % 6;
+        const float t = static_cast<float>(i);
+        x[i] = segment == 0   ? 0.8f * std::sin(0.031f * t) + 0.2f * noise(rng)
+               : segment == 1 ? 1.0e-3f * noise(rng)
+               : segment == 2 ? 0.0f
+               : segment == 3 ? 40.0f * noise(rng)
+               : segment == 4 ? 0.5f + 1.0e-7f * noise(rng) // tiny steps hit the midpoint branch
+                              : 1.0e-35f * noise(rng);
+    }
+    x[n / 3] = 3.0e38f;
+    x[n / 3 + 1] = -3.0e38f;
+    return x;
+}
+
+void testOddOrderShaperParity() {
+    const auto x = makeShaperInput(150000, 11u);
+    std::vector<float> env(x.size());
+    float follower = 0.0f;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        follower = std::max(std::abs(x[i]), follower * 0.999f);
+        env[i] = (i / 20000) % 5 == 4 ? -follower : follower; // sign-blind law sees negatives too
+    }
+
+    yinyeng::OddOrderShaper ref;
+    ref.prepare(96000.0);
+    YyOddOrderShaper rs;
+    yy_odd_order_shaper_init(&rs);
+    yy_odd_order_shaper_prepare(&rs, 96000.0);
+
+    std::vector<float> out(x);
+    std::size_t pos = 0;
+    for (std::size_t round = 0; pos < x.size(); ++round) {
+        const std::size_t sizes[] = { 0, 1, 16, 333, 4096 };
+        const auto n = std::min(sizes[round % std::size(sizes)], x.size() - pos);
+        const bool antialias = (round % 9) != 4;
+        // In place on the Rust side.
+        yy_odd_order_shaper_process_block(&rs, out.data() + pos, env.data() + pos, out.data() + pos, n, antialias);
+        for (std::size_t i = pos; i < pos + n; ++i)
+            require(sameBits(out[i], ref.process(x[i], env[i], antialias)), "OddOrderShaper output differs from C++");
+        pos += n;
+        require(std::bit_cast<std::uint64_t>(std::bit_cast<YyOddOrderShaper>(ref).lastInput)
+                    == std::bit_cast<std::uint64_t>(rs.lastInput),
+                "OddOrderShaper history differs from C++");
+    }
+
+    yinyeng::OddOrderShaper refCopy;
+    refCopy.copyStateFrom(ref);
+    YyOddOrderShaper rsCopy;
+    yy_odd_order_shaper_init(&rsCopy);
+    yy_odd_order_shaper_copy_state(&rsCopy, &rs);
+    float y = 0.0f;
+    yy_odd_order_shaper_process_block(&rsCopy, &x[5], &env[5], &y, 1, true);
+    require(sameBits(y, refCopy.process(x[5], env[5])), "OddOrderShaper differs after copyState");
+
+    ref.reset();
+    yy_odd_order_shaper_reset(&rs);
+    require(rs.lastInput == 0.0, "OddOrderShaper reset left history");
+}
+
 void testNullPointersAreNoOps() {
     YyLevelMatcher rs;
     yy_level_matcher_init(&rs);
@@ -140,13 +206,26 @@ void testNullPointersAreNoOps() {
     yy_level_matcher_process_block(&rs, &p, &p, nullptr, 1, true);
     require(g == -1.0f, "null pointer call wrote output");
     require(yy_level_matcher_compensation_db(nullptr) == 0.0f, "null state is not 0 dB");
+
+    YyOddOrderShaper shaper { 0.5 };
+    const float in = 1.0f;
+    float out = -1.0f;
+    yy_odd_order_shaper_init(nullptr);
+    yy_odd_order_shaper_prepare(nullptr, 48000.0);
+    yy_odd_order_shaper_reset(nullptr);
+    yy_odd_order_shaper_copy_state(&shaper, nullptr);
+    yy_odd_order_shaper_process_block(nullptr, &in, &in, &out, 1, true);
+    yy_odd_order_shaper_process_block(&shaper, &in, nullptr, &out, 1, true);
+    require(out == -1.0f && shaper.lastInput == 0.5, "null shaper call changed state or output");
 }
 } // namespace
 
 int main() {
     static_assert(sizeof(YyLevelMatcher) == 56, "YyLevelMatcher layout differs from the Rust struct");
     static_assert(sizeof(yinyeng::LevelMatcher) == sizeof(YyLevelMatcher), "C++ LevelMatcher layout changed");
+    static_assert(sizeof(yinyeng::OddOrderShaper) == sizeof(YyOddOrderShaper), "C++ OddOrderShaper layout changed");
     testLevelMatcherParity();
+    testOddOrderShaperParity();
     testNullPointersAreNoOps();
     std::cout << "PASS: Rust port f32 outputs match C++ bit for bit\n";
     return 0;

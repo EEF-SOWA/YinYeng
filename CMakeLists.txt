@@ -295,7 +295,7 @@ if(YINYENG_BUILD_TESTS)
 
     if(YINYENG_DSP_RUST)
         # Bit parity of the Rust C ABI against the C++ classes, in one process.
-        add_executable(YinYengRustParityTests Tests/RustParityTests.cpp)
+        add_executable(YinYengRustParityTests Tests/RustParityTests.cpp Source/DSP/OddOrderShaper.cpp)
         target_link_libraries(YinYengRustParityTests PRIVATE YinYengDSP yinyeng_dsp_rust)
         target_compile_options(YinYengRustParityTests PRIVATE ${YINYENG_WARN_FLAGS})
         add_test(NAME YinYengRustParityTests COMMAND YinYengRustParityTests)
