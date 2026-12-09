@@ -40,3 +40,6 @@ docs/validation/**/listening/
 # Ableton listening gate private state
 ableton/out/
 build*/
+
+# Rust port build output
+rust/target/
