@@ -35,7 +35,8 @@ release artefacts through a clean path, e.g.
 `rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`).
 The plugin does not use it yet. `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the
 `yinyeng-dsp-ffi` staticlib and adds `YinYengRustParityTests`, which checks the
-C ABI against the C++ classes bit for bit.
+C ABI against the C++ classes: f32 outputs bit for bit, f64 state within 1e-12
+relative (clang fuses multiply-adds on arm64, Rust does not).
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml

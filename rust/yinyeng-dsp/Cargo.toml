@@ -3,6 +3,5 @@ name = "yinyeng-dsp"
 description = "Rust port of YinYeng's JUCE-independent DSP core (Source/DSP)"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
 
 [dependencies]
