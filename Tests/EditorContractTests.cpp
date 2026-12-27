@@ -708,8 +708,7 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
         require((palette.yinTrack == defaultSkin.yinTrack) == isDefaultSkin
                     && (palette.yangTrack == defaultSkin.yangTrack) == isDefaultSkin
                     && (palette.yinPanelTop == defaultSkin.yinPanelTop) == isDefaultSkin
-                    && (palette.yinPanelBottom == defaultSkin.yinPanelBottom) == isDefaultSkin
-                    && (palette.toggleLampOff == defaultSkin.toggleLampOff) == isDefaultSkin,
+                    && (palette.yinPanelBottom == defaultSkin.yinPanelBottom) == isDefaultSkin,
                 "skin selection left a surface colour unchanged");
         for (int index = 0; index < processor.getParameters().size(); ++index)
             require(processor.getParameters()[index]->getValue() == parametersBefore[index],

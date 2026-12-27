@@ -343,6 +343,15 @@ juce::Font YinYengLookAndFeel::getLabelFont(juce::Label& label) {
     return font;
 }
 
+void YinYengLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& colour,
+                                              bool highlighted, bool down) {
+    juce::LookAndFeel_V4::drawButtonBackground(g, button, colour, highlighted, down);
+    if (button.hasKeyboardFocus(false)) {
+        g.setColour(palette.porcelain);
+        g.drawRoundedRectangle(button.getLocalBounds().toFloat().reduced(1.0f), 6.0f, focusOutline); // JUCE's own button corner
+    }
+}
+
 juce::Font YinYengLookAndFeel::getTextButtonFont(juce::TextButton&, int) {
     return captionFont(textBody, true);
 }

@@ -99,7 +99,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     addAndMakeVisible(bypass);
 
     punish.setComponentID(yinyeng::params::kPunish);
-    punish.setButtonText("PUNISH");
+    punish.setButtonText(juce::String::fromUTF8("逆鱗 PUNISH"));
     punish.setTitle(juce::String::fromUTF8("역린 (Punish)"));
     punish.setTooltip(juce::String::fromUTF8("역린 · PUNISH - drives the harmonic stage 12 dB harder and takes it back off the "
                                              "generated colour, so the dry signal and Auto Gain level stay put."));

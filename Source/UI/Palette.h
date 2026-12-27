@@ -17,6 +17,5 @@ struct YinYengPalette {
     juce::Colour yangTrack;
     juce::Colour yinPanelTop;
     juce::Colour yinPanelBottom;
-    juce::Colour toggleLampOff;
     juce::Colour backdropBottom;
 };

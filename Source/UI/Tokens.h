@@ -11,7 +11,6 @@ inline constexpr int space32 = 32;
 
 inline constexpr float radiusSmall = 4.0f;
 inline constexpr float radiusMedium = 8.0f;
-inline constexpr float radiusLarge = 12.0f;
 
 inline constexpr float focusOutline = 2.0f;
 
@@ -33,7 +32,7 @@ inline constexpr int wordmarkWidth = 274;
 inline constexpr int selectorsMaxWidth = 440;
 inline constexpr int skinWidth = 132;
 inline constexpr int saveWidth = 52;
-inline constexpr int toggleMinWidth = 112;
+inline constexpr int toggleMinWidth = 116;
 inline constexpr int toggleMaxWidth = 148;
 
 inline constexpr int macroMinSide = 120;

@@ -20,7 +20,6 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
                 .yangTrack = juce::Colour(0xffdab3a8),
                 .yinPanelTop = juce::Colour(0xff2e2a26),
                 .yinPanelBottom = juce::Colour(0xff181614),
-                .toggleLampOff = juce::Colour(0xff9c9080),
                 .backdropBottom = juce::Colour(0xffd2c8b6),
             };
         case YinYengLookAndFeel::Skin::cryoMagma:
@@ -40,7 +39,6 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
                 .yangTrack = juce::Colour(0xff3d2112),
                 .yinPanelTop = juce::Colour(0xff1f2a36),
                 .yinPanelBottom = juce::Colour(0xff10161d),
-                .toggleLampOff = juce::Colour(0xff364452),
                 .backdropBottom = juce::Colour(0xff090d12),
             };
         case YinYengLookAndFeel::Skin::lacquer:
@@ -60,7 +58,6 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
                 .yangTrack = juce::Colour(0xff422b10),
                 .yinPanelTop = juce::Colour(0xff2e151b),
                 .yinPanelBottom = juce::Colour(0xff17090c),
-                .toggleLampOff = juce::Colour(0xff4f2830),
                 .backdropBottom = juce::Colour(0xff14070a),
             };
         case YinYengLookAndFeel::Skin::yinYang:
@@ -81,7 +78,6 @@ YinYengPalette paletteFor(YinYengLookAndFeel::Skin skin) {
                 .yangTrack = juce::Colour(0xff7d5c14),
                 .yinPanelTop = juce::Colour(0xff17171b),
                 .yinPanelBottom = juce::Colour(0xff08080a),
-                .toggleLampOff = juce::Colour(0xff55524b),
                 .backdropBottom = juce::Colour(0xff050506),
             };
     }
