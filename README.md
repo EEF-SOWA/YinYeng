@@ -105,10 +105,9 @@ cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-f
 
 ## License
 
-This repository has no `LICENSE` file yet, so no license to reuse the source is
-granted at this time. JUCE 8 is available under AGPLv3 or a commercial JUCE
-license. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for third-party
-notices.
+YinYeng is licensed under the GNU Affero General Public License v3.0 (AGPLv3);
+see [LICENSE](LICENSE). JUCE 8 is used under AGPLv3. See
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for third-party notices.
 
 ## Known limitations
 

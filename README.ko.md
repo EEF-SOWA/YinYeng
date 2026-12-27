@@ -88,7 +88,7 @@ cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-f
 
 ## 라이선스
 
-이 저장소에는 아직 `LICENSE` 파일이 없으므로, 현재 시점에서는 소스 재사용 권한이 부여되지 않습니다. JUCE 8은 AGPLv3 또는 상용 JUCE 라이선스로 제공됩니다. 서드파티 고지는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)를 참고하세요.
+YinYeng은 GNU Affero General Public License v3.0(AGPLv3) 라이선스를 따릅니다. 전문은 [LICENSE](LICENSE)를 참고하세요. JUCE 8은 AGPLv3 라이선스 하에 사용합니다. 서드파티 고지는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)를 참고하세요.
 
 ## 알려진 제한 사항
 
