@@ -70,6 +70,9 @@ ctest --test-dir build --output-on-failure
 ./build/YinYengUIShot uishots
 ```
 
+에디터 렌더링을 `Tests/golden/` 기준 이미지와 비교하려면 `tools/ui-golden.sh build`를 실행하세요. 렌더링은 머신마다 달라 CTest와 CI에는 포함하지 않습니다.
+의도한 UI 변경 후 기준 이미지를 갱신하려면 `./build/YinYengUIShot Tests/golden`을 실행하고 바뀐 PNG를 확인한 뒤 커밋하세요.
+
 신호 흐름과 모듈 구조는 [`ARCHITECTURE.md`](ARCHITECTURE.md)를 참고하세요.
 
 ## 검증
