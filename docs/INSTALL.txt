@@ -1,0 +1,122 @@
+EON Audio plug-ins - Install notes
+==================================
+
+English first. 한국어 안내는 아래에 있습니다.
+
+======================================================================
+ENGLISH
+======================================================================
+
+Quit your DAW, then copy each plug-in file in this ZIP to the matching path
+below.
+
+macOS INSTALL PATHS
+-------------------
+VST3 (.vst3)
+  All users:          /Library/Audio/Plug-Ins/VST3/
+  Current user only:  ~/Library/Audio/Plug-Ins/VST3/
+
+Audio Unit / AU (.component) - macOS only
+  All users:          /Library/Audio/Plug-Ins/Components/
+  Current user only:  ~/Library/Audio/Plug-Ins/Components/
+
+CLAP (.clap) - when included
+  All users:          /Library/Audio/Plug-Ins/CLAP/
+  Current user only:  ~/Library/Audio/Plug-Ins/CLAP/
+
+Standalone (.app) - when included
+  /Applications/
+
+Copy each bundle into ONE of its folders, not both. The /Library folders ask
+for an administrator password. To open a folder in Finder, use
+Go > Go to Folder... and paste the path. Then restart or rescan your DAW.
+
+IF macOS BLOCKS THE PLUG-IN (GATEKEEPER)
+----------------------------------------
+Unsigned or ad-hoc signed builds can be blocked. If you trust the download:
+  1. Open System Settings > Privacy & Security and click "Open Anyway", or
+  2. Run this in Terminal on the installed bundle only:
+       xattr -cr <path/to/plugin>
+     Example:
+       xattr -cr "$HOME/Library/Audio/Plug-Ins/VST3/PluginName.vst3"
+     Add sudo in front for bundles in /Library.
+Then restart your DAW or rescan plug-ins.
+This removes the macOS download check for that bundle.
+
+Windows INSTALL PATHS
+---------------------
+Check which system the .vst3 or .clap file was built for. If the ZIP name says
+macOS, the files inside are built for macOS and do not run on Windows. Use the
+folders below for a Windows build.
+
+VST3 (.vst3)
+  All users (standard, recommended):  C:\Program Files\Common Files\VST3\
+  Current user only:                  %LOCALAPPDATA%\Programs\Common\VST3\
+
+CLAP (.clap) - when included
+  All users:                          C:\Program Files\Common Files\CLAP\
+  Current user only:                  %LOCALAPPDATA%\Programs\Common\CLAP\
+
+Audio Unit / AU (.component)
+  macOS-only format. Ignore .component files on Windows.
+
+Restart or rescan your DAW after copying.
+
+======================================================================
+한국어
+======================================================================
+
+DAW를 종료한 뒤 이 ZIP에 있는 플러그인 파일을 아래의 해당 경로에 복사하세요.
+
+macOS 설치 경로
+---------------
+VST3 (.vst3)
+  모든 사용자:     /Library/Audio/Plug-Ins/VST3/
+  현재 사용자만:   ~/Library/Audio/Plug-Ins/VST3/
+
+Audio Unit / AU (.component) - macOS 전용
+  모든 사용자:     /Library/Audio/Plug-Ins/Components/
+  현재 사용자만:   ~/Library/Audio/Plug-Ins/Components/
+
+CLAP (.clap) - 포함된 경우
+  모든 사용자:     /Library/Audio/Plug-Ins/CLAP/
+  현재 사용자만:   ~/Library/Audio/Plug-Ins/CLAP/
+
+Standalone (.app) - 포함된 경우
+  /Applications/
+
+각 번들은 두 폴더 중 한 곳에만 복사하세요. /Library 폴더에 복사할 때는 관리자
+암호가 필요합니다. Finder에서 이동 > 폴더로 이동...을 선택하고 경로를 붙여넣으면
+폴더가 열립니다. 복사한 뒤 DAW를 다시 시작하거나 플러그인을 다시 스캔하세요.
+
+macOS가 플러그인을 차단할 때 (GATEKEEPER)
+-----------------------------------------
+서명되지 않았거나 ad-hoc 서명된 빌드는 차단될 수 있습니다. 다운로드한 파일을
+신뢰한다면 다음 중 하나를 실행하세요.
+  1. 시스템 설정 > 개인정보 보호 및 보안에서 "그래도 열기"를 클릭합니다.
+  2. 터미널에서 설치한 번들에만 아래 명령을 실행합니다.
+       xattr -cr <path/to/plugin>
+     예:
+       xattr -cr "$HOME/Library/Audio/Plug-Ins/VST3/PluginName.vst3"
+     /Library에 설치한 번들은 명령 앞에 sudo를 붙입니다.
+그런 다음 DAW를 다시 시작하거나 플러그인을 다시 스캔하세요.
+이 명령은 해당 번들에 대한 macOS의 다운로드 검사를 해제합니다.
+
+Windows 설치 경로
+-----------------
+.vst3 또는 .clap 파일이 어느 운영체제용인지 확인하세요. ZIP 이름에 macOS가 있으면
+안에 든 파일은 macOS용이며 Windows에서 실행되지 않습니다. 아래 폴더는 Windows용
+빌드를 설치할 때 사용하세요.
+
+VST3 (.vst3)
+  모든 사용자 (표준, 권장):  C:\Program Files\Common Files\VST3\
+  현재 사용자만:             %LOCALAPPDATA%\Programs\Common\VST3\
+
+CLAP (.clap) - 포함된 경우
+  모든 사용자:               C:\Program Files\Common Files\CLAP\
+  현재 사용자만:             %LOCALAPPDATA%\Programs\Common\CLAP\
+
+Audio Unit / AU (.component)
+  macOS 전용 형식입니다. Windows에서는 .component 파일을 무시하세요.
+
+복사한 뒤 DAW를 다시 시작하거나 플러그인을 다시 스캔하세요.

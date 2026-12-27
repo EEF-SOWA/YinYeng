@@ -1,0 +1,55 @@
+name: Release Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload to (created if missing)
+        required: false
+        default: v0.1.0
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'v0.1.0' }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # JUCE, chowdsp_wdf and eon-platform come from FetchContent.
+      # No -G: windows-latest now ships Visual Studio 2026, so CMake picks the installed version.
+      # Static MSVC runtime, so users do not need the VC++ redistributable.
+      - name: Configure
+        env:
+          CXXFLAGS: -utf-8 -D_USE_MATH_DEFINES
+        run: >
+          cmake -S . -B build -A x64 -DYINYENG_BUILD_TESTS=OFF
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+
+      - name: Build
+        run: cmake --build build --config Release --parallel --target YinYeng_VST3 YinYeng_Standalone
+
+      - name: Package
+        run: |
+          stage=YinYeng-Windows-x64
+          mkdir "$stage"
+          cp -R "build/YinYeng_artefacts/Release/VST3/YinYeng.vst3" "build/YinYeng_artefacts/Release/Standalone/YinYeng.exe" "$stage/"
+          cp LICENSE docs/INSTALL.txt "$stage/"
+          7z a -tzip "$stage.zip" "$stage"
+
+      - name: Upload to release
+        run: |
+          # Another job may create the release first; the upload decides the result.
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "YinYeng $TAG" --notes "" || true
+          gh release upload "$TAG" YinYeng-Windows-x64.zip --clobber
