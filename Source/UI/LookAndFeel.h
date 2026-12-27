@@ -36,7 +36,7 @@ public:
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getPopupMenuFont() override;
 
-    // House face for every skin: Hiragino Mincho ProN, tracked for captions.
+    // House face for every skin: the bundled Shippori Mincho, tracked for captions.
     juce::Font captionFont(float size, bool bold = false) const;
     juce::Font titleFont(float size, bool bold = false) const;
 
@@ -46,6 +46,10 @@ public:
 
 private:
     void applyPalette();
+
+    // Created once per editor: captionFont and titleFont run inside paint.
+    juce::Typeface::Ptr regularFace;
+    juce::Typeface::Ptr semiBoldFace;
 
     Skin skin = Skin::kilnPaper;
     YinYengPalette palette;

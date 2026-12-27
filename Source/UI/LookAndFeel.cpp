@@ -1,6 +1,7 @@
 #include "LookAndFeel.h"
 #include "Drawing.h"
 #include "ParameterIds.h"
+#include "YinYengFonts.h"
 
 #include <cmath>
 
@@ -18,9 +19,18 @@ juce::Colour roleTint(int role, const YinYengPalette& palette) {
 int roleOf(const juce::Slider& slider) {
     return static_cast<int>(slider.getProperties().getWithDefault("macroRole", 0));
 }
+
+juce::Font houseFont(const juce::Typeface::Ptr& face, float size) {
+    // Shippori's line box is 1.45 em, so text would shrink by a third; its own 0.88/0.12 em box keeps the size.
+    return juce::Font(juce::FontOptions(face).withHeight(size).withAscentOverride(0.88f).withDescentOverride(0.12f));
+}
 } // namespace
 
-YinYengLookAndFeel::YinYengLookAndFeel() {
+YinYengLookAndFeel::YinYengLookAndFeel()
+    : regularFace(juce::Typeface::createSystemTypefaceFor(YinYengFonts::ShipporiMinchoRegular_ttf,
+                                                          YinYengFonts::ShipporiMinchoRegular_ttfSize)),
+      semiBoldFace(juce::Typeface::createSystemTypefaceFor(YinYengFonts::ShipporiMinchoSemiBold_ttf,
+                                                           YinYengFonts::ShipporiMinchoSemiBold_ttfSize)) {
     applyPalette();
 }
 
@@ -324,15 +334,14 @@ juce::Font YinYengLookAndFeel::getPopupMenuFont() {
     return captionFont(15.0f);
 }
 
-// shortcut: Hiragino Sans and Hiragino Mincho ProN ship with macOS 11+; bundle fonts when Windows ships.
 juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
-    // Mincho W3 hairlines vanish at caption sizes, so small text takes W6 either way.
-    return juce::Font(juce::FontOptions("Hiragino Mincho ProN", bold || size < 13.0f ? "W6" : "W3",
-                                        juce::jmax(11.0f, size)))
+    // Mincho hairlines vanish at caption sizes, so small text takes the heavier face either way.
+    return houseFont(bold || size < 13.0f ? semiBoldFace : regularFace, juce::jmax(11.0f, size))
         .withExtraKerningFactor(0.05f);
 }
 
 juce::Font YinYengLookAndFeel::titleFont(float size, bool bold) const {
-    return juce::Font(juce::FontOptions("Hiragino Mincho ProN", size,
-                                        bold ? juce::Font::bold : juce::Font::plain));
+    // Full size pushes the name seal into the PUNISH pill at the 820 px minimum width.
+    constexpr auto wordmarkFit = 0.925f;
+    return houseFont(bold ? semiBoldFace : regularFace, size * wordmarkFit);
 }

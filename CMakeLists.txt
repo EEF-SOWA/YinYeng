@@ -373,6 +373,11 @@ if(YINYENG_BUILD_PLUGIN)
         Source/UI/VectorDrawing.cpp
     )
     target_include_directories(YinYeng PRIVATE Source)
+    juce_add_binary_data(YinYengFonts HEADER_NAME YinYengFonts.h NAMESPACE YinYengFonts SOURCES
+        Source/UI/Fonts/ShipporiMincho-Regular.ttf
+        Source/UI/Fonts/ShipporiMincho-SemiBold.ttf
+    )
+    target_link_libraries(YinYeng PRIVATE YinYengFonts)
     # PluginProcessor.h exposes YinYengDSP types, so consumers such as the
     # editor/plugin contract tests also need its transitive include contract.
     target_link_libraries(YinYeng PUBLIC YinYengDSP)
