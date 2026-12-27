@@ -20,7 +20,11 @@ struct EditorTestAccess {
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
     static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.headerArea; }
     static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.stripArea; }
-    static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.balanceCaptionArea(); }
+    static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.balanceArea; }
+    static juce::Rectangle<int> balanceValue(const YinYengAudioProcessorEditor& editor) { return editor.balanceValueArea; }
+    static juce::Rectangle<float> emblem(const YinYengAudioProcessorEditor& editor) { return editor.emblemArea; }
+    static juce::String balanceText(const YinYengAudioProcessorEditor& editor) { return editor.balanceText(); }
+    static const auto& stripModules(const YinYengAudioProcessorEditor& editor) { return editor.stripModules; }
     template <typename Caption>
     static juce::Font drawnFont(const YinYengAudioProcessorEditor& editor, const Caption& caption) {
         return editor.captionFontFor(caption);
@@ -274,6 +278,82 @@ void testTaijiFieldStaysAboveTheStrip() {
         require(stage.getCentreY() + stage.getHeight() * 0.58f <= static_cast<float>(EditorTestAccess::stripArea(editor).getY()),
                 "the taiji background reaches the bottom strip");
     }
+}
+
+void testTheEmblemIsTheHeroAndStaysClear() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        const auto emblem = EditorTestAccess::emblem(editor);
+        // The gauge marker reaches 53.5% of the emblem plus its own 5 px radius.
+        const auto gauge = emblem.expanded(emblem.getWidth() * 0.035f + 5.0f);
+        auto* yin = findByIdRecursive(editor, "yinMacro");
+        require(yin != nullptr, "the YIN macro is missing");
+        require(emblem.getWidth() > static_cast<float>(yin->getWidth() - 26), "a macro dial outgrew the balance emblem");
+        std::vector<juce::Component*> leaves;
+        collectVisibleLeaves(editor, leaves);
+        for (auto* leaf : leaves) {
+            const auto bounds = editor.getLocalArea(leaf->getParentComponent(), leaf->getBounds());
+            require(!gauge.intersects(bounds.toFloat()), "a control overlaps the balance emblem");
+            require(!EditorTestAccess::balanceCaption(editor).intersects(bounds)
+                        && !EditorTestAccess::balanceValue(editor).intersects(bounds),
+                    "a control overlaps the balance text");
+        }
+    }
+}
+
+void testStripModulesShareOneGrid() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        const auto& modules = EditorTestAccess::stripModules(editor);
+        for (const auto& module : modules)
+            require(module.getHeight() == modules[0].getHeight() && module.getY() == modules[0].getY(),
+                    "the strip modules differ in height");
+        auto* reference = findByIdRecursive(editor, "autoGain");
+        require(reference != nullptr, "AUTO GAIN is missing");
+        for (const auto* id : { "analogFinish", "bypass", "link", "punish", "quality" }) {
+            auto* control = findByIdRecursive(editor, id);
+            require(control != nullptr, "a toggle is missing");
+            require(control->getWidth() == reference->getWidth() && control->getHeight() == reference->getHeight(),
+                    "the toggles differ in size");
+            require(control->getHeight() >= 32, "a toggle is below the 32 px hit target");
+        }
+    }
+}
+
+void testBalanceTextFollowsTheAudibleMacros() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
+    auto* link = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "link"));
+    auto* bypass = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "bypass"));
+    require(yin != nullptr && yang != nullptr && link != nullptr && bypass != nullptr, "a balance control is missing");
+    yin->setValue(0.5, juce::sendNotificationSync);
+    yang->setValue(0.8, juce::sendNotificationSync);
+    require(EditorTestAccess::balanceText(editor) == "YANG +30 %", "the balance does not lean to YANG");
+    yang->setValue(0.1, juce::sendNotificationSync);
+    require(EditorTestAccess::balanceText(editor) == "YIN +40 %", "the balance does not lean to YIN");
+    link->setToggleState(true, juce::sendNotificationSync);
+    require(EditorTestAccess::balanceText(editor) == "CENTER", "LINK did not centre the balance");
+    bypass->setToggleState(true, juce::sendNotificationSync);
+    require(EditorTestAccess::balanceText(editor) == "BYPASSED", "the emblem does not report bypass");
+}
+
+void testMeterHoldsTheClipIndication() {
+    YinYengMeter meter(true);
+    meter.setLevel(0.99f);
+    require(!meter.isClipping(), "the meter clips below 0 dBFS");
+    meter.setLevel(1.0f);
+    for (int tick = 0; tick < 20; ++tick)
+        meter.setLevel(0.0f);
+    require(meter.isClipping(), "the clip indication vanished too soon");
+    for (int tick = 0; tick < 10; ++tick)
+        meter.setLevel(0.0f);
+    require(!meter.isClipping(), "the clip indication never cleared");
 }
 
 void testKilnPaperIsTheReadableDefault() {
@@ -604,6 +684,62 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
     editor.setCachedComponentImage(nullptr);
 }
 
+// The ON/OFF row and the BYPASSED text are painted by the editor, not by the buttons.
+void testHostToggleChangesInvalidateTheirPaintedText() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.setVisible(true);
+    const auto emblem = EditorTestAccess::emblem(editor).toNearestInt();
+
+    auto recorder = std::make_unique<InvalidationRecorder>();
+    auto* raw = recorder.get();
+    editor.setCachedComponentImage(recorder.release());
+    for (const auto* id : { "autoGain", "analogFinish", "bypass" }) {
+        auto* button = dynamic_cast<juce::Button*>(findByIdRecursive(editor, id));
+        require(button != nullptr, "a strip toggle is missing");
+        // Below the button, so its own repaint cannot satisfy the check.
+        const auto stateText = button->getBounds().withY(button->getBottom() + 4).withHeight(8);
+        for (const auto value : { 1.0f, 0.0f }) {
+            raw->reset();
+            processor.parameters.getParameter(id)->setValueNotifyingHost(value);
+            require(button->getToggleState() == (value > 0.5f), "a host change did not reach the toggle");
+            require(raw->covers(stateText), "a host toggle change left the ON/OFF text stale");
+            require(raw->covers(emblem) == (juce::String(id) == "bypass"),
+                    "only BYPASS may invalidate the emblem, and it must");
+        }
+        raw->reset();
+        button->setState(juce::Button::buttonOver);
+        require(!raw->covers(stateText) && !raw->covers(emblem), "hovering a toggle repaints the editor");
+    }
+    editor.setCachedComponentImage(nullptr);
+}
+
+void testLinkedYangIsDimmed() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
+    require(yin != nullptr && yang != nullptr, "macro sliders are missing");
+    yin->setValue(0.6, juce::sendNotificationSync);
+    yang->setValue(0.6, juce::sendNotificationSync);
+    const auto capAlpha = [&] {
+        const auto image = yang->createComponentSnapshot(yang->getLocalBounds(), true, 1.0f);
+        const auto dialCentre = (yang->getHeight() - yang->getTextBoxHeight()) / 2;
+        // Left of the rivet, clear of the pointer at 60 %.
+        return image.getPixelAt(yang->getWidth() / 2 - yang->getWidth() / 6, dialCentre).getFloatAlpha();
+    };
+    require(capAlpha() > 0.95f, "the enabled YANG cap is not opaque");
+    processor.parameters.getParameter("link")->setValueNotifyingHost(1.0f);
+    EditorTestAccess::tick(editor);
+    require(std::abs(capAlpha() - 0.55f) < 0.03f, "the linked YANG knob is not dimmed");
+
+    // The linked knob must follow YIN at once, not on the next refresh tick.
+    yin->setValue(0.3, juce::sendNotificationSync);
+    require(std::abs(EditorTestAccess::linkedYangPosition(editor) - 0.3f) < 1.0e-3f, "the linked YANG knob trails YIN");
+}
+
 // Regression (review 2026-10-23): the 30 Hz refresh used to see the cleared
 // factory index after a user-preset recall and snap the browser back to the
 // stale factory entry, and the same factory entry could then not be re-applied.
@@ -737,7 +873,7 @@ void testMacroPercentOnlyShowsWhileMoving() {
     link->setValueNotifyingHost(0.0f);
     EditorTestAccess::tick(editor);
 
-    skin->setSelectedId(5, juce::sendNotificationSync);
+    skin->setSelectedId(2, juce::sendNotificationSync);
     require(alpha(*yin) == 0.0f, "a skin change left the new percentage box visible");
     press();
     release();
@@ -756,6 +892,10 @@ int main() {
     testCaptionsAndLinkStayClearAtEverySize();
     testMacroTextStaysInsideTheTaijiField();
     testTaijiFieldStaysAboveTheStrip();
+    testTheEmblemIsTheHeroAndStaysClear();
+    testStripModulesShareOneGrid();
+    testBalanceTextFollowsTheAudibleMacros();
+    testMeterHoldsTheClipIndication();
     testKilnPaperIsTheReadableDefault();
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
@@ -765,6 +905,8 @@ int main() {
     testSavingAUserPresetSelectsIt();
     testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
+    testHostToggleChangesInvalidateTheirPaintedText();
+    testLinkedYangIsDimmed();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testHostProgramChangeReleasesUserPresetSentinel();
     testMacroPercentOnlyShowsWhileMoving();

@@ -1,17 +1,46 @@
 # YinYeng
 
-YinYeng is a JUCE audio effect that blends program-dependent odd and even
-harmonic colour through two primary macros. The full-band dry signal remains
-intact while protected nonlinear paths add the harmonic residual.
+YinYeng is a harmonic color plugin for macOS by EON Audio. Two macros add odd
+and even harmonics that follow the program level. The full-band dry signal
+stays intact and only the harmonic residual is added to it.
 
-## Current product surface
+![YinYeng interface](docs/yinyeng-ui.png)
 
-- Yin odd-harmonic and Yang even-harmonic macros
-- Input, parallel mix, output, Auto Gain and bypass controls
-- Eco, Normal and High oversampling modes
-- 24 factory presets plus state-backed user presets
-- KILN PAPER, YIN YANG, CRYO MAGMA and LACQUER editor skins
-- VST3, Audio Unit and Standalone macOS targets
+## Highlights
+
+- YIN adds odd harmonics (3rd, 5th) from a polynomial and push-pull triode stage
+- YANG adds even harmonics (2nd, 4th) from a polynomial and WDF diode cascade
+- Antialiased (ADAA) drive with three oversampling tiers
+- Auto Gain matches the processed level to the input
+- Live balance gauge around the central taiji, plus peak meters with clip hold
+- 24 factory presets, plus user presets saved with the session
+- Four editor skins: KILN PAPER, YIN YANG, CRYO MAGMA and LACQUER
+
+## Formats and requirements
+
+- VST3, Audio Unit (`aufx Yy01 Eons`) and Standalone
+- macOS 11 or later (declared minimum), mono or stereo
+- Building needs CMake 3.22+, Python 3 and Xcode command line tools. CMake
+  downloads JUCE, chowdsp_wdf and eon-platform on the first configure
+
+There is no public binary release yet. Build from source.
+
+## Controls
+
+| Control | Range | Use |
+|---|---:|---|
+| YIN | 0 to 100% | Odd harmonic amount |
+| YANG | 0 to 100% | Even harmonic amount |
+| BALANCE | Display | Shows which macro leads, and by how much |
+| LINK | On/off | YIN drives both macros; the stored YANG value returns when unlinked |
+| INPUT | -24 to +24 dB | Drive into the harmonic stage |
+| MIX | 0 to 100% | Parallel dry/wet blend |
+| OUTPUT | -24 to +24 dB | Final trim; above 0 dB it drives a tape stage |
+| AUTO GAIN | On/off | Level-matches the output; MATCH shows the gain applied |
+| ANALOG | On/off | Adds high-frequency softening and a quiet noise floor |
+| BYPASS | On/off | Latency-aligned bypass |
+| PUNISH (逆鱗) | On/off | Drives the harmonic stage 12 dB harder and trims the added color back |
+| QUALITY | Eco, Normal, High | Oversampling tier. All tiers report the same latency: 51 samples at 48 kHz |
 
 ## Build and test
 
@@ -21,16 +50,37 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-Local builds target the host architecture. Pass
--DYINYENG_UNIVERSAL_BUILD=ON to build a Universal 2 (arm64 + x86_64) artifact.
-WDF-based Yang circuit colour is enabled by default.
+The bundles are written to `build/YinYeng_artefacts/Release/` and are not
+installed automatically. Local builds target the host architecture. Pass
+`-DYINYENG_UNIVERSAL_BUILD=ON` to build a Universal 2 (arm64 + x86_64) artifact.
 
 The VST3 manifest step fails when the checkout path contains a shell
-metacharacter such as `&` (CMake emits the bundle path unquoted). Build
-release artefacts through a clean path, e.g.
+metacharacter such as `&`. Build through a clean path, e.g.
 `ln -s <repo> /tmp/yinyeng-src && cmake -S /tmp/yinyeng-src -B /tmp/yinyeng-rel`.
 
-### Rust port (in progress)
+To render the editor at each supported size and skin:
+
+```bash
+./build/YinYengUIShot uishots
+```
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the signal flow and module layout.
+
+## Validation
+
+Checked on 2026-12-27 with a local arm64 Release build:
+
+- CTest: 16 of 16 tests, including the editor layout contract
+- `pluginval` strictness 10: VST3 and AU
+- `auval`: AU
+
+The AU checks ran on a copy of the bundle registered under a temporary subtype,
+so that an older installed build was not tested by mistake.
+Loading in a DAW and listening to this build were not part of these checks.
+Dated engineering notes are in [`TEST_REPORT.md`](TEST_REPORT.md) and
+[`docs/validation/`](docs/validation/).
+
+## Rust port (in progress)
 
 `rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`,
 `OddOrderShaper`, `JilesAthertonTape`, `YangCompressor`). The plugin does not use it yet.
@@ -51,17 +101,17 @@ cmake -S . -B build-rust -G Ninja -DCMAKE_BUILD_TYPE=Release -DYINYENG_DSP_RUST=
 cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-failure
 ```
 
-## Evidence
+## License
 
-- [`TEST_REPORT.md`](TEST_REPORT.md): dated engineering verification notes
-- [`docs/sound-quality-review/2026-09-06-tuned/REPORT.md`](docs/sound-quality-review/2026-09-06-tuned/REPORT.md): latest objective sound review
-- [`docs/sound-quality-review/2026-09-06-tuned/BEFORE-AFTER.md`](docs/sound-quality-review/2026-09-06-tuned/BEFORE-AFTER.md): high-frequency refinement comparison
-- [`docs/ui-skins/2026-09-06/`](docs/ui-skins/2026-09-06/): current editor render set
+This repository has no `LICENSE` file yet, so no license to reuse the source is
+granted at this time. JUCE 8 is available under AGPLv3 or a commercial JUCE
+license. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for third-party
+notices.
 
-Automated DSP, build and render evidence does not by itself prove DAW loading,
-subjective listening quality, Developer ID signing or notarization. Those gates
-must be recorded separately before a release claim.
+## Known limitations
 
-## Third-party software
-
-See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Local builds are ad-hoc signed only: no Apple Developer ID, no notarization.
+- macOS 11 is the declared minimum. The checks above ran on macOS 15 only.
+- The editor relies on macOS system fonts, so Windows is not supported.
+- Skin choice is per editor window and is not saved with the session.
+- AAX is not included.

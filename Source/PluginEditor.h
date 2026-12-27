@@ -103,12 +103,16 @@ public:
     explicit YinYengMeter(bool isOutput);
     void setLevel(float linearPeak) noexcept;
     float yForDb(float db) const noexcept;
+    bool isClipping() const noexcept { return clipFrames > 0; }
     void paint(juce::Graphics&) override;
 
 private:
     bool output = false;
     float level = 0.0f;
     float hold = 0.0f;
+    // About one second at the editor's 30 Hz refresh.
+    static constexpr int clipHoldFrames = 30;
+    int clipFrames = 0;
 };
 
 struct EditorTestAccess;
@@ -159,8 +163,7 @@ private:
     float gwaeHalf() const;
     std::array<juce::Point<float>, 4> gwaeCorners() const;
     juce::Font captionFontFor(const Caption&) const;
-    juce::Rectangle<float> emblemBounds() const;
-    juce::Rectangle<int> balanceCaptionArea() const;
+    juce::String balanceText() const;
     juce::Rectangle<int> emblemRepaintArea() const;
     void repaintEmblem();
     void syncLinkedYang();
@@ -211,6 +214,10 @@ private:
     juce::Rectangle<int> stageArea;
     juce::Rectangle<int> centreColumn;
     juce::Rectangle<int> stripArea;
+    std::array<juce::Rectangle<int>, 3> stripModules;
+    juce::Rectangle<float> emblemArea;
+    juce::Rectangle<int> balanceArea;
+    juce::Rectangle<int> balanceValueArea;
     juce::StringArray userPresetNames;
     int presetItemCount = 0;
     // Program the browser is showing, or userPresetSentinel while a user

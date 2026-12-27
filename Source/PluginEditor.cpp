@@ -163,17 +163,6 @@ void drawTaijiField(juce::Graphics& g, juce::Rectangle<float> area, float rotati
     g.fillEllipse(circle);
     g.setColour(palette.backdropBottom.darker(0.35f).withAlpha(0.12f + 0.025f * yin01));
     g.fillPath(light, transform);
-
-    // The eyes are the only brighter marks in this watermark. Their opposing
-    // colours mirror the two macro accents and make the logo legible even when
-    // the macro controls are at zero.
-    const auto eyeRadius = r * 0.075f;
-    const auto upper = juce::Point<float>(0.0f, -r * 0.5f).transformedBy(transform);
-    const auto lower = juce::Point<float>(0.0f, r * 0.5f).transformedBy(transform);
-    g.setColour(palette.yangTint.withAlpha(0.14f + 0.06f * yang01));
-    g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(upper));
-    g.setColour(palette.yinTint.withAlpha(0.14f + 0.06f * yin01));
-    g.fillEllipse(juce::Rectangle<float>(eyeRadius * 2.0f, eyeRadius * 2.0f).withCentre(lower));
 }
 
 // ---- Pre-rendered materials -------------------------------------------------
@@ -483,6 +472,8 @@ void YinYengLookAndFeel::applyPalette() {
     setColour(juce::TooltipWindow::textColourId, palette.porcelain);
     setColour(juce::TooltipWindow::outlineColourId, palette.hairline);
     setColour(juce::ToggleButton::textColourId, palette.porcelain);
+    setColour(juce::TextButton::buttonColourId, palette.slate.darker(0.12f));
+    setColour(juce::TextButton::textColourOffId, palette.porcelain);
 }
 
 void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
@@ -501,9 +492,15 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     const auto dial = juce::Rectangle<float>(side, side).withCentre(bounds.getCentre()).reduced(dialMargin);
     const auto centre = dial.getCentre();
     const auto radius = dial.getWidth() * 0.5f;
+    const auto hovered = slider.isEnabled() && slider.isMouseOverOrDragging(true);
     const auto tint = roleTint(role, palette);
     const auto angle = startAngle + sliderPos * (endAngle - startAngle);
     const auto trackWidth = isSmall ? juce::jmax(2.2f, radius * 0.080f) : juce::jmax(2.8f, radius * 0.065f);
+
+    // Fade the finished knob as one layer; per-part alpha would let the track and shadows show through.
+    const auto dimmed = !slider.isEnabled();
+    if (dimmed)
+        g.beginTransparencyLayer(0.55f);
 
     const auto trackRadius = radius - trackWidth * 0.70f;
     juce::Path track;
@@ -513,7 +510,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     if (sliderPos > 0.0005f) {
         juce::Path value;
         value.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, angle, true);
-        g.setColour(tint.withAlpha(0.24f));
+        g.setColour(tint.withAlpha(hovered ? 0.42f : 0.24f));
         g.strokePath(value, juce::PathStrokeType(trackWidth * 2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         g.setColour(tint);
         g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
@@ -637,6 +634,9 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         g.setColour(tint.withAlpha(0.55f));
         g.drawEllipse(dial.reduced(1.0f), 1.4f);
     }
+
+    if (dimmed)
+        g.endTransparencyLayer();
 }
 
 void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,
@@ -651,8 +651,11 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
 
     g.setColour(on ? accent.withAlpha(0.18f) : palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
-    g.setColour(on ? accent.withAlpha(0.85f) : palette.hairline);
-    g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, on ? 1.4f : 1.0f);
+    const auto focused = button.hasKeyboardFocus(false);
+    g.setColour(on ? accent.withAlpha(0.85f)
+                   : (focused ? palette.yinTint.withAlpha(0.55f)
+                              : (highlighted ? palette.muted.withAlpha(0.65f) : palette.hairline)));
+    g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, on || focused ? 1.4f : 1.0f);
 
     const auto lampSize = bounds.getHeight() * 0.42f;
     const auto lamp = juce::Rectangle<float>(lampSize, lampSize)
@@ -670,9 +673,9 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
         g.drawLine({ slash.getBottomLeft(), slash.getTopRight() }, 1.4f);
     }
 
-    auto textArea = bounds.withTrimmedLeft(bounds.getHeight()).reduced(4.0f, 0.0f);
+    auto textArea = bounds.withTrimmedLeft(bounds.getHeight() * 0.92f).reduced(4.0f, 0.0f);
     g.setColour(on ? palette.porcelain : palette.muted.brighter(highlighted ? 0.4f : 0.0f));
-    g.setFont(captionFont(juce::jlimit(11.0f, 12.0f, bounds.getHeight() * 0.42f), true));
+    g.setFont(captionFont(juce::jlimit(11.0f, 12.0f, bounds.getHeight() * 0.38f), true));
     if (textArea.getWidth() >= 24.0f) // a lamp-only pill has no room for a caption
         g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredLeft, 1);
 }
@@ -684,7 +687,8 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
     const auto corner = juce::jmin(8.0f, bounds.getHeight() * 0.32f);
     g.setColour(palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, corner);
-    g.setColour(box.hasKeyboardFocus(false) ? palette.yinTint.withAlpha(0.55f) : palette.hairline);
+    g.setColour(box.hasKeyboardFocus(false) ? palette.yinTint.withAlpha(0.55f)
+                                          : (box.isMouseOver(true) ? palette.muted.withAlpha(0.65f) : palette.hairline));
     g.drawRoundedRectangle(bounds, corner, 1.0f);
 
     juce::Path arrow;
@@ -700,7 +704,7 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
 
 void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
     label.setBounds(10, 0, box.getWidth() - 30, box.getHeight());
-    label.setFont(captionFont(juce::jlimit(12.0f, 15.0f, box.getHeight() * 0.48f)));
+    label.setFont(captionFont(juce::jlimit(12.0f, 15.0f, box.getHeight() * 0.42f)));
     label.setJustificationType(juce::Justification::centredLeft);
 }
 
@@ -765,6 +769,7 @@ void YinYengMeter::setLevel(float linearPeak) noexcept {
     // above the former +6 dB ceiling previously pinned identically at the
     // top and were indistinguishable from real overshoot.
     const auto normalised = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 72.0f);
+    clipFrames = safe >= 1.0f ? clipHoldFrames : juce::jmax(0, clipFrames - 1);
     level = normalised > level ? normalised : level * 0.82f + normalised * 0.18f;
     hold = normalised > hold ? normalised : juce::jmax(normalised, hold - 0.012f);
     repaint();
@@ -790,15 +795,19 @@ void YinYengMeter::paint(juce::Graphics& g) {
 
     // Yao segments: a solid yang stroke per lit cell, a broken yin pair when off.
     const auto inner = bounds.reduced(2.0f);
-    const auto unlit = yyLookAndFeel != nullptr ? yyLookAndFeel->getPalette().yinTrack : porcelain.withAlpha(0.2f);
+    const auto unlit = yyLookAndFeel != nullptr
+        ? (output ? yyLookAndFeel->getPalette().yangTrack : yyLookAndFeel->getPalette().yinTrack)
+        : porcelain.withAlpha(0.2f);
+    const auto clip = yyLookAndFeel != nullptr ? yyLookAndFeel->getPalette().vermilion : porcelain;
     const int cells = 30;
     const auto row = inner.getHeight() / cells;
     const auto bar = row * 0.30f;
     const auto gap = inner.getWidth() * 0.075f;
     for (int i = 0; i < cells; ++i) {
         const auto y = inner.getBottom() - (i + 1) * row + (row - bar) * 0.5f;
-        if (static_cast<float>(i) / cells < level) {
-            g.setColour(accent);
+        const auto aboveZero = i >= cells * 60 / 72;
+        if (static_cast<float>(i) / cells < level || (aboveZero && isClipping())) {
+            g.setColour(aboveZero ? clip : accent);
             g.fillRect(inner.getX(), y, inner.getWidth(), bar);
         } else {
             g.setColour(unlit);
@@ -940,6 +949,13 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     outputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yangTint);
     deltaReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().muted);
 
+    for (auto* toggle : { &autoGain, &analogFinish, &bypass })
+        toggle->onClick = [this, toggle] { // also fires for host and preset changes, but not on hover
+            repaint(stripArea);
+            if (toggle == &bypass)
+                repaintEmblem();
+        };
+
     auto& state = processor.parameters;
     yinAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kYin, yinMacro);
     yangAttachment   = std::make_unique<SliderAttachment>(state, yinyeng::params::kYang, yangMacro);
@@ -947,7 +963,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     // Slider attachments repaint only the slider itself. The taiji emblem lives in
     // the editor's own paint(), between the two macros, so it needs an explicit
     // invalidation whenever a macro value moves (drag, automation or preset load).
-    yinMacro.onValueChange  = [this] { repaintEmblem(); };
+    yinMacro.onValueChange  = [this] { syncLinkedYang(); repaintEmblem(); };
     yangMacro.onValueChange = [this] { repaintEmblem(); };
 
     inputAttachment  = std::make_unique<SliderAttachment>(state, yinyeng::params::kInput, inputTrim);
@@ -1104,6 +1120,7 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     slider.setRotaryParameters(rotaryStart, rotaryEnd, true);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 96, 20);
     slider.setWantsKeyboardFocus(true);
+    slider.setRepaintsOnMouseActivity(true);
     slider.setMouseDragSensitivity(220);
     slider.setVelocityBasedMode(false);
     slider.setDoubleClickReturnValue(true, 0.0);
@@ -1144,21 +1161,12 @@ double YinYengAudioProcessorEditor::audibleYang() const {
     return linkKnob.getToggleState() ? yinMacro.getValue() : yangMacro.getValue();
 }
 
-juce::Rectangle<float> YinYengAudioProcessorEditor::emblemBounds() const {
-    const auto column = centreColumn.toFloat();
-    const auto side = juce::jmin(column.getWidth() * 0.52f, column.getHeight() * 0.2f, 84.0f);
-    // The upper gwae reach a quarter of the emblem above its edge.
-    return juce::Rectangle<float>(column.getCentreX() - side * 0.5f, column.getY() + side * 0.25f, side, side);
-}
-
-juce::Rectangle<int> YinYengAudioProcessorEditor::balanceCaptionArea() const {
-    // The lower gwae reach ~0.2 emblem-widths below the taiji edge, so the
-    // caption steps under them.
-    const auto emblem = emblemBounds();
-    return juce::Rectangle<float>(static_cast<float>(centreColumn.getX()),
-                                  emblem.getBottom() + 8.0f + emblem.getWidth() * 0.22f,
-                                  static_cast<float>(centreColumn.getWidth()),
-                                  15.0f).toNearestInt();
+juce::String YinYengAudioProcessorEditor::balanceText() const {
+    if (bypass.getToggleState())
+        return "BYPASSED";
+    const auto percent = juce::roundToInt((audibleYang() - yinMacro.getValue()) * 100.0);
+    return percent == 0 ? juce::String("CENTER")
+                        : (percent < 0 ? "YIN +" : "YANG +") + juce::String(std::abs(percent)) + " %";
 }
 
 juce::Rectangle<int> YinYengAudioProcessorEditor::emblemRepaintArea() const {
@@ -1359,15 +1367,18 @@ void YinYengAudioProcessorEditor::resized() {
 
     // Header: title on the left, preset and editor-only skin selectors on the right.
     auto header = headerArea;
-    auto controlsArea = header.removeFromRight(juce::jmin(440, header.getWidth() * 52 / 100)).reduced(0, 14);
+    // One width for every toggle in the editor: header, centre and strip.
+    const auto toggleWidth = juce::jlimit(112, 148, headerArea.getWidth() * 145 / 1000);
+    const auto wordmarkWidth = 274;
+    auto controlsArea = header.removeFromRight(juce::jmin(440, header.getWidth() - wordmarkWidth - toggleWidth - 12));
     auto skinArea = controlsArea.removeFromRight(132);
-    controlsArea.removeFromRight(12);
+    controlsArea.removeFromRight(8);
     // High and slim enough to clear the taiji field, whose top reaches the header on tall windows.
-    const auto selectorY = headerArea.getY() + 4;
-    const auto selectorHeight = 26;
+    const auto selectorY = headerArea.getY() - 2;
+    const auto selectorHeight = 32;
     auto presetArea = controlsArea.withY(selectorY).withHeight(selectorHeight);
     savePreset.setBounds(presetArea.removeFromRight(52));
-    presetArea.removeFromRight(6);
+    presetArea.removeFromRight(8);
     presetBrowser.setBounds(presetArea);
     skinSelector.setBounds(skinArea.withY(selectorY).withHeight(selectorHeight));
     captions.push_back({ "PRESET", { controlsArea.getX(), selectorY - 15,
@@ -1375,17 +1386,17 @@ void YinYengAudioProcessorEditor::resized() {
     captions.push_back({ "SKIN", { skinArea.getX(), selectorY - 15,
                                    skinArea.getWidth(), 14 }, 11.0f, false });
     // 역린 sits in the header gap left of PRESET; the 820 px toggle strip has no room for a fourth pill.
-    punish.setBounds(controlsArea.getX() - 12 - 84, selectorY, 84, selectorHeight);
+    punish.setBounds(controlsArea.getX() - 12 - toggleWidth, selectorY, toggleWidth, selectorHeight);
     captions.push_back({ "PUNISH", { punish.getX(), selectorY - 15, punish.getWidth(), 14 }, 11.0f, false });
 
-    // Stage: two macros either side of a column holding the emblem, LINK and the meters.
-    const auto columnWidth = juce::jlimit(146, 176, bounds.getWidth() * 18 / 100);
+    // Stage: the balance emblem is the hero, flanked by the meters and then the two macros.
+    const auto columnWidth = bounds.getWidth() * 366 / 1000;
     const auto topCaptionHeight = 30;
     const auto bottomCaptionHeight = 28;
     const auto captionSpan = topCaptionHeight + bottomCaptionHeight;
     const auto usable = stageArea.getWidth() - columnWidth;
-    // 85% of the available side keeps the captions inside the taiji field drawn behind the stage.
-    const auto macroSide = juce::jmax(120, juce::jmin(usable / 2, stageArea.getHeight() - captionSpan) * 85 / 100);
+    // 74% keeps the knob bodies below the emblem in size and the captions inside the taiji field.
+    const auto macroSide = juce::jmax(120, juce::jmin(usable / 2, stageArea.getHeight() - captionSpan) * 74 / 100);
     const auto slack = juce::jmax(0, usable - macroSide * 2);
     const auto macroY = stageArea.getY() + topCaptionHeight
                       + juce::jmax(0, (stageArea.getHeight() - captionSpan - macroSide) / 2);
@@ -1395,80 +1406,81 @@ void YinYengAudioProcessorEditor::resized() {
     yinMacro.setBounds(yinX, macroY, macroSide, macroSide);
     yangMacro.setBounds(yangX, macroY, macroSide, macroSide);
     centreColumn = stageArea.withSizeKeepingCentre(columnWidth, stageArea.getHeight());
-    const auto columnCentre = centreColumn.getCentreX();
 
-    // LINK steps under the BALANCE caption; on top of the emblem it hid the seal.
-    // Wide enough for the lamp plus the LINK caption; 48 px truncated it.
-    linkKnob.setBounds(columnCentre - 33, balanceCaptionArea().getBottom() + 6, 66, 26);
+    const auto meterWidth = 16;
+    const auto scaleWidth = 24;
+    const auto toggleHeight = 32;
+    const auto belowEmblem = 8 + 14 + 24 + 4 + toggleHeight + 8 + 16;
+    const auto gaugeSide = juce::jmin(columnWidth - 2 * (scaleWidth + meterWidth + 8),
+                                      centreColumn.getHeight() - belowEmblem);
+    auto block = centreColumn.withSizeKeepingCentre(columnWidth, gaugeSide + belowEmblem);
+    const auto blockTop = block.getY();
+    // The gauge arc sits in the 6% rim around the taiji.
+    emblemArea = block.removeFromTop(gaugeSide).withSizeKeepingCentre(gaugeSide, gaugeSide)
+                     .toFloat().reduced(static_cast<float>(gaugeSide) * 0.06f);
+    block.removeFromTop(8);
+    balanceArea = block.removeFromTop(14).withSizeKeepingCentre(toggleWidth, 14);
+    balanceValueArea = block.removeFromTop(24).withSizeKeepingCentre(toggleWidth + 32, 24);
+    block.removeFromTop(4);
+    linkKnob.setBounds(block.removeFromTop(toggleHeight).withSizeKeepingCentre(toggleWidth, toggleHeight));
 
-    // Meters side by side with the shared dB scale between them, numbers underneath.
-    const auto meterWidth = 22;
-    const auto scaleWidth = 36;
-    auto levels = centreColumn.withTop(linkKnob.getBottom() + 8);
-    const auto maxLevelsHeight = juce::jmax(145, macroSide * 80 / 100);
-    if (levels.getHeight() > maxLevelsHeight)
-        levels.setHeight(maxLevelsHeight);
-    deltaReadout.setBounds(levels.removeFromBottom(16));
-    auto readouts = levels.removeFromBottom(20);
-    inputReadout.setBounds(readouts.removeFromLeft(readouts.getWidth() / 2));
-    outputReadout.setBounds(readouts);
-    levels.removeFromBottom(4);
-    const auto levelCaptions = levels.removeFromTop(14);
-    inputMeter.setBounds(columnCentre - scaleWidth / 2 - meterWidth, levels.getY(), meterWidth, levels.getHeight());
-    outputMeter.setBounds(columnCentre + scaleWidth / 2, levels.getY(), meterWidth, levels.getHeight());
+    const auto meterTop = blockTop + 16;
+    const auto meterHeight = linkKnob.getBottom() - meterTop;
+    inputMeter.setBounds(centreColumn.getX() + scaleWidth, meterTop, meterWidth, meterHeight);
+    outputMeter.setBounds(centreColumn.getRight() - scaleWidth - meterWidth, meterTop, meterWidth, meterHeight);
+
+    block.removeFromTop(8);
+    const auto readoutWidth = columnWidth / 3;
+    inputReadout.setBounds(block.removeFromLeft(readoutWidth));
+    outputReadout.setBounds(block.removeFromRight(readoutWidth));
+    deltaReadout.setBounds(block);
 
     captions.push_back({ "YIN", { yinX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true });
     captions.push_back({ "YANG", { yangX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true });
-    captions.push_back({ "ODD HARMONICS", { yinX, macroY + macroSide + 6, macroSide, 22 }, 14.0f, true });
-    captions.push_back({ "EVEN HARMONICS", { yangX, macroY + macroSide + 6, macroSide, 22 }, 14.0f, true });
-    captions.push_back({ "IN", levelCaptions.withX(inputMeter.getX() - 6).withWidth(meterWidth + 12), 11.0f, true });
-    captions.push_back({ "OUT", levelCaptions.withX(outputMeter.getX() - 6).withWidth(meterWidth + 12), 11.0f, true });
+    captions.push_back({ "ODD HARMONICS", { yinX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true });
+    captions.push_back({ "EVEN HARMONICS", { yangX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true });
+    captions.push_back({ "IN", { inputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true });
+    captions.push_back({ "OUT", { outputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true });
 
-    // Utility strip.
+    // Utility strip: three modules sharing one grid of caption, control and readout rows.
+    const auto modulePadding = 12;
+    const auto moduleGap = 12;
+    const auto controlGap = 8;
+    const auto captionRow = stripArea.withTrimmedTop(8).withHeight(14);
+    const auto readoutRow = stripArea.withTrimmedTop(stripArea.getHeight() - 26).withHeight(18);
+    const auto controlRow = stripArea.withTop(captionRow.getBottom()).withBottom(readoutRow.getY())
+                                .withSizeKeepingCentre(stripArea.getWidth(), toggleHeight);
+
     auto strip = stripArea;
-    strip.removeFromTop(10);
-    // Below 980 px wide (the default size is 820) MATCH moves under QUALITY so the toggle row keeps every
-    // caption; AUTO GAIN used to collapse to a bare lamp there.
-    const auto tight = strip.getWidth() < 936;
-    const auto rotarySide = juce::jlimit(76, 82, strip.getWidth() / 12);
-    const auto smallGap = tight ? 13 : 14;
-    auto left = strip.removeFromLeft(rotarySide * 3 + smallGap * 2);
-    const char* trimIds[] = { "INPUT", "MIX", "OUTPUT" };
-    juce::Slider* trims[] = { &inputTrim, &mix, &outputTrim };
-    for (int i = 0; i < 3; ++i) {
-        auto cell = left.removeFromLeft(rotarySide);
-        if (i < 2)
-            left.removeFromLeft(smallGap);
-        captions.push_back({ trimIds[i], { cell.getX() - 6, cell.getY(), cell.getWidth() + 12, 15 }, 11.0f, true });
-        trims[i]->setTextBoxStyle(juce::Slider::TextBoxBelow, false, cell.getWidth() + 12, 20);
-        trims[i]->setBounds(cell.withTrimmedTop(17).expanded(6, 0));
+    stripModules[2] = strip.removeFromRight(toggleWidth + modulePadding * 2);
+    strip.removeFromRight(moduleGap);
+    stripModules[1] = strip.removeFromRight(toggleWidth * 3 + controlGap * 2 + modulePadding * 2);
+    strip.removeFromRight(moduleGap);
+    stripModules[0] = strip;
+
+    auto trimCells = stripModules[0].reduced(modulePadding, 0);
+    const auto trimWidth = trimCells.getWidth() / 3;
+    const std::pair<const char*, juce::Slider*> trims[] = { { "INPUT", &inputTrim }, { "MIX", &mix }, { "OUTPUT", &outputTrim } };
+    for (const auto& [text, slider] : trims) {
+        const auto cell = trimCells.removeFromLeft(trimWidth);
+        captions.push_back({ text, captionRow.withX(cell.getX()).withWidth(trimWidth), 11.0f, true });
+        slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, trimWidth, readoutRow.getHeight());
+        slider->setBounds(cell.withTop(captionRow.getBottom() + 2).withBottom(readoutRow.getBottom()));
     }
 
-    auto right = strip.removeFromRight(juce::jmin(strip.getWidth() - 16, 760));
-    const auto rowHeight = 28;
-    const auto rowY = strip.getY() + 22;
-    auto row = juce::Rectangle<int>(right.getX(), rowY, right.getWidth(), rowHeight);
-
-    if (tight) {
-        quality.setBounds(row.removeFromRight(118));
-        // Baseline-aligned with the trim knob readouts below INPUT / MIX / OUTPUT.
-        compensationReadout.setBounds(quality.getBounds().withY(strip.getBottom() - 20).withHeight(20).expanded(6, 0));
-    } else {
-        const auto readoutWidth = juce::jlimit(120, 160, row.getWidth() / 4);
-        compensationReadout.setBounds(row.removeFromRight(readoutWidth));
-        row.removeFromRight(smallGap);
-        const auto qualityWidth = juce::jlimit(108, 140, row.getWidth() / 3);
-        quality.setBounds(row.removeFromRight(qualityWidth));
+    auto toggleCells = stripModules[1].reduced(modulePadding, 0);
+    const std::pair<const char*, juce::ToggleButton*> toggles[] = { { "LEVEL", &autoGain }, { "FINISH", &analogFinish }, { "COMPARE", &bypass } };
+    for (const auto& [text, toggle] : toggles) {
+        const auto cell = toggleCells.removeFromLeft(toggleWidth);
+        toggleCells.removeFromLeft(controlGap);
+        captions.push_back({ text, captionRow.withX(cell.getX()).withWidth(toggleWidth), 11.0f, true });
+        toggle->setBounds(controlRow.withX(cell.getX()).withWidth(toggleWidth));
     }
-    row.removeFromRight(smallGap);
-    captions.push_back({ "QUALITY", { quality.getX(), strip.getY(), quality.getWidth(), 15 }, 11.0f, false });
 
-    const auto toggleWidth = juce::jmin(124, (row.getWidth() - smallGap * 2) / 3);
-    bypass.setBounds(row.removeFromRight(toggleWidth));
-    row.removeFromRight(smallGap);
-    analogFinish.setBounds(row.removeFromRight(toggleWidth));
-    row.removeFromRight(smallGap);
-    autoGain.setBounds(row.removeFromRight(toggleWidth));
+    const auto qualityCell = stripModules[2].reduced(modulePadding, 0);
+    captions.push_back({ "QUALITY", captionRow.withX(qualityCell.getX()).withWidth(toggleWidth), 11.0f, true });
+    quality.setBounds(controlRow.withX(qualityCell.getX()).withWidth(toggleWidth));
+    compensationReadout.setBounds(readoutRow.withX(stripModules[2].getX()).withWidth(stripModules[2].getWidth()));
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
@@ -1539,8 +1551,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
     g.setFont(lookAndFeel.titleFont(14.0f, true));
     drawVerticalText(g, juce::String::fromUTF8("陰陽"), seal.getCentre(), 15.0f);
 
-    // Ruled lines as on a mounted scroll: one under the header with a deliberate
-    // break, one over the strip parted by a lozenge.
+    // A ruled line under the header with a deliberate break, as on a mounted scroll.
     {
         const auto rule = palette.antiqueGold.withAlpha(0.55f);
         const auto left = static_cast<float>(headerArea.getX());
@@ -1551,28 +1562,36 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         g.fillRect(left, headerY - 1.0f, 96.0f, 2.0f);
         g.fillRect(left, headerY, gapX - left, 1.0f);
         g.fillRect(gapX + 28.0f, headerY, right - gapX - 28.0f, 1.0f);
-
-        const auto stripY = static_cast<float>(stripArea.getY()) + 2.0f;
-        const auto centreX = (left + right) * 0.5f;
-        g.fillRect(left, stripY, centreX - 40.0f - left, 1.0f);
-        g.fillRect(centreX + 40.0f, stripY, right - centreX - 40.0f, 1.0f);
-        juce::Path lozenge;
-        lozenge.addQuadrilateral(centreX, stripY - 4.0f, centreX + 5.0f, stripY + 0.5f,
-                                 centreX, stripY + 5.0f, centreX - 5.0f, stripY + 0.5f);
-        g.fillPath(lozenge);
     }
 
+    // Strip modules: one surface, one radius, lit from the top left like the knobs.
+    for (std::size_t i = 0; i < stripModules.size(); ++i) {
+        const auto module = stripModules[i].toFloat().reduced(0.5f);
+        g.setColour(palette.slate.brighter(0.08f).withAlpha(0.60f));
+        g.fillRoundedRectangle(module, 8.0f);
+        g.setGradientFill(juce::ColourGradient(palette.yangPaper.withAlpha(0.45f),
+                                               module.getTopLeft(), palette.ink.withAlpha(0.30f),
+                                               module.getBottomRight(), false));
+        g.drawRoundedRectangle(module, 8.0f, 1.0f);
+    }
+    g.setFont(lookAndFeel.captionFont(12.5f, true));
+    for (const auto* toggle : { &autoGain, &analogFinish, &bypass }) {
+        const auto on = toggle->getToggleState();
+        g.setColour(on ? palette.porcelain : palette.muted);
+        g.drawText(on ? "ON" : "OFF", toggle->getBounds().withY(compensationReadout.getY())
+                                            .withHeight(compensationReadout.getHeight()),
+                   juce::Justification::centred, false);
+    }
 
     // Central taiji emblem between the two macros. This is the live balance
     // seal; the watermark is its larger, structural echo.
     if (!yinMacro.getBounds().isEmpty()) {
-        const auto emblem = emblemBounds();
+        const auto emblem = emblemArea;
         const auto side = emblem.getWidth();
         // Geon-gon-gam-ri, laid out as on the Taegukgi: geon upper left, gam
         // upper right, ri lower left, gon lower right, each turned to face the
-        // centre. The stage corners carry them as a faint frame for the whole
-        // instrument and the emblem carries them small, so the taiji at the
-        // centre reads as the heart of one composition.
+        // centre. The stage corners carry them as a frame for the whole
+        // instrument, so the taiji at the centre reads as the heart of it.
         struct Gwae { const char* bits; float angle; }; // angle in turns of pi, clockwise from up
         static const Gwae gwae[4] = { { "111", -0.25f }, { "010", 0.25f },
                                       { "000", 0.75f }, { "101", -0.75f } };
@@ -1625,38 +1644,61 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
             }
         }
 
-        // A soft aura lifts the emblem off the stage like a lit altar piece.
-        juce::ColourGradient aura(palette.antiqueGold.withAlpha(0.22f), emblem.getCentreX(), emblem.getCentreY(),
-                                  palette.antiqueGold.withAlpha(0.0f), emblem.getCentreX() + side * 1.05f,
-                                  emblem.getCentreY(), true);
+        // A soft aura and a cast shadow lift the emblem off the stage.
+        const auto centre = emblem.getCentre();
+        juce::ColourGradient aura(palette.antiqueGold.withAlpha(0.26f), centre.x, centre.y,
+                                  palette.antiqueGold.withAlpha(0.0f), centre.x + side * 0.66f, centre.y, true);
         g.setGradientFill(aura);
-        g.fillEllipse(emblem.expanded(side * 0.55f));
+        g.fillEllipse(emblem.expanded(side * 0.16f));
+        juce::Path disc;
+        disc.addEllipse(emblem);
+        juce::DropShadow(palette.ink.withAlpha(0.45f), juce::roundToInt(side * 0.07f),
+                         { juce::roundToInt(side * 0.02f), juce::roundToInt(side * 0.035f) }).drawForPath(g, disc);
 
         const auto balance = static_cast<float>(audibleYang() - yinMacro.getValue());
-        drawTaiji(g, emblem, balance * juce::MathConstants<float>::pi * 0.5f, palette,
+        const auto turn = balance * juce::MathConstants<float>::halfPi;
+        drawTaiji(g, emblem, turn, palette,
                  static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
+        g.setGradientFill(juce::ColourGradient(palette.antiqueGold.brighter(0.9f), emblem.getTopLeft(),
+                                               palette.antiqueGold.darker(0.75f), emblem.getBottomRight(), false));
+        g.drawEllipse(emblem.reduced(1.0f), 2.0f);
 
-        const auto ringRadius = emblem.getWidth() * 0.70f;
-        for (const auto& item : gwae) {
-            const auto a = item.angle * juce::MathConstants<float>::pi;
-            const auto pos = emblem.getCentre() + juce::Point<float>(std::sin(a), -std::cos(a)) * ringRadius;
-            g.setColour(palette.porcelain.withAlpha(0.85f));
-            g.fillPath(trigramGlyph(emblem.getWidth() * 0.075f, item.bits),
-                       juce::AffineTransform::rotation(a).translated(pos));
-        }
+        // Balance gauge over the top half: the marker turns exactly as far as the taiji does.
+        const auto gaugeRadius = side * 0.535f;
+        const auto arc = [&](float from, float to, juce::Colour colour, float width) {
+            juce::Path path;
+            path.addCentredArc(centre.x, centre.y, gaugeRadius, gaugeRadius, 0.0f, from, to, true);
+            g.setColour(colour);
+            g.strokePath(path, juce::PathStrokeType(width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        arc(-juce::MathConstants<float>::halfPi, 0.0f, palette.yinTrack, 3.0f);
+        arc(0.0f, juce::MathConstants<float>::halfPi, palette.yangTrack, 3.0f);
+        const auto lean = balance < 0.0f ? palette.yinTint : palette.yangTint;
+        if (std::abs(balance) > 0.005f)
+            arc(juce::jmin(0.0f, turn), juce::jmax(0.0f, turn), lean, 4.0f);
+        const auto marker = centre + juce::Point<float>(std::sin(turn), -std::cos(turn)) * gaugeRadius;
+        g.setColour(palette.porcelain);
+        g.fillEllipse(juce::Rectangle<float>(10.0f, 10.0f).withCentre(marker));
+        g.setColour(palette.slate);
+        g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre(marker));
 
-        g.setColour(palette.muted.withAlpha(0.7f));
+        g.setColour(palette.muted);
         g.setFont(lookAndFeel.captionFont(11.0f, true));
-        g.drawFittedText("BALANCE", balanceCaptionArea(), juce::Justification::centred, 1);
+        g.drawFittedText("BALANCE", balanceArea, juce::Justification::centred, 1);
+        g.setColour(bypass.getToggleState() || std::abs(balance) < 0.005f ? palette.porcelain : lean);
+        g.setFont(lookAndFeel.captionFont(20.0f, true));
+        g.drawFittedText(balanceText(), balanceValueArea, juce::Justification::centred, 1);
 
-        // Shared dB scale between the two meters, on the meters' own mapping.
-        g.setFont(lookAndFeel.captionFont(10.0f, false));
+        // Each meter carries its dB scale on the outer side only, on its own mapping.
+        g.setColour(palette.muted);
+        g.setFont(lookAndFeel.captionFont(11.0f, false));
         for (const auto db : { 0, -12, -24, -36, -48, -60 }) {
             const auto y = static_cast<float>(inputMeter.getY()) + inputMeter.yForDb(static_cast<float>(db));
-            g.drawText(juce::String(db),
-                       juce::Rectangle<float>(static_cast<float>(inputMeter.getRight()), y - 7.0f,
-                                              static_cast<float>(outputMeter.getX() - inputMeter.getRight()), 14.0f),
-                       juce::Justification::centred, false);
+            const auto row = juce::Rectangle<float>(0.0f, y - 7.0f, 28.0f, 14.0f);
+            g.drawText(juce::String(db), row.withRightX(static_cast<float>(inputMeter.getX()) - 3.0f),
+                       juce::Justification::centredRight, false);
+            g.drawText(juce::String(db), row.withX(static_cast<float>(outputMeter.getRight()) + 3.0f),
+                       juce::Justification::centredLeft, false);
         }
     }
 

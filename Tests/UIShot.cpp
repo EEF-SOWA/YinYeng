@@ -13,6 +13,7 @@ struct Shot {
     const char* suffix;
     int width;
     int height;
+    float scale = 1.0f;
 };
 
 juce::Component* findByIdRecursive(juce::Component& root, const juce::String& id) {
@@ -45,7 +46,7 @@ bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
         return false;
     }
     skin->setSelectedId(skinId, juce::sendNotificationSync);
-    const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
+    const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, shot.scale);
     const auto output = directory.getChildFile(stem + "-" + shot.suffix + ".png");
     output.deleteFile();
     juce::FileOutputStream stream(output);
@@ -69,9 +70,10 @@ int main(int argc, char** argv) {
     processor->setRateAndBufferSizeDetails(48000.0, 512);
     processor->prepareToPlay(48000.0, 512);
 
-    const std::array<Shot, 3> shots { Shot { "min", 820, 560 },
+    const std::array<Shot, 4> shots { Shot { "min", 820, 560 },
                                       Shot { "default", 820, 560 },
-                                      Shot { "max", 1180, 760 } };
+                                      Shot { "max", 1180, 760 },
+                                      Shot { "150pct", 820, 560, 1.5f } };
     for (const auto& shot : shots)
         if (!renderShot(*processor, directory, "yinyeng-ui", shot))
             return 1;
@@ -81,6 +83,11 @@ int main(int argc, char** argv) {
         if (!renderShot(*processor, directory, juce::String("yinyeng-skin-") + skinNames[index],
                         Shot { "default", 820, 560 }, static_cast<int>(index) + 1))
             return 1;
+
+    // The README image: a factory preset, so the macros and the balance gauge show a working state.
+    processor->setCurrentProgram(1);
+    if (!renderShot(*processor, directory, "yinyeng-ui", Shot { "preset", 820, 560 }))
+        return 1;
 
     processor->releaseResources();
     return 0;
