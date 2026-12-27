@@ -44,7 +44,7 @@ jobs:
           stage=YinYeng-Windows-x64
           mkdir "$stage"
           cp -R "build/YinYeng_artefacts/Release/VST3/YinYeng.vst3" "build/YinYeng_artefacts/Release/Standalone/YinYeng.exe" "$stage/"
-          cp LICENSE docs/INSTALL.txt "$stage/"
+          cp LICENSE THIRD_PARTY_NOTICES.md docs/INSTALL.txt "$stage/"
           7z a -tzip "$stage.zip" "$stage"
 
       - name: Upload to release

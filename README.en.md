@@ -124,7 +124,7 @@ see [LICENSE](LICENSE). JUCE 8 is used under AGPLv3. See
 
 - Local builds are ad-hoc signed only: no Apple Developer ID, no notarization.
 - macOS 11 is the declared minimum. The checks above ran on macOS 15 only.
-- The editor relies on macOS system fonts, so Windows shows substitute fonts. The
-  Windows build is untested.
+- The Windows build is untested. The editor font is bundled; characters outside
+  the bundled subset use a system fallback font.
 - Skin choice is per editor window and is not saved with the session.
 - AAX is not included.

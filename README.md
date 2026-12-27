@@ -108,6 +108,6 @@ YinYeng은 GNU Affero General Public License v3.0(AGPLv3) 라이선스를 따릅
 
 - 로컬 빌드는 ad-hoc 서명만 적용되어 있으며, Apple Developer ID 서명이나 공증(notarization)은 없습니다.
 - 명시된 최소 지원 버전은 macOS 11이지만, 위 검증은 macOS 15에서만 수행되었습니다.
-- 에디터가 macOS 시스템 폰트에 의존하므로 Windows에서는 대체 폰트로 표시됩니다. Windows 빌드는 테스트하지 않았습니다.
+- Windows 빌드는 테스트하지 않았습니다. 에디터 폰트는 플러그인에 포함되어 있으며, 포함된 글자 외의 문자는 시스템 대체 폰트로 표시됩니다.
 - 스킨 선택은 에디터 창별로 적용되며 세션에 저장되지 않습니다.
 - AAX는 포함되지 않습니다.
