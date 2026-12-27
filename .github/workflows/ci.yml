@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   plugin-ci:
-    uses: EEF-SOWA/eon-ci/.github/workflows/reusable-ci.yml@21c1cb53fca1c35a0af3aa598ff0aa6ec2840b6d
+    uses: EEF-SOWA/eon-ci/.github/workflows/reusable-ci.yml@2312f839d30ce7bb128e4f741443110cd1d6bfaa
     with:
       product_name: "YinYeng"
       plugin_target: YinYeng
