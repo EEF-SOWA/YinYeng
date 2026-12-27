@@ -616,7 +616,7 @@ Expected: all core targets build with no warnings from project sources and every
 Run:
 
 ```bash
-ln -sfn '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng' /tmp/YinYengDev
+ln -sfn "$HOME/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng" /tmp/YinYengDev
 cmake -S /tmp/YinYengDev -B /tmp/YinYengDev-build-plugin-clean -DYINYENG_BUILD_PLUGIN=ON -DYINYENG_BUILD_TESTS=ON
 cmake --build /tmp/YinYengDev-build-plugin-clean --parallel 4
 ```

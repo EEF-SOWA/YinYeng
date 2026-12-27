@@ -9,7 +9,7 @@ or installed-host result.
 
 - Out-of-tree arm64 Release, WDF enabled, plug-in enabled:
   `/private/tmp/yinyeng-dsp-plan-20260929`.
-- The local JUCE source was `/Users/sungha/JUCE`. The pinned chowdsp_wdf
+- The local JUCE source was `~/JUCE`. The pinned chowdsp_wdf
   source was reused from `build-uad-ref/_deps/chowdsp_wdf-src`; vendored
   eon_dsp revision was `41f2b23c51ca7525d4dea734471fe266c17a855b`.
 - CMake voicing defaults include `CIRCUIT_BLEND=0.35`,
@@ -102,7 +102,7 @@ not been measured and the pin had to be re-established rather than assumed.
 Six plug-in-enabled Release builds were configured from the same source with
 only `-DYINYENG_CIRCUIT_BLEND` varying; every other voicing value matched the
 shipped cache (`FUND_COMP=1.0`, `ODD_TOPOLOGY=0`, `COMP_SCALE=0.95`,
-`COMP_TAPER=1.1`, `TRIODE_TRIM=0.55`, WDF on). Local JUCE was `/Users/sungha/JUCE`
+`COMP_TAPER=1.1`, `TRIODE_TRIM=0.55`, WDF on). Local JUCE was `~/JUCE`
 and the pinned `chowdsp_wdf` source was reused from
 `build-uad-ref/_deps/chowdsp_wdf-src`; vendored eon_dsp stayed at
 `41f2b23c51ca7525d4dea734471fe266c17a855b`.

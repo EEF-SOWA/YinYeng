@@ -1,238 +1,238 @@
-argv: ['ctest', '--test-dir', '/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build', '--output-on-failure']
+argv: ['ctest', '--test-dir', '~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build', '--output-on-failure']
 status: FAIL
 reason: command exited 8
 stdout:
-Test project /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build
+Test project ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build
     Start 1: YinYengQualityFixtureTests
 1/9 Test #1: YinYengQualityFixtureTests .......   Passed    0.40 sec
     Start 2: YinYengDSPTests
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengDSPTests
 2/9 Test #2: YinYengDSPTests ..................***Not Run   0.00 sec
     Start 3: YinYengLevelMatcherTests
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengLevelMatcherTests
 3/9 Test #3: YinYengLevelMatcherTests .........***Not Run   0.00 sec
     Start 4: YinYengFactoryPresetTests
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengFactoryPresetTests
 4/9 Test #4: YinYengFactoryPresetTests ........***Not Run   0.00 sec
     Start 5: YinYengPresetRenderTests
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPresetRenderTests
 5/9 Test #5: YinYengPresetRenderTests .........***Not Run   0.00 sec
     Start 6: YinYengPluginTests
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengPluginTests
 6/9 Test #6: YinYengPluginTests ...............***Not Run   0.00 sec
     Start 7: YinYengEditorContractTests
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengEditorContractTests
 7/9 Test #7: YinYengEditorContractTests .......***Not Run   0.00 sec
     Start 8: YinYengUIShot
-Could not find executable /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
+Could not find executable ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
 Looked in the following places:
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
-/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
-Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Release/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Debug/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/MinSizeRel/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/RelWithDebInfo/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Deployment/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
+~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/Development/YinYengUIShot
 8/9 Test #8: YinYengUIShot ....................***Not Run   0.00 sec
     Start 9: YinYengVST3Manifest
 9/9 Test #9: YinYengVST3Manifest ..............***Failed    0.01 sec
-CMake Error at /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/Tests/VerifyVST3Manifest.cmake:7 (message):
-  VST3 manifest is missing: /Users/sungha/Desktop/EON LLM wiki/EON Audio
+CMake Error at ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/Tests/VerifyVST3Manifest.cmake:7 (message):
+  VST3 manifest is missing: ~/Desktop/EON LLM wiki/EON Audio
   Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYeng_artefacts/Release/VST3/YinYeng.vst3/Contents/Resources/moduleinfo.json
 
 
@@ -253,12 +253,12 @@ The following tests FAILED:
 	  9 - YinYengVST3Manifest (Failed)
 
 stderr:
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
-Unable to find executable: /Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengDSPTests
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengLevelMatcherTests
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengFactoryPresetTests
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPresetRenderTests
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengPluginTests
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengEditorContractTests
+Unable to find executable: ~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengUIShot
 Errors while running CTest
 

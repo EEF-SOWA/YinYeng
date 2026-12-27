@@ -12,7 +12,7 @@
   "product_kind": "effect",
   "protocol_version": 1,
   "ready": true,
-  "renderer": "/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengQualityRender",
+  "renderer": "~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengQualityRender",
   "sample_rates": [
     44100,
     48000,

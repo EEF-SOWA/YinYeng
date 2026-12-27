@@ -1,7 +1,7 @@
 # YinYeng sound-quality review
 
 Date: 2026-11-11
-Renderer: `/private/tmp/claude-501/-Users-sungha-dev/3a024f16-9f9c-46a1-85ee-ac5ad3ba4909/scratchpad/render-baseline`
+Renderer: `/private/tmp/claude-501/<session>/scratchpad/render-baseline`
 Configuration: 4d9f5bf, knee 0.02 fixed
 
 ## Evidence boundary

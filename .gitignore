@@ -43,3 +43,6 @@ build*/
 
 # Rust port build output
 rust/target/
+
+# Internal agent memory
+.workbuddy-ai/

@@ -15,7 +15,7 @@ Build root: `/private/tmp/yinyeng-current-baseline.4xJ1TF` (Release/Ninja, WDF e
 - Python quality tests: 56/56 passed with `PYTHONPATH=quality:quality/tests python3 -m unittest discover -s quality/tests -p 'test_*.py'`.
 - Quality-order gate: 10 kHz Yin/Yang/Balanced median folded-harmonic values were Eco `-81.59 dB`, Normal `-98.61 dB`, High `-97.73 dB`. It requires Normal to improve by at least `12 dB` over Eco and High to remain within `1 dB` of Normal.
 - AQG: PASSED. Output peak `0.97903842`; YIN odd dominance `10.513407`; YANG even dominance `281.05207`; harmonic growth quiet/medium/loud `0.0017578966 / 0.010571465 / 0.090139712`; transient attack peak ratio `0.99177453`; transient density/sustain `0.80526584`; low-bass `0.13559532`; presence `0.42136489`.
-- Strict pluginval: exact VST3 and installed AU both SUCCESS, strictness 10, seed 9132026, sample rates 44100/48000/96000 Hz, block sizes 64/128/256/512/1024. Executable: `/Users/sungha/tools/pluginval/pluginval.app/Contents/MacOS/pluginval`.
+- Strict pluginval: exact VST3 and installed AU both SUCCESS, strictness 10, seed 9132026, sample rates 44100/48000/96000 Hz, block sizes 64/128/256/512/1024. Executable: `~/tools/pluginval/pluginval.app/Contents/MacOS/pluginval`.
 - AU validation after installation: `auval -v aufx Yy01 Eons` passed; `AU VALIDATION SUCCEEDED`, including 9 parameters and render tests.
 - VST3 signature: `codesign --verify --deep --strict` passed on the current build and installed bundle.
 
@@ -40,7 +40,7 @@ Interpretation: all-stage FIR plus a 35% WDF blend is a credible quality candida
 - The current VST3 and AU were installed after validation. The existing Live session was not force-restarted; instead, the Browser was filtered to VST3 and a second YinYeng device was loaded on the `03 audio` track. The Live process then showed the exact current VST3 path in `lsof`. The pre-existing first device still points to the recoverable old AU backup and is not used as the candidate evidence.
 - Installed VST3 inner executable SHA256: `6b9a6ee3c4610b4288badc7422e07a43a432d8129753d5b7f1bed5843aee4bdf`.
 - Installed AU inner executable SHA256: `e931d48cb2e799c9cc933d88f7dff3fc964f4f01fd6146b5189921cebecc06e9`.
-- Exact VST3 load evidence: `/Users/sungha/Library/Audio/Plug-Ins/VST3/YinYeng.vst3/Contents/MacOS/YinYeng` appeared in the running Live process after the VST3-only browser load.
+- Exact VST3 load evidence: `~/Library/Audio/Plug-Ins/VST3/YinYeng.vst3/Contents/MacOS/YinYeng` appeared in the running Live process after the VST3-only browser load.
 - Audio device: Audient iD14 via CoreAudio.
 - Host sample rate: 48,000 Hz.
 - Host buffer: 256 samples.

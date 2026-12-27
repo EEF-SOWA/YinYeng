@@ -173,5 +173,5 @@ APVTS에 없는 DSP 전용 필드를 무시하므로, 그런 스위치를 쓸 �
 - `docs/validation/2026-09-22-fir-oversampling/REPORT.md`
 - `docs/validation/2026-09-22-circuit-network/REPORT.md`
 - `docs/validation/2026-09-22-eon-dsp-core-adoption/REPORT.md`
-- `/Users/sungha/Documents/Codex/audio-knowledge/validation/validation-gates.md`
-- `/Users/sungha/Documents/Codex/audio-knowledge/sound-craft/README.md`
+- `~/Documents/Codex/audio-knowledge/validation/validation-gates.md`
+- `~/Documents/Codex/audio-knowledge/sound-craft/README.md`

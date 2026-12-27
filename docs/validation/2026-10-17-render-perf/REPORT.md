@@ -6,7 +6,7 @@ v0.1.6-yinyeng1 mirrored HalfBand2x) plus the follow-up that stops the mono
 path from supplying drift to the idle engine. Reference build: 734d937.
 
 Build: Release, Universal 2, YINYENG_BUILD_PLUGIN=ON, Apple clang 16.0.0,
-JUCE from /Users/sungha/JUCE. eon-platform 562ce67 (v0.1.6-yinyeng1,
+JUCE from ~/JUCE. eon-platform 562ce67 (v0.1.6-yinyeng1,
 PR eefsowa-source/eon-platform#1 to merge it into main).
 
 ## Bit-identity

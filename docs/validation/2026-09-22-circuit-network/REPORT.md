@@ -45,7 +45,7 @@
 - Audio: Audient iD14, 48.0 kHz, 256 samples
 - Latency: input 8.58 ms, output 8.35 ms, overall 16.9 ms
 - 현재 설치본 VST3를 Live 브라우저에서 새 오디오 트랙에 실제 `YinYeng` device로 로드: **PASS**.
-- Live PID 91671의 실행 이미지 매핑에서 새 VST3 경로를 확인: `/Users/sungha/Library/Audio/Plug-Ins/VST3/YinYeng.vst3/Contents/MacOS/YinYeng`.
+- Live PID 91671의 실행 이미지 매핑에서 새 VST3 경로를 확인: `~/Library/Audio/Plug-Ins/VST3/YinYeng.vst3/Contents/MacOS/YinYeng`.
 - Device panel에서 9개 파라미터가 표시됨: Mix, Yin, Yang, Input, Quality, Bypass, Output, Analog Finish, Auto Gain.
 - 새 장치의 기본 상태에서 `Analog Finish=On`과 9개 파라미터가 Live accessibility state에 표시됨: **PASS**.
 - 관찰 시 Performance Impact Meter: 12–14%. 이는 현재 세트의 순간 미터이며, 장시간 CPU/dropout 시험이나 렌더 증거가 아니다.

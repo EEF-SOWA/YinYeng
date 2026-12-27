@@ -1,7 +1,7 @@
 # YinYeng sound-quality review
 
 Date: 2026-11-12
-Renderer: `/private/tmp/claude-501/-Users-sungha-dev/3a024f16-9f9c-46a1-85ee-ac5ad3ba4909/scratchpad/render-knee`
+Renderer: `/private/tmp/claude-501/<session>/scratchpad/render-knee`
 Configuration: program-following knee
 
 ## Evidence boundary

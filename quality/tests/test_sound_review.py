@@ -112,12 +112,12 @@ class SoundReviewTests(unittest.TestCase):
 
     def test_real_source_spec_preserves_paths_with_spaces(self) -> None:
         parsed = sound_review.parse_real_source_spec(
-            "full-mix|45.5|12|/Users/example/Music/My Song.wav"
+            "full-mix|45.5|12|/tmp/example/Music/My Song.wav"
         )
         self.assertEqual(parsed.label, "full-mix")
         self.assertEqual(parsed.start_seconds, 45.5)
         self.assertEqual(parsed.duration_seconds, 12.0)
-        self.assertEqual(parsed.path, Path("/Users/example/Music/My Song.wav"))
+        self.assertEqual(parsed.path, Path("/tmp/example/Music/My Song.wav"))
 
     def test_stereo_loudness_match_uses_all_channels(self) -> None:
         dry = [[0.5, -0.5] * 64, [0.25, -0.25] * 64]

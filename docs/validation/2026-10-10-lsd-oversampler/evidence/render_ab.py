@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent / "ab"
 ROOT.mkdir(exist_ok=True)
 RENDERERS = {
-    "lsd": "/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/build/YinYengQualityRender",
+    "lsd": str(Path(__file__).resolve().parents[4] / "build/YinYengQualityRender"),
     "kaiser": "/tmp/yy-kaiser/YinYengQualityRender",
 }
 COMMON = ["--block-pattern", "64,127,256", "--input-db", "0", "--mix", "1",

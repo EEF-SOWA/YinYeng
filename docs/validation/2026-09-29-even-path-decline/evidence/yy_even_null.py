@@ -20,8 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 def read_mono(path):
     """Read the renderer's 32-bit float WAV through the repo's own reader."""
-    repo_quality = Path("/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/"
-                        "Yin&Yeng/quality")
+    repo_quality = Path(__file__).resolve().parents[4] / "quality"
     if str(repo_quality) not in sys.path:
         sys.path.insert(0, str(repo_quality))
     from sound_review import _read_mono

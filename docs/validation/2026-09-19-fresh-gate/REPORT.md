@@ -12,7 +12,7 @@ fix committed as `d797c40`.
   `/private/tmp/yinyeng-fresh-gate` (ampersand-free, per TEST_REPORT.md
   VST3 post-processing constraint), Ninja, `CMAKE_BUILD_TYPE=Release`,
   `YINYENG_BUILD_PLUGIN=ON`, `YINYENG_BUILD_TESTS=ON`.
-- JUCE: local `/Users/sungha/JUCE` (9.0.2). NOTE: previous evidence used
+- JUCE: local `~/JUCE` (9.0.2). NOTE: previous evidence used
   JUCE 8.0.14; this is the first gate on JUCE 9.0.2.
 - Build: exit 0.
 

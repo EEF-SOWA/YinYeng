@@ -6,7 +6,7 @@
 
 ## What "updated eon dsp" actually is
 
-The shared core lives at `/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/eon_dsp`. `main` was at `c8e71f3` ("test: harden eon dsp core contracts"); the newer work sat on `fix/eon-dsp-core-correctness` at `bcd4e62`, 15 commits ahead and branched from the same base `49471fd`. Its own CTest passed 2/2 before adoption.
+The shared core lives at `~/Desktop/EON LLM wiki/EON Audio Plugin/eon_dsp`. `main` was at `c8e71f3` ("test: harden eon dsp core contracts"); the newer work sat on `fix/eon-dsp-core-correctness` at `bcd4e62`, 15 commits ahead and branched from the same base `49471fd`. Its own CTest passed 2/2 before adoption.
 
 The two lineages are **not ordered**. `main` had independently changed eight files, and in one of them it was ahead of the fix branch:
 

@@ -48,11 +48,11 @@
   - At other levels the balance shifts, and music adds intermodulation (IMD).
   - Odd n gives odd functions and even n gives even functions, so the family maps directly onto YIN and YANG [https://www.kvraudio.com/forum/viewtopic.php?t=70372; Squinky docs, snippet only].
   - Aliasing is bounded: the output bandwidth is N·f.
-  - YinYeng history: driven raw Chebyshev linear terms once cancelled the fundamental at medium level. That was fixed in Phase 1 (/Users/sungha/dev/YinYeng/docs/harmonic-engine-v2/PROGRESS.md).
+  - YinYeng history: driven raw Chebyshev linear terms once cancelled the fundamental at medium level. That was fixed in Phase 1 (~/dev/YinYeng/docs/harmonic-engine-v2/PROGRESS.md).
   - Inference: envelope-normalised Chebyshev, y = A·Σ c_n T_n(x/A) with A a sign-blind peak follower, would give level-independent ratios. It needs a clamp when x/A > 1.
 - **Asymmetric or biased curves.**
   - A square-law term αx² adds only H2 on a sine, plus DC [https://ccrma.stanford.edu/~jos/pasp/Enhancing_Even_Harmonics.html].
-  - Prior local work found that any bias rectifies into DC, measured at -0.13 to -0.43 on a biased tanh, so a DC blocker is mandatory. It also found the blocker corner matters: 5 Hz rather than 18 Hz to protect the low end (/Users/sungha/dev/audio/knowledge/dsp-patterns/asymmetric-saturation-dc-and-adaa-decision.md).
+  - Prior local work found that any bias rectifies into DC, measured at -0.13 to -0.43 on a biased tanh, so a DC blocker is mandatory. It also found the blocker corner matters: 5 Hz rather than 18 Hz to protect the low end (~/dev/audio/knowledge/dsp-patterns/asymmetric-saturation-dc-and-adaa-decision.md).
 - **Pure-even generators.**
   - |x| has a kink. On a sine its even harmonics decay only about as 1/n², so it is bright, aliases badly and sounds octave-up [https://www.airwindows.com/guitar-full-wave-rectification/, snippet only].
   - x² is pure H2.
@@ -73,7 +73,7 @@
   - Push-pull cancels even orders, so push-pull = odd projection ½[g(x) - g(-x)]. Single-ended stages are dominated by H2 [r-type.org, sound-au.com snippets; Macak & Schimmel DAFx-11 https://www.dafx.de/paper-archive/2011/Papers/05_e.pdf].
   - YIN fit: the odd part of the Koren curve. YANG fit: the even part of the biased Koren curve, using the §1 recipe.
   - Grid current and blocking or bias shift are asymmetric on transients. Use them only through projection, or as a symmetric "sag", meaning a gain drop from a sign-blind envelope.
-  - YinYeng already does the projected version. Its grid-bias memory (1.5/140 ms, depth 0.30) feeds an exact odd projection ½[tanh(k(x+b)) - tanh(k(b-x))] (/Users/sungha/dev/YinYeng/Source/DSP/HarmonicEngine.cpp:740-797).
+  - YinYeng already does the projected version. Its grid-bias memory (1.5/140 ms, depth 0.30) feeds an exact odd projection ½[tanh(k(x+b)) - tanh(k(b-x))] (~/dev/YinYeng/Source/DSP/HarmonicEngine.cpp:740-797).
   - The YANG bias follower scales the circuit drive gain rather than adding an offset, so it stays even (HarmonicEngine.cpp:937-971).
 - **Survey.** Pakarinen & Yeh 2009, "A Review of Digital Techniques for Modeling Vacuum-Tube Guitar Amplifiers", Computer Music Journal 33(2):85-100 [https://muse.jhu.edu/article/266412].
 
@@ -87,7 +87,7 @@
 - **Physics.** Flux ∝ ∫v dt, so bass saturates first. Holters & Zölzer DAFx-16 put JA in time-domain ODE form: at 100 Hz the core saturates strongly, at 1 kHz it is nearly linear [https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2017/10/Holters_jamodel_DAFx16.pdf].
 - **Measurements.** Hysteresis distortion appears only below about 150 Hz (Macak & Schimmel DAFx-11). De Paiva et al., EURASIP 2011, report below 100 Hz and below 30 Hz for two units [https://www.researchgate.net/publication/220057543, summary only].
 - **Fit.** YIN, because symmetric hysteresis is half-wave symmetric.
-- **Local reference.** Fullteq's transformer hysteresis covers pitch-tracked loop width, a separate HF iron-loss path, and band-linked core drive (/Users/sungha/dev/audio/knowledge/dsp-patterns/pultec-turnover-and-iron-core-hysteresis.md).
+- **Local reference.** Fullteq's transformer hysteresis covers pitch-tracked loop width, a separate HF iron-loss path, and band-linked core drive (~/dev/audio/knowledge/dsp-patterns/pultec-turnover-and-iron-core-hysteresis.md).
 
 ### 2.5 Tape (Chowdhury, "Real-time physical modelling for analog tape machines", DAFx-19)
 - **Hysteresis core.** dM/dH = [(1-c)δM(Man-M)] / [(1-c)δS·k - α(Man-M)] + c·dMan/dH, with Man = Ms·L((H+αM)/a) and L the Langevin function.
@@ -105,7 +105,7 @@
   2. Level-dependent HF self-erasure. Gap loss does not depend on level [u-he Satin guide, https://u-he.com/products/satin/].
   3. HF saturating earlier than mids, effectively adaptive bias [https://en.wikipedia.org/wiki/Adaptive_biasing].
 - **Cost.** A port runs the hysteresis 4-9 times per sample [https://github.com/jmdeejay/AnalogTapeModel].
-- **Licence.** AnalogTapeModel is GPL-3.0 (1465 stars). Reimplement from the paper, not the code. The local Silk repo (Rust JA tape, /Users/sungha/dev/silk) is a clean in-house reference.
+- **Licence.** AnalogTapeModel is GPL-3.0 (1465 stars). Reimplement from the paper, not the code. The local Silk repo (Rust JA tape, ~/dev/silk) is a clean in-house reference.
 - **Parity caveat.** JA is sign-equivariant from the zero state. Remanence left after an asymmetric transient produces transient even content. A slow demagnetising leak of M toward 0 bounds it.
 
 ### 2.6 Dynamic / program-dependent saturation

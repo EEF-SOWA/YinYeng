@@ -1,7 +1,7 @@
 # YinYeng sound-quality review
 
 Date: 2026-09-08
-Renderer: `/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengQualityRender`
+Renderer: `~/Desktop/EON LLM wiki/EON Audio Plugin/Yin&Yeng/.worktrees/reaper-dsp-lab/build/YinYengQualityRender`
 Configuration: baseline 0cf58b9 renderer 12ffc824 worktree d3e598b
 
 ## Evidence boundary
