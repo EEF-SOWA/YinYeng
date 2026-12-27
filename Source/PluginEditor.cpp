@@ -61,6 +61,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     presetBrowser.setTitle("Preset browser");
     presetBrowser.setTooltip("Factory presets grouped by source, plus your saved user presets under USER.");
     presetBrowser.setWantsKeyboardFocus(true);
+    presetBrowser.setTextWhenNothingSelected("SELECT PRESET");
     addAndMakeVisible(presetBrowser);
     buildPresetBrowser();
     seenUserPresetGeneration = processor.getUserPresetListGeneration();
@@ -98,7 +99,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     addAndMakeVisible(bypass);
 
     punish.setComponentID(yinyeng::params::kPunish);
-    punish.setButtonText(juce::String::fromUTF8("逆鱗"));
+    punish.setButtonText("PUNISH");
     punish.setTitle(juce::String::fromUTF8("역린 (Punish)"));
     punish.setTooltip(juce::String::fromUTF8("역린 · PUNISH - drives the harmonic stage 12 dB harder and takes it back off the "
                                              "generated colour, so the dry signal and Auto Gain level stay put."));
@@ -146,12 +147,14 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     outputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yangTint);
     deltaReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().muted);
 
-    for (auto* toggle : { &autoGain, &analogFinish, &bypass })
-        toggle->onClick = [this, toggle] { // also fires for host and preset changes, but not on hover
-            repaint(stripArea);
-            if (toggle == &bypass)
-                repaintEmblem();
-        };
+    bypass.onClick = [this] { repaintEmblem(); }; // also fires for host and preset changes, but not on hover
+
+    // Tab follows the signal path, then the header.
+    juce::Component* const focusOrder[] = { &yinMacro, &yangMacro, &linkKnob, &inputTrim, &mix, &outputTrim, &punish,
+                                            &analogFinish, &autoGain, &bypass, &quality, &presetBrowser, &savePreset, &skinSelector };
+    int focusIndex = 0;
+    for (auto* control : focusOrder)
+        control->setExplicitFocusOrder(++focusIndex);
 
     auto& state = processor.parameters;
     yinAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kYin, yinMacro);
@@ -558,14 +561,14 @@ void YinYengAudioProcessorEditor::resized() {
     content.removeFromBottom(content.getHeight() * fieldOverhangPercent / 100);
     stageArea = content;
 
-    // One width for every toggle in the editor: header, centre and strip.
+    // One width for every toggle in the editor, and for QUALITY beside them in the header.
     const auto toggleWidth = juce::jlimit(toggleMinWidth, toggleMaxWidth, headerArea.getWidth() * togglePermille / 1000);
     layoutHeader(toggleWidth);
     layoutStage(toggleWidth);
     layoutStrip(toggleWidth);
 }
 
-// Title on the left, preset and editor-only skin selectors on the right.
+// Title on the left; quality, preset and editor-only skin selectors on the right.
 void YinYengAudioProcessorEditor::layoutHeader(int toggleWidth) {
     auto header = headerArea;
     auto controlsArea = header.removeFromRight(juce::jmin(selectorsMaxWidth, header.getWidth() - wordmarkWidth - toggleWidth - space12));
@@ -581,9 +584,8 @@ void YinYengAudioProcessorEditor::layoutHeader(int toggleWidth) {
     skinSelector.setBounds(skinArea.withY(selectorY).withHeight(controlHeight));
     captions.push_back({ "PRESET", { controlsArea.getX(), captionY, controlsArea.getWidth(), captionHeight }, textCaption, false });
     captions.push_back({ "SKIN", { skinArea.getX(), captionY, skinArea.getWidth(), captionHeight }, textCaption, false });
-    // 역린 sits in the header gap left of PRESET; the 820 px toggle strip has no room for a fourth pill.
-    punish.setBounds(controlsArea.getX() - space12 - toggleWidth, selectorY, toggleWidth, controlHeight);
-    captions.push_back({ "PUNISH", { punish.getX(), captionY, punish.getWidth(), captionHeight }, textCaption, false });
+    quality.setBounds(controlsArea.getX() - space12 - toggleWidth, selectorY, toggleWidth, controlHeight);
+    captions.push_back({ "QUALITY", { quality.getX(), captionY, quality.getWidth(), captionHeight }, textCaption, false });
 }
 
 // The balance emblem is the hero, flanked by the meters and then the two macros.
@@ -637,7 +639,7 @@ void YinYengAudioProcessorEditor::layoutStage(int toggleWidth) {
     captions.push_back({ "OUT", { outputMeter.getX() - space8, blockTop, meterWidth + space16, captionHeight }, textCaption, true, Caption::Role::yang });
 }
 
-// Three modules sharing one grid of caption, control and readout rows.
+// Trims and toggles, sharing one grid of caption, control and readout rows.
 void YinYengAudioProcessorEditor::layoutStrip(int toggleWidth) {
     const auto captionRow = stripArea.withTrimmedTop(space8).withHeight(captionHeight);
     const auto readoutRow = stripArea.withTrimmedTop(stripArea.getHeight() - space8 - trimReadoutHeight).withHeight(trimReadoutHeight);
@@ -645,9 +647,7 @@ void YinYengAudioProcessorEditor::layoutStrip(int toggleWidth) {
                                 .withSizeKeepingCentre(stripArea.getWidth(), controlHeight);
 
     auto strip = stripArea;
-    stripModules[2] = strip.removeFromRight(toggleWidth + space12 * 2);
-    strip.removeFromRight(space12);
-    stripModules[1] = strip.removeFromRight(toggleWidth * 3 + space8 * 2 + space12 * 2);
+    stripModules[1] = strip.removeFromRight(toggleWidth * 4 + space8 * 3 + space12 * 2);
     strip.removeFromRight(space12);
     stripModules[0] = strip;
 
@@ -662,18 +662,12 @@ void YinYengAudioProcessorEditor::layoutStrip(int toggleWidth) {
     }
 
     auto toggleCells = stripModules[1].reduced(space12, 0);
-    const std::pair<const char*, juce::ToggleButton*> toggles[] = { { "LEVEL", &autoGain }, { "FINISH", &analogFinish }, { "COMPARE", &bypass } };
-    for (const auto& [text, toggle] : toggles) {
-        const auto cell = toggleCells.removeFromLeft(toggleWidth);
+    for (auto* toggle : { &punish, &analogFinish, &autoGain, &bypass }) {
+        toggle->setBounds(controlRow.withX(toggleCells.removeFromLeft(toggleWidth).getX()).withWidth(toggleWidth));
         toggleCells.removeFromLeft(space8);
-        captions.push_back({ text, captionRow.withX(cell.getX()).withWidth(toggleWidth), textCaption, true });
-        toggle->setBounds(controlRow.withX(cell.getX()).withWidth(toggleWidth));
     }
-
-    const auto qualityCell = stripModules[2].reduced(space12, 0);
-    captions.push_back({ "QUALITY", captionRow.withX(qualityCell.getX()).withWidth(toggleWidth), textCaption, true });
-    quality.setBounds(controlRow.withX(qualityCell.getX()).withWidth(toggleWidth));
-    compensationReadout.setBounds(readoutRow.withX(stripModules[2].getX()).withWidth(stripModules[2].getWidth()));
+    // MATCH at its longest is wider than the pill it belongs to.
+    compensationReadout.setBounds(readoutRow.withX(autoGain.getX()).withWidth(toggleWidth).expanded(space16, 0));
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
@@ -784,14 +778,6 @@ void YinYengAudioProcessorEditor::paintStrip(juce::Graphics& g) {
                                                module.getTopLeft(), palette.ink.withAlpha(0.30f),
                                                module.getBottomRight(), false));
         g.drawRoundedRectangle(module, radiusMedium, 1.0f);
-    }
-    g.setFont(lookAndFeel.captionFont(textBody, true));
-    for (const auto* toggle : { &autoGain, &analogFinish, &bypass }) {
-        const auto on = toggle->getToggleState();
-        g.setColour(on ? palette.porcelain : palette.muted);
-        g.drawText(on ? "ON" : "OFF", toggle->getBounds().withY(compensationReadout.getY())
-                                            .withHeight(compensationReadout.getHeight()),
-                   juce::Justification::centred, false);
     }
 }
 

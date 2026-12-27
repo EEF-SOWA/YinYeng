@@ -121,7 +121,7 @@ private:
     juce::Rectangle<int> stageArea;
     juce::Rectangle<int> centreColumn;
     juce::Rectangle<int> stripArea;
-    std::array<juce::Rectangle<int>, 3> stripModules;
+    std::array<juce::Rectangle<int>, 2> stripModules;
     juce::Rectangle<float> emblemArea;
     juce::Rectangle<int> balanceArea;
     juce::Rectangle<int> balanceValueArea;

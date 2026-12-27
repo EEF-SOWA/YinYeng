@@ -13,6 +13,8 @@ inline constexpr float radiusSmall = 4.0f;
 inline constexpr float radiusMedium = 8.0f;
 inline constexpr float radiusLarge = 12.0f;
 
+inline constexpr float focusOutline = 2.0f;
+
 inline constexpr float textCaption = 11.0f;
 inline constexpr float textBody = 13.0f;
 inline constexpr float textValue = 20.0f;

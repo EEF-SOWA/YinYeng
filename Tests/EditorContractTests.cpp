@@ -130,8 +130,40 @@ void testAutoGainKeepsItsCaptionAtAllSizes() {
         auto* analog = findByIdRecursive(editor, "analogFinish");
         require(autoGain != nullptr && analog != nullptr, "toggle pills are missing");
         require(autoGain->getWidth() >= 96, "AUTO GAIN is too narrow for its caption");
-        require(autoGain->getRight() < analog->getX(), "AUTO GAIN overlaps ANALOG");
+        require(analog->getRight() < autoGain->getX(), "ANALOG overlaps AUTO GAIN");
     }
+}
+
+// The pill carries the name on its own now, so an unsqueezed caption is part of the contract.
+void testToggleCaptionsFitTheirPills() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&editor.getLookAndFeel());
+        require(lookAndFeel != nullptr, "the editor lost its look and feel");
+        for (const auto* id : { "punish", "analogFinish", "autoGain", "bypass", "link" }) {
+            auto* toggle = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, id));
+            require(toggle != nullptr, "a toggle is missing");
+            require(toggle->getButtonText().isNotEmpty(), "a toggle has no caption");
+            require(juce::GlyphArrangement::getStringWidth(lookAndFeel->captionFont(11.0f, true), toggle->getButtonText())
+                        <= static_cast<float>(YinYengLookAndFeel::toggleTextArea(*toggle).toNearestInt().getWidth()),
+                    "a toggle caption is squeezed inside its pill");
+        }
+    }
+}
+
+void testTabFollowsTheSignalPath() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    const std::vector<juce::String> expected { "yinMacro", "yangMacro", "link", "input", "mix", "output", "punish",
+                                               "analogFinish", "autoGain", "bypass", "quality", "presetBrowser",
+                                               "savePreset", "skinSelector" };
+    std::vector<juce::String> visited;
+    for (auto* component : editor.createKeyboardFocusTraverser()->getAllComponents(&editor))
+        if (component->getParentComponent() == &editor)
+            visited.push_back(component->getComponentID());
+    require(visited == expected, "Tab does not follow the signal path");
 }
 
 void testMacrosStayEqualAndBalancedAcrossSizes() {
@@ -254,7 +286,7 @@ void testHeaderControlsClearTheTaijiField() {
         editor.setSize(size.x, size.y);
         editor.resized();
         const auto stage = EditorTestAccess::stageArea(editor).toFloat();
-        for (const auto* id : { "presetBrowser", "skinSelector" }) {
+        for (const auto* id : { "quality", "presetBrowser", "skinSelector" }) {
             auto* control = findByIdRecursive(editor, id);
             require(control != nullptr, "a header control is missing");
             const auto bounds = control->getBounds().toFloat();
@@ -309,6 +341,7 @@ void testStripModulesShareOneGrid() {
         YinYengAudioProcessorEditor editor(processor);
         editor.setSize(size.x, size.y);
         const auto& modules = EditorTestAccess::stripModules(editor);
+        require(modules.size() == 2, "the strip is not two modules");
         for (const auto& module : modules)
             require(module.getHeight() == modules[0].getHeight() && module.getY() == modules[0].getY(),
                     "the strip modules differ in height");
@@ -321,6 +354,21 @@ void testStripModulesShareOneGrid() {
                     "the toggles differ in size");
             require(control->getHeight() >= 32, "a toggle is below the 32 px hit target");
         }
+        for (const auto* id : { "input", "mix", "output" })
+            require(modules[0].contains(findByIdRecursive(editor, id)->getBounds()), "a trim left its module");
+        auto previousRight = modules[1].getX();
+        for (const auto* id : { "punish", "analogFinish", "autoGain", "bypass" }) {
+            const auto bounds = findByIdRecursive(editor, id)->getBounds();
+            require(modules[1].contains(bounds), "a strip toggle left its module");
+            require(bounds.getY() == reference->getY(), "the strip toggles are not on one row");
+            require(bounds.getX() > previousRight, "the strip toggles are out of order");
+            previousRight = bounds.getRight();
+        }
+        const auto match = findByIdRecursive(editor, "compensationReadout")->getBounds();
+        const auto trim = findByIdRecursive(editor, "input")->getBounds();
+        require(match.getCentreX() == reference->getBounds().getCentreX() && match.getY() >= reference->getBottom(),
+                "MATCH is not centred under AUTO GAIN");
+        require(match.getBottom() == trim.getBottom(), "MATCH is not on the trim readout row");
     }
 }
 
@@ -708,8 +756,8 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
     editor.setCachedComponentImage(nullptr);
 }
 
-// The ON/OFF row and the BYPASSED text are painted by the editor, not by the buttons.
-void testHostToggleChangesInvalidateTheirPaintedText() {
+// The BYPASSED text is painted by the editor, not by the button.
+void testHostBypassChangesInvalidateTheEmblem() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
     editor.setSize(980, 640);
@@ -719,22 +767,19 @@ void testHostToggleChangesInvalidateTheirPaintedText() {
     auto recorder = std::make_unique<InvalidationRecorder>();
     auto* raw = recorder.get();
     editor.setCachedComponentImage(recorder.release());
-    for (const auto* id : { "autoGain", "analogFinish", "bypass" }) {
+    for (const auto* id : { "punish", "analogFinish", "autoGain", "bypass" }) {
         auto* button = dynamic_cast<juce::Button*>(findByIdRecursive(editor, id));
         require(button != nullptr, "a strip toggle is missing");
-        // Below the button, so its own repaint cannot satisfy the check.
-        const auto stateText = button->getBounds().withY(button->getBottom() + 4).withHeight(8);
         for (const auto value : { 1.0f, 0.0f }) {
             raw->reset();
             processor.parameters.getParameter(id)->setValueNotifyingHost(value);
             require(button->getToggleState() == (value > 0.5f), "a host change did not reach the toggle");
-            require(raw->covers(stateText), "a host toggle change left the ON/OFF text stale");
             require(raw->covers(emblem) == (juce::String(id) == "bypass"),
                     "only BYPASS may invalidate the emblem, and it must");
         }
         raw->reset();
         button->setState(juce::Button::buttonOver);
-        require(!raw->covers(stateText) && !raw->covers(emblem), "hovering a toggle repaints the editor");
+        require(!raw->covers(emblem), "hovering a toggle repaints the editor");
     }
     editor.setCachedComponentImage(nullptr);
 }
@@ -911,6 +956,8 @@ int main() {
     juce::ScopedJuceInitialiser_GUI initialiseGui;
     testEditorExposesEveryRequiredControlAtAllSizes();
     testAutoGainKeepsItsCaptionAtAllSizes();
+    testToggleCaptionsFitTheirPills();
+    testTabFollowsTheSignalPath();
     testMacrosStayEqualAndBalancedAcrossSizes();
     testNoVisibleControlsOverlap();
     testCaptionsAndLinkStayClearAtEverySize();
@@ -930,7 +977,7 @@ int main() {
     testSavingAUserPresetSelectsIt();
     testSkinSelectorChangesOnlyTheEditorPalette();
     testMacroChangesInvalidateTheTaijiEmblem();
-    testHostToggleChangesInvalidateTheirPaintedText();
+    testHostBypassChangesInvalidateTheEmblem();
     testLinkedYangIsDimmed();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testHostProgramChangeReleasesUserPresetSentinel();

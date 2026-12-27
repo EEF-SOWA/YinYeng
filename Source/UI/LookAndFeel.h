@@ -31,10 +31,14 @@ public:
     void drawComboBox(juce::Graphics&, int width, int height, bool,
                       int, int, int, int, juce::ComboBox&) override;
     void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
+    void drawComboBoxTextWhenNothingSelected(juce::Graphics&, juce::ComboBox&, juce::Label&) override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
     juce::Font getLabelFont(juce::Label&) override;
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getPopupMenuFont() override;
+
+    // Room the pill leaves for its caption, right of the lamp.
+    static juce::Rectangle<float> toggleTextArea(const juce::ToggleButton&);
 
     // House face for every skin: the bundled Shippori Mincho, tracked for captions.
     juce::Font captionFont(float size, bool bold = false) const;

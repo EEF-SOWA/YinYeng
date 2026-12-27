@@ -231,6 +231,11 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         g.endTransparencyLayer();
 }
 
+juce::Rectangle<float> YinYengLookAndFeel::toggleTextArea(const juce::ToggleButton& button) {
+    const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    return bounds.withTrimmedLeft(bounds.getHeight() * 0.92f).reduced(4.0f, 0.0f);
+}
+
 void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,
                                           bool highlighted, bool /*down*/) {
     const auto& palette = this->palette;
@@ -243,29 +248,29 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
 
     g.setColour(on ? accent.withAlpha(0.18f) : palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
-    const auto focused = button.hasKeyboardFocus(false);
-    g.setColour(on ? accent.withAlpha(0.85f)
-                   : (focused ? palette.yinTint.withAlpha(0.55f)
-                              : (highlighted ? palette.muted.withAlpha(0.65f) : palette.hairline)));
-    g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, on || focused ? 1.4f : 1.0f);
+    g.setColour(on ? accent.withAlpha(0.85f) : (highlighted ? palette.muted.withAlpha(0.65f) : palette.hairline));
+    g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, on ? 1.4f : 1.0f);
+    if (button.hasKeyboardFocus(false)) {
+        g.setColour(palette.porcelain);
+        g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, focusOutline);
+    }
 
     const auto lampSize = bounds.getHeight() * 0.42f;
     const auto lamp = juce::Rectangle<float>(lampSize, lampSize)
                           .withCentre({ bounds.getX() + bounds.getHeight() * 0.5f, bounds.getCentreY() });
-    g.setColour(on ? accent : palette.toggleLampOff);
-    g.fillEllipse(lamp);
     if (on) {
+        g.setColour(accent);
+        g.fillEllipse(lamp);
         g.setColour(accent.withAlpha(0.28f));
         g.fillEllipse(lamp.expanded(lampSize * 0.45f));
         g.setColour(palette.ink);
         g.fillEllipse(lamp.reduced(lampSize * 0.30f));
     } else {
         g.setColour(palette.muted);
-        const auto slash = lamp.reduced(lampSize * 0.24f);
-        g.drawLine({ slash.getBottomLeft(), slash.getTopRight() }, 1.4f);
+        g.drawEllipse(lamp.reduced(0.7f), 1.4f);
     }
 
-    auto textArea = bounds.withTrimmedLeft(bounds.getHeight() * 0.92f).reduced(4.0f, 0.0f);
+    const auto textArea = toggleTextArea(button);
     g.setColour(on ? palette.porcelain : palette.muted.brighter(highlighted ? 0.4f : 0.0f));
     // At the body size AUTO GAIN would be squeezed inside the 820 px pill.
     g.setFont(captionFont(textCaption, true));
@@ -279,9 +284,12 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
     const auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
     g.setColour(palette.slate.darker(0.12f));
     g.fillRoundedRectangle(bounds, radiusMedium);
-    g.setColour(box.hasKeyboardFocus(false) ? palette.yinTint.withAlpha(0.55f)
-                                          : (box.isMouseOver(true) ? palette.muted.withAlpha(0.65f) : palette.hairline));
+    g.setColour(box.isMouseOver(true) ? palette.muted.withAlpha(0.65f) : palette.hairline);
     g.drawRoundedRectangle(bounds, radiusMedium, 1.0f);
+    if (box.hasKeyboardFocus(false)) {
+        g.setColour(palette.porcelain);
+        g.drawRoundedRectangle(bounds, radiusMedium, focusOutline);
+    }
 
     juce::Path arrow;
     const auto cx = bounds.getRight() - 15.0f;
@@ -298,6 +306,13 @@ void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& 
     label.setBounds(10, 0, box.getWidth() - 30, box.getHeight());
     label.setFont(captionFont(textBody));
     label.setJustificationType(juce::Justification::centredLeft);
+}
+
+void YinYengLookAndFeel::drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label& label) {
+    // JUCE draws this at the box origin, which would misalign it with a selected item.
+    juce::Graphics::ScopedSaveState state(g);
+    g.setOrigin(label.getPosition());
+    juce::LookAndFeel_V4::drawComboBoxTextWhenNothingSelected(g, box, label);
 }
 
 juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
