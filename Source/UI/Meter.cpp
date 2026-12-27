@@ -19,6 +19,9 @@ void YinYengMeter::setLevel(float linearPeak) noexcept {
     const auto wasClipping = isClipping();
     clipFrames = safe >= 1.0f ? clipHoldFrames : juce::jmax(0, clipFrames - 1);
     level = normalised > level ? normalised : level * 0.82f + normalised * 0.18f;
+    // A tenth of a cell is too little to see, and the exponential tail would otherwise repaint for seconds.
+    if (std::abs(level - normalised) < 0.1f / cells)
+        level = normalised;
     hold = normalised > hold ? normalised : juce::jmax(normalised, hold - 0.012f);
     if (!juce::exactlyEqual(level, previousLevel) || !juce::exactlyEqual(hold, previousHold)
         || isClipping() != wasClipping)
@@ -49,7 +52,6 @@ void YinYengMeter::paint(juce::Graphics& g) {
         ? (output ? yyLookAndFeel->getPalette().yangTrack : yyLookAndFeel->getPalette().yinTrack)
         : porcelain.withAlpha(0.2f);
     const auto clip = yyLookAndFeel != nullptr ? yyLookAndFeel->getPalette().vermilion : porcelain;
-    const int cells = 30;
     const auto row = inner.getHeight() / cells;
     const auto bar = row * 0.30f;
     const auto gap = inner.getWidth() * 0.075f;

@@ -334,7 +334,7 @@ std::array<juce::Point<float>, 4> YinYengAudioProcessorEditor::gwaeCorners() con
 }
 
 juce::Font YinYengAudioProcessorEditor::captionFontFor(const Caption& caption) const {
-    return caption.text == "YIN" || caption.text == "YANG"
+    return caption.role == Caption::Role::yin || caption.role == Caption::Role::yang
         ? juce::Font(juce::FontOptions("Songti SC", "Black", caption.size))
         : lookAndFeel.captionFont(caption.size, true);
 }
@@ -634,8 +634,8 @@ void YinYengAudioProcessorEditor::resized() {
     captions.push_back({ "YANG", { yangX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true, Caption::Role::yang });
     captions.push_back({ "ODD HARMONICS", { yinX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true, Caption::Role::yinHarmonics });
     captions.push_back({ "EVEN HARMONICS", { yangX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true, Caption::Role::yangHarmonics });
-    captions.push_back({ "IN", { inputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true, Caption::Role::yin });
-    captions.push_back({ "OUT", { outputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true, Caption::Role::yang });
+    captions.push_back({ "IN", { inputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true, Caption::Role::yinMeter });
+    captions.push_back({ "OUT", { outputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true, Caption::Role::yangMeter });
 
     // Utility strip: three modules sharing one grid of caption, control and readout rows.
     const auto modulePadding = 12;
@@ -929,9 +929,11 @@ void YinYengAudioProcessorEditor::paintCaptions(juce::Graphics& g) {
         auto captionColour = palette.muted;
         switch (caption.role) {
             case Caption::Role::plain: break;
-            case Caption::Role::yin: captionColour = palette.yinTint.withAlpha(0.90f); break;
+            case Caption::Role::yin:
+            case Caption::Role::yinMeter: captionColour = palette.yinTint.withAlpha(0.90f); break;
             case Caption::Role::yinHarmonics: captionColour = palette.yinTint.withAlpha(0.82f); break;
-            case Caption::Role::yang: captionColour = palette.yangTint.withAlpha(0.92f); break;
+            case Caption::Role::yang:
+            case Caption::Role::yangMeter: captionColour = palette.yangTint.withAlpha(0.92f); break;
             case Caption::Role::yangHarmonics: captionColour = palette.yangTint.withAlpha(0.84f); break;
         }
         g.setColour(captionColour);

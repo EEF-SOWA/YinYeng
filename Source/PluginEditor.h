@@ -27,7 +27,7 @@ private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     struct Caption {
-        enum class Role { plain, yin, yinHarmonics, yang, yangHarmonics };
+        enum class Role { plain, yin, yinHarmonics, yinMeter, yang, yangHarmonics, yangMeter };
 
         juce::String text;
         juce::Rectangle<int> area;

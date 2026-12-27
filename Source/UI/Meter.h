@@ -12,6 +12,8 @@ public:
     void paint(juce::Graphics&) override;
 
 private:
+    static constexpr int cells = 30;
+
     bool output = false;
     float level = 0.0f;
     float hold = 0.0f;
