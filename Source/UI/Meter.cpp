@@ -14,10 +14,15 @@ void YinYengMeter::setLevel(float linearPeak) noexcept {
     // above the former +6 dB ceiling previously pinned identically at the
     // top and were indistinguishable from real overshoot.
     const auto normalised = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 72.0f);
+    const auto previousLevel = level;
+    const auto previousHold = hold;
+    const auto wasClipping = isClipping();
     clipFrames = safe >= 1.0f ? clipHoldFrames : juce::jmax(0, clipFrames - 1);
     level = normalised > level ? normalised : level * 0.82f + normalised * 0.18f;
     hold = normalised > hold ? normalised : juce::jmax(normalised, hold - 0.012f);
-    repaint();
+    if (!juce::exactlyEqual(level, previousLevel) || !juce::exactlyEqual(hold, previousHold)
+        || isClipping() != wasClipping)
+        repaint();
 }
 
 float YinYengMeter::yForDb(float db) const noexcept {

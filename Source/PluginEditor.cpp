@@ -630,12 +630,12 @@ void YinYengAudioProcessorEditor::resized() {
     outputReadout.setBounds(block.removeFromRight(readoutWidth));
     deltaReadout.setBounds(block);
 
-    captions.push_back({ "YIN", { yinX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true });
-    captions.push_back({ "YANG", { yangX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true });
-    captions.push_back({ "ODD HARMONICS", { yinX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true });
-    captions.push_back({ "EVEN HARMONICS", { yangX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true });
-    captions.push_back({ "IN", { inputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true });
-    captions.push_back({ "OUT", { outputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true });
+    captions.push_back({ "YIN", { yinX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true, Caption::Role::yin });
+    captions.push_back({ "YANG", { yangX, macroY - topCaptionHeight, macroSide, topCaptionHeight }, 24.0f, true, Caption::Role::yang });
+    captions.push_back({ "ODD HARMONICS", { yinX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true, Caption::Role::yinHarmonics });
+    captions.push_back({ "EVEN HARMONICS", { yangX, macroY + macroSide + 2, macroSide, 22 }, 14.0f, true, Caption::Role::yangHarmonics });
+    captions.push_back({ "IN", { inputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true, Caption::Role::yin });
+    captions.push_back({ "OUT", { outputMeter.getX() - 8, blockTop, meterWidth + 16, 14 }, 11.0f, true, Caption::Role::yang });
 
     // Utility strip: three modules sharing one grid of caption, control and readout rows.
     const auto modulePadding = 12;
@@ -679,6 +679,18 @@ void YinYengAudioProcessorEditor::resized() {
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
+    paintBackdrop(g);
+    paintHeader(g);
+    paintStrip(g);
+    if (!yinMacro.getBounds().isEmpty()) {
+        paintStageFrame(g);
+        paintEmblem(g);
+        paintMeterScale(g);
+    }
+    paintCaptions(g);
+}
+
+void YinYengAudioProcessorEditor::paintBackdrop(juce::Graphics& g) {
     const auto& palette = lookAndFeel.getPalette();
     const auto bounds = getLocalBounds().toFloat();
 
@@ -720,7 +732,10 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         glow(yinMacro.getBounds(), palette.yinTint);
         glow(yangMacro.getBounds(), palette.yangTint);
     }
+}
 
+void YinYengAudioProcessorEditor::paintHeader(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
     // Header identity: the wordmark is locked to a small taiji stamp so the
     // reference is present even when the editor is collapsed to its minimum.
     auto header = headerArea;
@@ -758,7 +773,10 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
         g.fillRect(left, headerY, gapX - left, 1.0f);
         g.fillRect(gapX + 28.0f, headerY, right - gapX - 28.0f, 1.0f);
     }
+}
 
+void YinYengAudioProcessorEditor::paintStrip(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
     // Strip modules: one surface, one radius, lit from the top left like the knobs.
     for (std::size_t i = 0; i < stripModules.size(); ++i) {
         const auto module = stripModules[i].toFloat().reduced(0.5f);
@@ -777,132 +795,145 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
                                             .withHeight(compensationReadout.getHeight()),
                    juce::Justification::centred, false);
     }
+}
 
-    // Central taiji emblem between the two macros. This is the live balance
-    // seal; the watermark is its larger, structural echo.
-    if (!yinMacro.getBounds().isEmpty()) {
-        const auto emblem = emblemArea;
-        const auto side = emblem.getWidth();
-        // Geon-gon-gam-ri, laid out as on the Taegukgi: geon upper left, gam
-        // upper right, ri lower left, gon lower right, each turned to face the
-        // centre. The stage corners carry them as a frame for the whole
-        // instrument, so the taiji at the centre reads as the heart of it.
-        struct Gwae { const char* bits; float angle; }; // angle in turns of pi, clockwise from up
-        static const Gwae gwae[4] = { { "111", -0.25f }, { "010", 0.25f },
-                                      { "000", 0.75f }, { "101", -0.75f } };
-        {
-            const auto glyphHalf = gwaeHalf();
-            const auto corners = gwaeCorners();
-            // Raised gilt bars: drop shadow, lit upper edge, then a metal face lit from the top left.
-            for (int i = 0; i < 4; ++i) {
-                const auto corner = corners[i];
-                const auto glyph = trigramGlyph(glyphHalf, gwae[i].bits)
-                                       .createPathWithRoundedCorners(glyphHalf * 0.06f);
-                const auto place = juce::AffineTransform::rotation(gwae[i].angle * juce::MathConstants<float>::pi)
-                                       .translated(corner);
-                g.setColour(palette.ink.withAlpha(0.75f));
-                g.fillPath(glyph, place.translated(1.2f, 1.8f));
-                g.setColour(palette.antiqueGold.brighter(0.9f));
-                g.fillPath(glyph, place.translated(-0.5f, -0.7f));
-                g.setGradientFill(juce::ColourGradient(palette.antiqueGold.brighter(0.25f),
-                                                       corner.x - glyphHalf, corner.y - glyphHalf,
-                                                       palette.antiqueGold.darker(0.75f),
-                                                       corner.x + glyphHalf, corner.y + glyphHalf, false));
-                g.fillPath(glyph, place);
-            }
-        }
-
-        // Pillar couplets down the stage edges, between the corner gwae: the
-        // family in its own tint, its harmonic order (odd / even) beneath.
-        {
-            const auto glyphHalf = gwaeHalf();
-            const auto corners = gwaeCorners();
-            const auto big = glyphHalf * 1.25f;
-            const auto small = juce::jmax(11.0f, glyphHalf * 0.62f);
-            const auto centreY = static_cast<float>(stageArea.getCentreY());
-            const auto top = centreY - big * 0.5f - 12.0f;
-            const auto bottom = centreY + big * 0.5f + small + 16.0f;
-            const auto reach = glyphHalf * 1.8f;
-            struct Pillar { float x; const char* family; const char* order; juce::Colour tint; };
-            for (const auto& pillar : { Pillar { corners[0].x, "陰", "奇", palette.yinTint },
-                                        Pillar { corners[1].x, "陽", "偶", palette.yangTint } }) {
-                g.setColour(pillar.tint.withAlpha(0.90f));
-                g.setFont(lookAndFeel.titleFont(big, true));
-                drawVerticalText(g, juce::String::fromUTF8(pillar.family), { pillar.x, centreY }, big);
-                g.setColour(palette.muted);
-                g.setFont(lookAndFeel.titleFont(small, true));
-                drawVerticalText(g, juce::String::fromUTF8(pillar.order),
-                                 { pillar.x, centreY + big * 0.5f + 6.0f + small * 0.5f }, small);
-                g.setColour(palette.antiqueGold.withAlpha(0.45f));
-                g.fillRect(pillar.x - 0.5f, corners[0].y + reach, 1.0f, juce::jmax(0.0f, top - corners[0].y - reach));
-                g.fillRect(pillar.x - 0.5f, bottom, 1.0f, juce::jmax(0.0f, corners[3].y - reach - bottom));
-            }
-        }
-
-        // A soft aura and a cast shadow lift the emblem off the stage.
-        const auto centre = emblem.getCentre();
-        juce::ColourGradient aura(palette.antiqueGold.withAlpha(0.26f), centre.x, centre.y,
-                                  palette.antiqueGold.withAlpha(0.0f), centre.x + side * 0.66f, centre.y, true);
-        g.setGradientFill(aura);
-        g.fillEllipse(emblem.expanded(side * 0.16f));
-        juce::Path disc;
-        disc.addEllipse(emblem);
-        juce::DropShadow(palette.ink.withAlpha(0.45f), juce::roundToInt(side * 0.07f),
-                         { juce::roundToInt(side * 0.02f), juce::roundToInt(side * 0.035f) }).drawForPath(g, disc);
-
-        const auto balance = static_cast<float>(audibleYang() - yinMacro.getValue());
-        const auto turn = balance * juce::MathConstants<float>::halfPi;
-        drawTaiji(g, emblem, turn, palette,
-                 static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
-        g.setGradientFill(juce::ColourGradient(palette.antiqueGold.brighter(0.9f), emblem.getTopLeft(),
-                                               palette.antiqueGold.darker(0.75f), emblem.getBottomRight(), false));
-        g.drawEllipse(emblem.reduced(1.0f), 2.0f);
-
-        // Balance gauge over the top half: the marker turns exactly as far as the taiji does.
-        const auto gaugeRadius = side * 0.535f;
-        const auto arc = [&](float from, float to, juce::Colour colour, float width) {
-            juce::Path path;
-            path.addCentredArc(centre.x, centre.y, gaugeRadius, gaugeRadius, 0.0f, from, to, true);
-            g.setColour(colour);
-            g.strokePath(path, juce::PathStrokeType(width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        };
-        arc(-juce::MathConstants<float>::halfPi, 0.0f, palette.yinTrack, 3.0f);
-        arc(0.0f, juce::MathConstants<float>::halfPi, palette.yangTrack, 3.0f);
-        const auto lean = balance < 0.0f ? palette.yinTint : palette.yangTint;
-        if (std::abs(balance) > 0.005f)
-            arc(juce::jmin(0.0f, turn), juce::jmax(0.0f, turn), lean, 4.0f);
-        const auto marker = centre + juce::Point<float>(std::sin(turn), -std::cos(turn)) * gaugeRadius;
-        g.setColour(palette.porcelain);
-        g.fillEllipse(juce::Rectangle<float>(10.0f, 10.0f).withCentre(marker));
-        g.setColour(palette.slate);
-        g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre(marker));
-
-        g.setColour(palette.muted);
-        g.setFont(lookAndFeel.captionFont(11.0f, true));
-        g.drawFittedText("BALANCE", balanceArea, juce::Justification::centred, 1);
-        g.setColour(bypass.getToggleState() || std::abs(balance) < 0.005f ? palette.porcelain : lean);
-        g.setFont(lookAndFeel.captionFont(20.0f, true));
-        g.drawFittedText(balanceText(), balanceValueArea, juce::Justification::centred, 1);
-
-        // Each meter carries its dB scale on the outer side only, on its own mapping.
-        g.setColour(palette.muted);
-        g.setFont(lookAndFeel.captionFont(11.0f, false));
-        for (const auto db : { 0, -12, -24, -36, -48, -60 }) {
-            const auto y = static_cast<float>(inputMeter.getY()) + inputMeter.yForDb(static_cast<float>(db));
-            const auto row = juce::Rectangle<float>(0.0f, y - 7.0f, 28.0f, 14.0f);
-            g.drawText(juce::String(db), row.withRightX(static_cast<float>(inputMeter.getX()) - 3.0f),
-                       juce::Justification::centredRight, false);
-            g.drawText(juce::String(db), row.withX(static_cast<float>(outputMeter.getRight()) + 3.0f),
-                       juce::Justification::centredLeft, false);
+void YinYengAudioProcessorEditor::paintStageFrame(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
+    // Geon-gon-gam-ri, laid out as on the Taegukgi: geon upper left, gam
+    // upper right, ri lower left, gon lower right, each turned to face the
+    // centre. The stage corners carry them as a frame for the whole
+    // instrument, so the taiji at the centre reads as the heart of it.
+    struct Gwae { const char* bits; float angle; }; // angle in turns of pi, clockwise from up
+    static const Gwae gwae[4] = { { "111", -0.25f }, { "010", 0.25f },
+                                  { "000", 0.75f }, { "101", -0.75f } };
+    {
+        const auto glyphHalf = gwaeHalf();
+        const auto corners = gwaeCorners();
+        // Raised gilt bars: drop shadow, lit upper edge, then a metal face lit from the top left.
+        for (int i = 0; i < 4; ++i) {
+            const auto corner = corners[i];
+            const auto glyph = trigramGlyph(glyphHalf, gwae[i].bits)
+                                   .createPathWithRoundedCorners(glyphHalf * 0.06f);
+            const auto place = juce::AffineTransform::rotation(gwae[i].angle * juce::MathConstants<float>::pi)
+                                   .translated(corner);
+            g.setColour(palette.ink.withAlpha(0.75f));
+            g.fillPath(glyph, place.translated(1.2f, 1.8f));
+            g.setColour(palette.antiqueGold.brighter(0.9f));
+            g.fillPath(glyph, place.translated(-0.5f, -0.7f));
+            g.setGradientFill(juce::ColourGradient(palette.antiqueGold.brighter(0.25f),
+                                                   corner.x - glyphHalf, corner.y - glyphHalf,
+                                                   palette.antiqueGold.darker(0.75f),
+                                                   corner.x + glyphHalf, corner.y + glyphHalf, false));
+            g.fillPath(glyph, place);
         }
     }
 
+    // Pillar couplets down the stage edges, between the corner gwae: the
+    // family in its own tint, its harmonic order (odd / even) beneath.
+    {
+        const auto glyphHalf = gwaeHalf();
+        const auto corners = gwaeCorners();
+        const auto big = glyphHalf * 1.25f;
+        const auto small = juce::jmax(11.0f, glyphHalf * 0.62f);
+        const auto centreY = static_cast<float>(stageArea.getCentreY());
+        const auto top = centreY - big * 0.5f - 12.0f;
+        const auto bottom = centreY + big * 0.5f + small + 16.0f;
+        const auto reach = glyphHalf * 1.8f;
+        struct Pillar { float x; const char* family; const char* order; juce::Colour tint; };
+        for (const auto& pillar : { Pillar { corners[0].x, "陰", "奇", palette.yinTint },
+                                    Pillar { corners[1].x, "陽", "偶", palette.yangTint } }) {
+            g.setColour(pillar.tint.withAlpha(0.90f));
+            g.setFont(lookAndFeel.titleFont(big, true));
+            drawVerticalText(g, juce::String::fromUTF8(pillar.family), { pillar.x, centreY }, big);
+            g.setColour(palette.muted);
+            g.setFont(lookAndFeel.titleFont(small, true));
+            drawVerticalText(g, juce::String::fromUTF8(pillar.order),
+                             { pillar.x, centreY + big * 0.5f + 6.0f + small * 0.5f }, small);
+            g.setColour(palette.antiqueGold.withAlpha(0.45f));
+            g.fillRect(pillar.x - 0.5f, corners[0].y + reach, 1.0f, juce::jmax(0.0f, top - corners[0].y - reach));
+            g.fillRect(pillar.x - 0.5f, bottom, 1.0f, juce::jmax(0.0f, corners[3].y - reach - bottom));
+        }
+    }
+}
+
+// Central taiji emblem between the two macros. This is the live balance
+// seal; the watermark is its larger, structural echo.
+void YinYengAudioProcessorEditor::paintEmblem(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
+    const auto emblem = emblemArea;
+    const auto side = emblem.getWidth();
+    // A soft aura and a cast shadow lift the emblem off the stage.
+    const auto centre = emblem.getCentre();
+    juce::ColourGradient aura(palette.antiqueGold.withAlpha(0.26f), centre.x, centre.y,
+                              palette.antiqueGold.withAlpha(0.0f), centre.x + side * 0.66f, centre.y, true);
+    g.setGradientFill(aura);
+    g.fillEllipse(emblem.expanded(side * 0.16f));
+    juce::Path disc;
+    disc.addEllipse(emblem);
+    juce::DropShadow(palette.ink.withAlpha(0.45f), juce::roundToInt(side * 0.07f),
+                     { juce::roundToInt(side * 0.02f), juce::roundToInt(side * 0.035f) }).drawForPath(g, disc);
+
+    const auto balance = static_cast<float>(audibleYang() - yinMacro.getValue());
+    const auto turn = balance * juce::MathConstants<float>::halfPi;
+    drawTaiji(g, emblem, turn, palette,
+             static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
+    g.setGradientFill(juce::ColourGradient(palette.antiqueGold.brighter(0.9f), emblem.getTopLeft(),
+                                           palette.antiqueGold.darker(0.75f), emblem.getBottomRight(), false));
+    g.drawEllipse(emblem.reduced(1.0f), 2.0f);
+
+    // Balance gauge over the top half: the marker turns exactly as far as the taiji does.
+    const auto gaugeRadius = side * 0.535f;
+    const auto arc = [&](float from, float to, juce::Colour colour, float width) {
+        juce::Path path;
+        path.addCentredArc(centre.x, centre.y, gaugeRadius, gaugeRadius, 0.0f, from, to, true);
+        g.setColour(colour);
+        g.strokePath(path, juce::PathStrokeType(width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    arc(-juce::MathConstants<float>::halfPi, 0.0f, palette.yinTrack, 3.0f);
+    arc(0.0f, juce::MathConstants<float>::halfPi, palette.yangTrack, 3.0f);
+    const auto lean = balance < 0.0f ? palette.yinTint : palette.yangTint;
+    if (std::abs(balance) > 0.005f)
+        arc(juce::jmin(0.0f, turn), juce::jmax(0.0f, turn), lean, 4.0f);
+    const auto marker = centre + juce::Point<float>(std::sin(turn), -std::cos(turn)) * gaugeRadius;
+    g.setColour(palette.porcelain);
+    g.fillEllipse(juce::Rectangle<float>(10.0f, 10.0f).withCentre(marker));
+    g.setColour(palette.slate);
+    g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre(marker));
+
+    g.setColour(palette.muted);
+    g.setFont(lookAndFeel.captionFont(11.0f, true));
+    g.drawFittedText("BALANCE", balanceArea, juce::Justification::centred, 1);
+    g.setColour(bypass.getToggleState() || std::abs(balance) < 0.005f ? palette.porcelain : lean);
+    g.setFont(lookAndFeel.captionFont(20.0f, true));
+    g.drawFittedText(balanceText(), balanceValueArea, juce::Justification::centred, 1);
+}
+
+void YinYengAudioProcessorEditor::paintMeterScale(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
+    // Each meter carries its dB scale on the outer side only, on its own mapping.
+    g.setColour(palette.muted);
+    g.setFont(lookAndFeel.captionFont(11.0f, false));
+    for (const auto db : { 0, -12, -24, -36, -48, -60 }) {
+        const auto y = static_cast<float>(inputMeter.getY()) + inputMeter.yForDb(static_cast<float>(db));
+        const auto row = juce::Rectangle<float>(0.0f, y - 7.0f, 28.0f, 14.0f);
+        g.drawText(juce::String(db), row.withRightX(static_cast<float>(inputMeter.getX()) - 3.0f),
+                   juce::Justification::centredRight, false);
+        g.drawText(juce::String(db), row.withX(static_cast<float>(outputMeter.getRight()) + 3.0f),
+                   juce::Justification::centredLeft, false);
+    }
+}
+
+void YinYengAudioProcessorEditor::paintCaptions(juce::Graphics& g) {
+    const auto& palette = lookAndFeel.getPalette();
     for (const auto& caption : captions) {
         auto captionColour = palette.muted;
-        if (caption.text.startsWith("YIN") || caption.text == "ODD HARMONICS" || caption.text == "IN")
-            captionColour = palette.yinTint.withAlpha(caption.text == "ODD HARMONICS" ? 0.82f : 0.90f);
-        else if (caption.text.startsWith("YANG") || caption.text == "EVEN HARMONICS" || caption.text == "OUT")
-            captionColour = palette.yangTint.withAlpha(caption.text == "EVEN HARMONICS" ? 0.84f : 0.92f);
+        switch (caption.role) {
+            case Caption::Role::plain: break;
+            case Caption::Role::yin: captionColour = palette.yinTint.withAlpha(0.90f); break;
+            case Caption::Role::yinHarmonics: captionColour = palette.yinTint.withAlpha(0.82f); break;
+            case Caption::Role::yang: captionColour = palette.yangTint.withAlpha(0.92f); break;
+            case Caption::Role::yangHarmonics: captionColour = palette.yangTint.withAlpha(0.84f); break;
+        }
         g.setColour(captionColour);
         g.setFont(captionFontFor(caption));
         g.drawFittedText(caption.text, caption.area,
