@@ -366,6 +366,11 @@ if(YINYENG_BUILD_PLUGIN)
     target_sources(YinYeng PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
+        Source/UI/KnobRaster.cpp
+        Source/UI/LookAndFeel.cpp
+        Source/UI/Meter.cpp
+        Source/UI/Palette.cpp
+        Source/UI/VectorDrawing.cpp
     )
     target_include_directories(YinYeng PRIVATE Source)
     # PluginProcessor.h exposes YinYengDSP types, so consumers such as the

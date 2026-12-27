@@ -1,0 +1,21 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+// Slim vertical level meter with a slow-falling peak marker.
+class YinYengMeter final : public juce::Component {
+public:
+    explicit YinYengMeter(bool isOutput);
+    void setLevel(float linearPeak) noexcept;
+    float yForDb(float db) const noexcept;
+    bool isClipping() const noexcept { return clipFrames > 0; }
+    void paint(juce::Graphics&) override;
+
+private:
+    bool output = false;
+    float level = 0.0f;
+    float hold = 0.0f;
+    // About one second at the editor's 30 Hz refresh.
+    static constexpr int clipHoldFrames = 30;
+    int clipFrames = 0;
+};

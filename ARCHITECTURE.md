@@ -53,6 +53,8 @@ flowchart LR
   the cross-tier max so quality switches crossfade artifact-free.
 - `Source/PluginEditor.*`: resizable Taiji-based interface; LINK toggle
   routes the yin macro to both paths (DSP untouched).
+- `Source/UI/*`: skin palettes, vector and knob drawing, look and feel, and
+  the level meter used by the editor.
 - `Source/Presets/*`: factory preset table.
 
 ## Oversampling and quality tiers
