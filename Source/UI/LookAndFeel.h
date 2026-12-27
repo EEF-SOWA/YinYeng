@@ -37,6 +37,7 @@ public:
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getPopupMenuFont() override;
+    void drawPopupMenuSectionHeader(juce::Graphics&, const juce::Rectangle<int>& area, const juce::String& sectionName) override;
 
     // Room the pill leaves for its caption, right of the lamp.
     static juce::Rectangle<float> toggleTextArea(const juce::ToggleButton&);

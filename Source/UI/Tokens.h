@@ -18,7 +18,7 @@ inline constexpr float textCaption = 11.0f;
 inline constexpr float textBody = 13.0f;
 inline constexpr float textValue = 20.0f;
 inline constexpr float textTitle = 24.0f;
-inline constexpr float textWordmark = 30.0f;
+inline constexpr float textWordmark = 28.0f;
 
 inline constexpr int headerHeight = 58;
 inline constexpr int stripHeight = 96;

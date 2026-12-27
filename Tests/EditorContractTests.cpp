@@ -153,17 +153,21 @@ void testToggleCaptionsFitTheirPills() {
     }
 }
 
-void testTabFollowsTheSignalPath() {
+// Every knob is followed by its own value box, so a value can be typed without the mouse.
+void testTabVisitsEveryControlAndValueBoxInOrder() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
-    const std::vector<juce::String> expected { "yinMacro", "yangMacro", "link", "input", "mix", "output", "punish",
-                                               "analogFinish", "autoGain", "bypass", "quality", "presetBrowser",
-                                               "savePreset", "skinSelector" };
+    const std::vector<juce::String> expected { "yinMacro", "yinMacro value", "yangMacro", "yangMacro value", "link",
+                                               "input", "input value", "mix", "mix value", "output", "output value",
+                                               "punish", "analogFinish", "autoGain", "bypass", "quality",
+                                               "presetBrowser", "savePreset", "skinSelector" };
     std::vector<juce::String> visited;
-    for (auto* component : editor.createKeyboardFocusTraverser()->getAllComponents(&editor))
-        if (component->getParentComponent() == &editor)
-            visited.push_back(component->getComponentID());
-    require(visited == expected, "Tab does not follow the signal path");
+    for (auto* component : editor.createKeyboardFocusTraverser()->getAllComponents(&editor)) {
+        auto* slider = dynamic_cast<juce::Slider*>(component->getParentComponent());
+        const auto isValueBox = slider != nullptr && dynamic_cast<juce::Label*>(component) != nullptr;
+        visited.push_back(isValueBox ? slider->getComponentID() + " value" : component->getComponentID());
+    }
+    require(visited == expected, "Tab does not visit the controls and value boxes in order");
 }
 
 void testMacrosStayEqualAndBalancedAcrossSizes() {
@@ -956,7 +960,7 @@ int main() {
     testEditorExposesEveryRequiredControlAtAllSizes();
     testAutoGainKeepsItsCaptionAtAllSizes();
     testToggleCaptionsFitTheirPills();
-    testTabFollowsTheSignalPath();
+    testTabVisitsEveryControlAndValueBoxInOrder();
     testMacrosStayEqualAndBalancedAcrossSizes();
     testNoVisibleControlsOverlap();
     testCaptionsAndLinkStayClearAtEverySize();

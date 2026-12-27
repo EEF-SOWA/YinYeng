@@ -360,6 +360,15 @@ juce::Font YinYengLookAndFeel::getPopupMenuFont() {
     return captionFont(textBody);
 }
 
+void YinYengLookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
+                                                    const juce::String& sectionName) {
+    // JUCE's version calls boldened(), which drops a bundled typeface for a system one; the layout is its own.
+    g.setFont(captionFont(textBody, true));
+    g.setColour(findColour(juce::PopupMenu::headerTextColourId));
+    g.drawFittedText(sectionName, area.getX() + 12, area.getY(), area.getWidth() - 16,
+                     static_cast<int>(static_cast<float>(area.getHeight()) * 0.8f), juce::Justification::bottomLeft, 1);
+}
+
 juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
     // Mincho hairlines vanish at caption sizes, so small text takes the heavier face either way.
     return houseFont(bold || size < textBody ? semiBoldFace : regularFace, juce::jmax(textCaption, size))
@@ -367,7 +376,5 @@ juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
 }
 
 juce::Font YinYengLookAndFeel::titleFont(float size, bool bold) const {
-    // Full size pushes the name seal into the PUNISH pill at the 820 px minimum width.
-    constexpr auto wordmarkFit = 0.925f;
-    return houseFont(bold ? semiBoldFace : regularFace, size * wordmarkFit);
+    return houseFont(bold ? semiBoldFace : regularFace, size);
 }
