@@ -1,5 +1,7 @@
 # YinYeng
 
+**English** | [한국어](README.ko.md)
+
 YinYeng is a harmonic color plugin for macOS by EON Audio. Two macros add odd
 and even harmonics that follow the program level. The full-band dry signal
 stays intact and only the harmonic residual is added to it.
