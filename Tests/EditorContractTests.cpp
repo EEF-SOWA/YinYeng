@@ -356,6 +356,30 @@ void testMeterHoldsTheClipIndication() {
     require(!meter.isClipping(), "the clip indication never cleared");
 }
 
+void testMeterStopsRepaintingInSilence() {
+    YinYengMeter meter(true);
+    meter.setBounds(0, 0, 16, 200);
+    meter.setVisible(true);
+    auto recorder = std::make_unique<InvalidationRecorder>();
+    auto* raw = recorder.get();
+    meter.setCachedComponentImage(recorder.release());
+    const auto repaintsAt = [&](float peak) {
+        raw->reset();
+        meter.setLevel(peak);
+        return raw->all || !raw->areas.empty();
+    };
+    for (int tick = 0; tick < 10; ++tick)
+        require(!repaintsAt(0.0f), "a silent meter keeps repainting");
+    require(repaintsAt(1.0f), "a peak did not repaint the meter");
+    require(repaintsAt(0.0f), "the meter did not fall after a peak");
+    // The peak marker needs about 70 ticks to fall from 0 dBFS; 90 is three seconds at 30 Hz.
+    for (int tick = 0; tick < 90; ++tick)
+        meter.setLevel(0.0f);
+    for (int tick = 0; tick < 10; ++tick)
+        require(!repaintsAt(0.0f), "the meter keeps repainting after the peak has fallen");
+    meter.setCachedComponentImage(nullptr);
+}
+
 void testKilnPaperIsTheReadableDefault() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
@@ -896,6 +920,7 @@ int main() {
     testStripModulesShareOneGrid();
     testBalanceTextFollowsTheAudibleMacros();
     testMeterHoldsTheClipIndication();
+    testMeterStopsRepaintingInSilence();
     testKilnPaperIsTheReadableDefault();
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
