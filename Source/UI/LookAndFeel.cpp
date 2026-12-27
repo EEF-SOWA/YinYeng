@@ -1,11 +1,13 @@
 #include "LookAndFeel.h"
 #include "Drawing.h"
 #include "ParameterIds.h"
+#include "Tokens.h"
 #include "YinYengFonts.h"
 
 #include <cmath>
 
 using namespace yinyeng::ui;
+using namespace yinyeng::ui::tokens;
 
 namespace {
 juce::Colour roleTint(int role, const YinYengPalette& palette) {
@@ -265,7 +267,8 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
 
     auto textArea = bounds.withTrimmedLeft(bounds.getHeight() * 0.92f).reduced(4.0f, 0.0f);
     g.setColour(on ? palette.porcelain : palette.muted.brighter(highlighted ? 0.4f : 0.0f));
-    g.setFont(captionFont(juce::jlimit(11.0f, 12.0f, bounds.getHeight() * 0.38f), true));
+    // At the body size AUTO GAIN would be squeezed inside the 820 px pill.
+    g.setFont(captionFont(textCaption, true));
     if (textArea.getWidth() >= 24.0f) // a lamp-only pill has no room for a caption
         g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredLeft, 1);
 }
@@ -274,12 +277,11 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
                                       int, int, int, int, juce::ComboBox& box) {
     const auto& palette = this->palette;
     const auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
-    const auto corner = juce::jmin(8.0f, bounds.getHeight() * 0.32f);
     g.setColour(palette.slate.darker(0.12f));
-    g.fillRoundedRectangle(bounds, corner);
+    g.fillRoundedRectangle(bounds, radiusMedium);
     g.setColour(box.hasKeyboardFocus(false) ? palette.yinTint.withAlpha(0.55f)
                                           : (box.isMouseOver(true) ? palette.muted.withAlpha(0.65f) : palette.hairline));
-    g.drawRoundedRectangle(bounds, corner, 1.0f);
+    g.drawRoundedRectangle(bounds, radiusMedium, 1.0f);
 
     juce::Path arrow;
     const auto cx = bounds.getRight() - 15.0f;
@@ -294,7 +296,7 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
 
 void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
     label.setBounds(10, 0, box.getWidth() - 30, box.getHeight());
-    label.setFont(captionFont(juce::jlimit(12.0f, 15.0f, box.getHeight() * 0.42f)));
+    label.setFont(captionFont(textBody));
     label.setJustificationType(juce::Justification::centredLeft);
 }
 
@@ -310,7 +312,7 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     label->setColour(juce::Label::textWhenEditingColourId, palette.porcelain);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
-    label->setFont(captionFont(role == macroNone ? 13.0f : 20.0f, role != macroNone));
+    label->setFont(captionFont(role == macroNone ? textBody : textValue, role != macroNone));
     if (role != macroNone) {
         label->setColour(juce::Label::textColourId, roleTint(role, palette));
         label->setAlpha(0.0f);
@@ -321,22 +323,22 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
 juce::Font YinYengLookAndFeel::getLabelFont(juce::Label& label) {
     // Honour explicitly assigned fonts (value readouts) and only enforce a floor.
     auto font = label.getFont();
-    if (font.getHeight() < 11.0f)
-        font.setHeight(11.0f);
+    if (font.getHeight() < textCaption)
+        font.setHeight(textCaption);
     return font;
 }
 
-juce::Font YinYengLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight) {
-    return captionFont(juce::jlimit(12.0f, 15.0f, static_cast<float>(buttonHeight) * 0.48f), true);
+juce::Font YinYengLookAndFeel::getTextButtonFont(juce::TextButton&, int) {
+    return captionFont(textBody, true);
 }
 
 juce::Font YinYengLookAndFeel::getPopupMenuFont() {
-    return captionFont(15.0f);
+    return captionFont(textBody);
 }
 
 juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
     // Mincho hairlines vanish at caption sizes, so small text takes the heavier face either way.
-    return houseFont(bold || size < 13.0f ? semiBoldFace : regularFace, juce::jmax(11.0f, size))
+    return houseFont(bold || size < textBody ? semiBoldFace : regularFace, juce::jmax(textCaption, size))
         .withExtraKerningFactor(0.05f);
 }
 

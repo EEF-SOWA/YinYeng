@@ -31,7 +31,7 @@ private:
 
         juce::String text;
         juce::Rectangle<int> area;
-        float size = 12.0f;
+        float size = 11.0f;
         bool centred = true;
         Role role = Role::plain;
     };
@@ -45,6 +45,9 @@ private:
     };
 
     void timerCallback() override;
+    void layoutHeader(int toggleWidth);
+    void layoutStage(int toggleWidth);
+    void layoutStrip(int toggleWidth);
     void paintBackdrop(juce::Graphics&);
     void paintHeader(juce::Graphics&);
     void paintStrip(juce::Graphics&);
