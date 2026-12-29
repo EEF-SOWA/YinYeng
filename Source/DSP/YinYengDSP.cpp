@@ -379,8 +379,10 @@ void Processor::skipSilence(std::size_t numSamples) noexcept {
         for (std::size_t i = 0; i < count; ++i)
             smoother->next();
     }
-    for (auto& engine : harmonicEngines)
+    for (auto& engine : harmonicEngines) {
         engine.skipDrift(numSamples);
+        engine.clearSkippedSilenceState();
+    }
 }
 
 float Processor::dbToGain(float db) noexcept {

@@ -34,6 +34,15 @@ public:
         yangMacro = std::clamp(yang, 0.0f, 1.0f);
     }
 
+    // The quality path skips exact-zero blocks only after the output is below
+    // its threshold; clear residual poles so skipped silence cannot carry a tail.
+    void clearSkippedSilenceState() noexcept {
+        state.evenHotLowpass = 0.0f;
+        state.evenHotLowpass2 = 0.0f;
+        state.circuitEvenLowpass = 0.0f;
+        state.circuitEvenLowpass2 = 0.0f;
+    }
+
     float process(float input) noexcept { return process(input, input); }
     // evenInput drives the YANG path only, so it can keep low end and attack the YIN path gives up.
     float process(float input, float evenInput) noexcept;
