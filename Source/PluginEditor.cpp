@@ -30,7 +30,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
     configureControls();
     configureReadouts();
-    bypass.onClick = [this] { repaintEmblem(); }; // also fires for host and preset changes, but not on hover
+    bypass.onClick = [this] { repaintBalance(); }; // also fires for host and preset changes, but not on hover
     configureFocusOrder();
     bindParameters();
     configureValueFormatting();
@@ -97,13 +97,6 @@ void YinYengAudioProcessorEditor::configureControls() {
     savePreset.setWantsKeyboardFocus(true);
     addAndMakeVisible(savePreset);
 
-    skinSelector.setComponentID("skinSelector");
-    skinSelector.setTitle("UI skin");
-    skinSelector.setTooltip("Choose the editor colour treatment. This changes appearance only, not the sound.");
-    skinSelector.setWantsKeyboardFocus(true);
-    addAndMakeVisible(skinSelector);
-    buildSkinSelector();
-
     autoGain.setComponentID(yinyeng::params::kAutoGain);
     autoGain.setTitle("Auto gain compensation");
     autoGain.setTooltip("Level-matches the processed signal to the input so louder never sounds better by accident.");
@@ -124,7 +117,7 @@ void YinYengAudioProcessorEditor::configureControls() {
     addAndMakeVisible(bypass);
 
     punish.setComponentID(yinyeng::params::kPunish);
-    punish.setButtonText(juce::String::fromUTF8("逆鱗 PUNISH"));
+    punish.setButtonText("PUNISH");
     punish.setTitle(juce::String::fromUTF8("역린 (Punish)"));
     punish.setTooltip(juce::String::fromUTF8("역린 · PUNISH - drives the harmonic stage 12 dB harder and takes it back off the "
                                              "generated colour, so the dry signal and Auto Gain level stay put."));
@@ -145,7 +138,7 @@ void YinYengAudioProcessorEditor::configureReadouts() {
     compensationReadout.setTooltip("Live gain the level matcher is applying to keep loudness constant.");
     compensationReadout.setJustificationType(juce::Justification::centred);
     compensationReadout.setFont(lookAndFeel.captionFont(textBody, true));
-    compensationReadout.setText("MATCH 0.0 dB", juce::dontSendNotification);
+    compensationReadout.setText("+0.0 dB", juce::dontSendNotification);
     addAndMakeVisible(compensationReadout);
 
     inputMeter.setComponentID("inputMeter");
@@ -169,21 +162,17 @@ void YinYengAudioProcessorEditor::configureReadouts() {
         label->setInterceptsMouseClicks(false, false);
         addAndMakeVisible(*label);
     }
-    applyReadoutColours();
-}
-
-void YinYengAudioProcessorEditor::applyReadoutColours() {
     const auto& palette = lookAndFeel.getPalette();
-    compensationReadout.setColour(juce::Label::textColourId, palette.porcelain);
-    inputReadout.setColour(juce::Label::textColourId, palette.yinTint);
-    outputReadout.setColour(juce::Label::textColourId, palette.yangTint);
-    deltaReadout.setColour(juce::Label::textColourId, palette.muted);
+    compensationReadout.setColour(juce::Label::textColourId, palette.text);
+    inputReadout.setColour(juce::Label::textColourId, palette.yin);
+    outputReadout.setColour(juce::Label::textColourId, palette.yang);
+    deltaReadout.setColour(juce::Label::textColourId, palette.textMuted);
 }
 
 void YinYengAudioProcessorEditor::configureFocusOrder() {
     // Tab follows the signal path, then the header.
     juce::Component* const focusOrder[] = { &yinMacro, &yangMacro, &linkKnob, &inputTrim, &mix, &outputTrim, &punish,
-                                            &analogFinish, &autoGain, &bypass, &quality, &presetBrowser, &savePreset, &skinSelector };
+                                            &analogFinish, &autoGain, &quality, &presetBrowser, &savePreset, &bypass };
     int focusIndex = 0;
     for (auto* control : focusOrder)
         control->setExplicitFocusOrder(++focusIndex);
@@ -194,11 +183,11 @@ void YinYengAudioProcessorEditor::bindParameters() {
     yinAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kYin, yinMacro);
     yangAttachment   = std::make_unique<SliderAttachment>(state, yinyeng::params::kYang, yangMacro);
 
-    // Slider attachments repaint only the slider itself. The taiji emblem lives in
+    // Slider attachments repaint only the slider itself. The balance gauge lives in
     // the editor's own paint(), between the two macros, so it needs an explicit
     // invalidation whenever a macro value moves (drag, automation or preset load).
-    yinMacro.onValueChange  = [this] { syncLinkedYang(); repaintEmblem(); };
-    yangMacro.onValueChange = [this] { repaintEmblem(); };
+    yinMacro.onValueChange  = [this] { syncLinkedYang(); repaintBalance(); };
+    yangMacro.onValueChange = [this] { repaintBalance(); };
 
     inputAttachment  = std::make_unique<SliderAttachment>(state, yinyeng::params::kInput, inputTrim);
     mixAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kMix, mix);
@@ -249,7 +238,6 @@ void YinYengAudioProcessorEditor::connectCallbacks() {
     yangMacro.onDragEnd   = [this] { showMacroReadout(1); };
 
     presetBrowserController.connect();
-    skinSelector.onChange = [this] { applySkinFromSelector(); };
 }
 
 bool YinYengAudioProcessorEditor::MacroInputWatcher::keyPressed(
@@ -338,7 +326,7 @@ void YinYengAudioProcessorEditor::syncLinkedYang() {
     if (position != lookAndFeel.getLinkedYangPosition()) {
         lookAndFeel.setLinkedYangPosition(position);
         yangMacro.repaint();
-        repaintEmblem();
+        repaintBalance();
     }
 }
 
@@ -354,33 +342,10 @@ juce::String YinYengAudioProcessorEditor::balanceText() const {
                         : (percent < 0 ? "YIN +" : "YANG +") + juce::String(std::abs(percent)) + " %";
 }
 
-void YinYengAudioProcessorEditor::repaintEmblem() {
-    const auto area = layout.emblemRepaintArea();
+void YinYengAudioProcessorEditor::repaintBalance() {
+    const auto area = layout.balanceRepaintArea();
     if (!area.isEmpty())
         repaint(area);
-}
-
-void YinYengAudioProcessorEditor::buildSkinSelector() {
-    skinSelector.clear(juce::dontSendNotification);
-    skinSelector.addItemList({ "KILN PAPER", "YIN YANG", "CRYO MAGMA", "LACQUER" }, 1);
-    skinSelector.setSelectedId(static_cast<int>(lookAndFeel.getSkin()) + 1,
-                               juce::dontSendNotification);
-}
-
-void YinYengAudioProcessorEditor::applySkinFromSelector() {
-    const auto selected = juce::jlimit(1, 4, skinSelector.getSelectedId());
-    lookAndFeel.setSkin(static_cast<YinYengLookAndFeel::Skin>(selected - 1));
-    // A skin is an editor-only preference, so it deliberately does not enter
-    // APVTS state or alter the audio processor's parameter contract.
-    applyReadoutColours();
-    for (auto* slider : { &yinMacro, &yangMacro, &inputTrim, &mix, &outputTrim }) {
-        slider->setTextBoxStyle(slider->getTextBoxPosition(), false,
-                                slider->getTextBoxWidth(), slider->getTextBoxHeight());
-        slider->updateText();
-    }
-    // sendLookAndFeelChange repaints the editor and every child recursively.
-    sendLookAndFeelChange();
-    bindMacroTextBoxes();
 }
 
 void YinYengAudioProcessorEditor::timerCallback() {
@@ -408,8 +373,7 @@ void YinYengAudioProcessorEditor::timerCallback() {
 
     const auto db = processor.getAutoGainCompensationDb();
     const auto safe = std::isfinite(db) ? juce::jlimit(-24.0f, 24.0f, db) : 0.0f;
-    compensationReadout.setText(juce::String("MATCH ") + (safe >= 0.0f ? "+" : "")
-                                    + juce::String(safe, 1) + " dB",
+    compensationReadout.setText((safe >= 0.0f ? "+" : "") + juce::String(safe, 1) + " dB",
                                 juce::dontSendNotification);
     presetBrowserController.refreshSelection();
     updateMacroReadouts(true);
@@ -431,7 +395,7 @@ void YinYengAudioProcessorEditor::resized() {
     quality.setBounds(layout.quality);
     presetBrowser.setBounds(layout.presetBrowser);
     savePreset.setBounds(layout.savePreset);
-    skinSelector.setBounds(layout.skinSelector);
+    bypass.setBounds(layout.bypass);
 
     const std::pair<juce::Slider*, std::size_t> trims[] = { { &inputTrim, 0 }, { &mix, 1 }, { &outputTrim, 2 } };
     for (const auto& [slider, index] : trims) {
@@ -443,7 +407,6 @@ void YinYengAudioProcessorEditor::resized() {
     punish.setBounds(layout.punish);
     analogFinish.setBounds(layout.analogFinish);
     autoGain.setBounds(layout.autoGain);
-    bypass.setBounds(layout.bypass);
     compensationReadout.setBounds(layout.compensationReadout);
 }
 

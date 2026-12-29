@@ -22,9 +22,8 @@ public:
 private:
     void paintBackdrop();
     void paintHeader();
-    void paintStrip();
-    void paintStageFrame();
-    void paintEmblem();
+    void paintChrome();
+    void paintBalance();
     void paintMeterScale();
     void paintCaptions();
 

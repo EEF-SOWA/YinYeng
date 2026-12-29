@@ -368,16 +368,15 @@ if(YINYENG_BUILD_PLUGIN)
         Source/PluginEditor.cpp
         Source/UI/EditorDrawing.cpp
         Source/UI/EditorLayout.cpp
-        Source/UI/KnobRaster.cpp
         Source/UI/LookAndFeel.cpp
         Source/UI/Meter.cpp
         Source/UI/Palette.cpp
         Source/UI/PresetBrowser.cpp
-        Source/UI/VectorDrawing.cpp
     )
     target_include_directories(YinYeng PRIVATE Source)
     juce_add_binary_data(YinYengFonts HEADER_NAME YinYengFonts.h NAMESPACE YinYengFonts SOURCES
-        Source/UI/Fonts/ShipporiMincho-Regular.ttf
+        Source/UI/Fonts/Barlow-Medium.ttf
+        Source/UI/Fonts/Barlow-SemiBold.ttf
         Source/UI/Fonts/ShipporiMincho-SemiBold.ttf
     )
     target_link_libraries(YinYeng PRIVATE YinYengFonts)

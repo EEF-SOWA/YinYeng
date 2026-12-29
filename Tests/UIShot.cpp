@@ -16,18 +16,8 @@ struct Shot {
     float scale = 1.0f;
 };
 
-juce::Component* findByIdRecursive(juce::Component& root, const juce::String& id) {
-    for (auto* child : root.getChildren()) {
-        if (child->getComponentID() == id)
-            return child;
-        if (auto* found = findByIdRecursive(*child, id))
-            return found;
-    }
-    return nullptr;
-}
-
 bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
-                const juce::String& stem, const Shot& shot, int skinId = 1) {
+                const juce::String& stem, const Shot& shot) {
     const auto deleteEditor = [&processor](juce::AudioProcessorEditor* editor) {
         processor.editorBeingDeleted(editor);
         delete editor;
@@ -40,12 +30,6 @@ bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
     }
     editor->setSize(shot.width, shot.height);
     editor->resized();
-    auto* skin = dynamic_cast<juce::ComboBox*>(findByIdRecursive(*editor, "skinSelector"));
-    if (skin == nullptr) {
-        std::cerr << "Skin selector is missing\n";
-        return false;
-    }
-    skin->setSelectedId(skinId, juce::sendNotificationSync);
     const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, shot.scale);
     const auto output = directory.getChildFile(stem + "-" + shot.suffix + ".png");
     output.deleteFile();
@@ -78,15 +62,16 @@ int main(int argc, char** argv) {
         if (!renderShot(*processor, directory, "yinyeng-ui", shot))
             return 1;
 
-    const std::array<const char*, 4> skinNames { "kilnpaper", "yinyang", "cryomagma", "lacquer" };
-    for (std::size_t index = 0; index < skinNames.size(); ++index)
-        if (!renderShot(*processor, directory, juce::String("yinyeng-skin-") + skinNames[index],
-                        Shot { "default", 820, 560 }, static_cast<int>(index) + 1))
-            return 1;
-
     // The README image: a factory preset, so the macros and the balance gauge show a working state.
     processor->setCurrentProgram(1);
     if (!renderShot(*processor, directory, "yinyeng-ui", Shot { "preset", 820, 560 }))
+        return 1;
+
+    for (auto* parameter : processor->getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
+            ranged != nullptr && ranged->getParameterID() == "bypass")
+            ranged->setValueNotifyingHost(1.0f);
+    if (!renderShot(*processor, directory, "yinyeng-ui", Shot { "bypass", 820, 560 }))
         return 1;
 
     processor->releaseResources();

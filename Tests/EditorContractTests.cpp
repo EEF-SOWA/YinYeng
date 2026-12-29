@@ -26,15 +26,11 @@ struct EditorTestAccess {
     static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripArea; }
     static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceArea; }
     static juce::Rectangle<int> balanceValue(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceValueArea; }
-    static juce::Rectangle<float> emblem(const YinYengAudioProcessorEditor& editor) { return editor.layout.emblemArea; }
+    static juce::Rectangle<int> balanceBar(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceBar; }
     static juce::String balanceText(const YinYengAudioProcessorEditor& editor) { return editor.balanceText(); }
-    static const auto& stripModules(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripModules; }
-    template <typename Caption>
-    static juce::Font drawnFont(const YinYengAudioProcessorEditor& editor, const Caption& caption) {
-        return editor.lookAndFeel.captionFont(caption.size, true);
-    }
-    static auto gwaeCorners(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeCorners(); }
-    static float gwaeHalf(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeHalf(); }
+    static juce::Rectangle<int> wordmarkArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.wordmarkArea; }
+    static juce::Rectangle<int> centreColumn(const YinYengAudioProcessorEditor& editor) { return editor.layout.centreColumn; }
+    static int stripDividerX(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripDividerX; }
     static constexpr int readoutHoldTicks = YinYengAudioProcessorEditor::readoutHoldFrames;
     static void pressKeyOnYang(YinYengAudioProcessorEditor& editor, const juce::KeyPress& key) {
         editor.yangWatcher.keyPressed(key, nullptr);
@@ -50,7 +46,7 @@ void require(bool condition, const char* message) {
 }
 
 // Records the areas the editor asks its peer to redraw, so we can assert that a
-// macro value change actually invalidates the editor-painted taiji emblem.
+// macro value change actually invalidates the editor-painted balance gauge.
 struct InvalidationRecorder final : juce::CachedComponentImage {
     std::vector<juce::Rectangle<int>> areas;
     bool all = false;
@@ -95,7 +91,7 @@ void collectVisibleLeaves(juce::Component& root, std::vector<juce::Component*>& 
 const std::vector<juce::String>& requiredIds() {
     static const std::vector<juce::String> ids {
         "yinMacro", "yangMacro", "input", "mix", "output", "autoGain", "quality",
-        "analogFinish", "bypass", "link", "punish", "presetBrowser", "skinSelector", "inputMeter", "outputMeter", "compensationReadout",
+        "analogFinish", "bypass", "link", "punish", "presetBrowser", "inputMeter", "outputMeter", "compensationReadout",
         "inputReadout", "outputReadout", "deltaReadout"
     };
     return ids;
@@ -163,8 +159,8 @@ void testTabVisitsEveryControlAndValueBoxInOrder() {
     YinYengAudioProcessorEditor editor(processor);
     const std::vector<juce::String> expected { "yinMacro", "yinMacro value", "yangMacro", "yangMacro value", "link",
                                                "input", "input value", "mix", "mix value", "output", "output value",
-                                               "punish", "analogFinish", "autoGain", "bypass", "quality",
-                                               "presetBrowser", "savePreset", "skinSelector" };
+                                               "punish", "analogFinish", "autoGain", "quality",
+                                               "presetBrowser", "savePreset", "bypass" };
     std::vector<juce::String> visited;
     for (auto* component : editor.createKeyboardFocusTraverser()->getAllComponents(&editor)) {
         auto* slider = dynamic_cast<juce::Slider*>(component->getParentComponent());
@@ -255,130 +251,102 @@ void testCaptionsAndLinkStayClearAtEverySize() {
         require(inMeter != nullptr && outMeter != nullptr, "a meter is missing");
         require(inMeter->getX() >= yin->getRight() && outMeter->getRight() <= yang->getX(), "a meter left the centre column");
         require(inMeter->getHeight() >= 80, "the meters are too short to read");
-        require(!link->getBounds().intersects(EditorTestAccess::balanceCaption(editor)),
-                "the LINK control covers the BALANCE caption");
+        require(!link->getBounds().intersects(EditorTestAccess::balanceCaption(editor))
+                    && !link->getBounds().intersects(EditorTestAccess::balanceValue(editor))
+                    && !link->getBounds().intersects(EditorTestAccess::balanceBar(editor)),
+                "the LINK control covers the balance gauge");
     }
 }
 
-void testGwaeStayOutsideTheTaijiField() {
+void testHeaderControlsShareOneRow() {
     for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
         YinYengAudioProcessor processor;
         YinYengAudioProcessorEditor editor(processor);
         editor.setSize(size.x, size.y);
         editor.resized();
-        const auto stage = EditorTestAccess::stageArea(editor).toFloat();
-        // The glyph is half wide and 0.62 half + bar tall, so 1.2 half bounds it at any rotation.
-        const auto radius = EditorTestAccess::gwaeHalf(editor) * 1.2f;
-        std::vector<juce::Component*> leaves;
-        collectVisibleLeaves(editor, leaves);
-        for (const auto corner : EditorTestAccess::gwaeCorners(editor)) {
-            for (int step = 0; step < 64; ++step) {
-                const auto angle = juce::MathConstants<float>::twoPi * static_cast<float>(step) / 64.0f;
-                const auto dx = (corner.x + radius * std::cos(angle) - stage.getCentreX()) / (stage.getWidth() * 0.5f);
-                const auto dy = (corner.y + radius * std::sin(angle) - stage.getCentreY()) / (stage.getHeight() * 0.58f);
-                require(dx * dx + dy * dy > 1.0f, "a gwae glyph touches the taiji background");
-            }
-            const auto box = juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(corner);
-            require(stage.expanded(1.0f).contains(box), "a gwae glyph left the stage");
-            for (auto* leaf : leaves)
-                require(!box.intersects(editor.getLocalArea(leaf->getParentComponent(), leaf->getBounds()).toFloat()),
-                        "a gwae glyph overlaps a control");
-            for (const auto& caption : EditorTestAccess::captions(editor))
-                require(!box.intersects(caption.area.toFloat()), "a gwae glyph overlaps a caption");
-        }
-    }
-}
-
-void testHeaderControlsClearTheTaijiField() {
-    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
-        YinYengAudioProcessor processor;
-        YinYengAudioProcessorEditor editor(processor);
-        editor.setSize(size.x, size.y);
-        editor.resized();
-        const auto stage = EditorTestAccess::stageArea(editor).toFloat();
-        for (const auto* id : { "quality", "presetBrowser", "skinSelector" }) {
+        const auto header = EditorTestAccess::headerArea(editor);
+        const auto wordmark = EditorTestAccess::wordmarkArea(editor);
+        require(header.contains(wordmark), "the wordmark left the header");
+        auto* reference = findByIdRecursive(editor, "quality");
+        require(reference != nullptr, "QUALITY is missing");
+        auto previousRight = wordmark.getRight();
+        for (const auto* id : { "quality", "presetBrowser", "savePreset", "bypass" }) {
             auto* control = findByIdRecursive(editor, id);
             require(control != nullptr, "a header control is missing");
-            const auto bounds = control->getBounds().toFloat();
-            require(bounds.getY() >= 0.0f, "a header control left the window");
-            // The bottom edge is the part nearest the ellipse; the corner nearest its centre decides.
-            const auto nearestX = juce::jlimit(bounds.getX(), bounds.getRight(), stage.getCentreX());
-            const auto dx = (nearestX - stage.getCentreX()) / (stage.getWidth() * 0.5f);
-            const auto dy = (bounds.getBottom() - stage.getCentreY()) / (stage.getHeight() * 0.58f);
-            require(dx * dx + dy * dy > 1.0f, "a header control touches the taiji background");
+            const auto bounds = control->getBounds();
+            require(header.contains(bounds), "a header control left the header");
+            require(bounds.getX() >= previousRight, "a header control overlaps the wordmark or its predecessor");
+            require(bounds.getHeight() == reference->getHeight() && bounds.getY() == reference->getY(),
+                    "the header controls are not on one row");
+            previousRight = bounds.getRight();
         }
+        auto* preset = findByIdRecursive(editor, "presetBrowser");
+        require(preset != nullptr && preset->getWidth() >= 120, "the preset browser is too narrow to read");
     }
 }
 
-void testTaijiFieldStaysAboveTheStrip() {
+void testBalanceGaugeIsClearAndCentred() {
     for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
         YinYengAudioProcessor processor;
         YinYengAudioProcessorEditor editor(processor);
         editor.setSize(size.x, size.y);
         editor.resized();
-        const auto stage = EditorTestAccess::stageArea(editor).toFloat();
-        require(stage.getCentreY() + stage.getHeight() * 0.58f <= static_cast<float>(EditorTestAccess::stripArea(editor).getY()),
-                "the taiji background reaches the bottom strip");
-    }
-}
-
-void testTheEmblemIsTheHeroAndStaysClear() {
-    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
-        YinYengAudioProcessor processor;
-        YinYengAudioProcessorEditor editor(processor);
-        editor.setSize(size.x, size.y);
-        const auto emblem = EditorTestAccess::emblem(editor);
-        // The gauge marker reaches 53.5% of the emblem plus its own 5 px radius.
-        const auto gauge = emblem.expanded(emblem.getWidth() * 0.035f + 5.0f);
-        auto* yin = findByIdRecursive(editor, "yinMacro");
-        require(yin != nullptr, "the YIN macro is missing");
-        require(emblem.getWidth() > static_cast<float>(yin->getWidth() - 26), "a macro dial outgrew the balance emblem");
+        const auto column = EditorTestAccess::centreColumn(editor);
+        const auto bar = EditorTestAccess::balanceBar(editor);
+        const auto value = EditorTestAccess::balanceValue(editor);
+        const auto caption = EditorTestAccess::balanceCaption(editor);
+        auto* link = findByIdRecursive(editor, "link");
+        require(link != nullptr, "the LINK control is missing");
+        require(bar.getWidth() >= 80 && bar.getHeight() >= 4, "the balance bar is too small to read");
+        require(column.contains(caption) && column.contains(value) && column.contains(bar) && column.contains(link->getBounds()),
+                "the balance gauge left the centre column");
+        require(caption.getBottom() <= value.getY() && value.getBottom() <= bar.getY() && bar.getBottom() <= link->getY(),
+                "the balance gauge is not stacked caption, value, bar, link");
         std::vector<juce::Component*> leaves;
         collectVisibleLeaves(editor, leaves);
         for (auto* leaf : leaves) {
             const auto bounds = editor.getLocalArea(leaf->getParentComponent(), leaf->getBounds());
-            require(!gauge.intersects(bounds.toFloat()), "a control overlaps the balance emblem");
-            require(!EditorTestAccess::balanceCaption(editor).intersects(bounds)
-                        && !EditorTestAccess::balanceValue(editor).intersects(bounds),
-                    "a control overlaps the balance text");
+            require(!bounds.intersects(bar) && !bounds.intersects(value) && !bounds.intersects(caption),
+                    "a control overlaps the balance gauge");
         }
     }
 }
 
-void testStripModulesShareOneGrid() {
+void testStripSharesOnePanel() {
     for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
         YinYengAudioProcessor processor;
         YinYengAudioProcessorEditor editor(processor);
         editor.setSize(size.x, size.y);
-        const auto& modules = EditorTestAccess::stripModules(editor);
-        require(modules.size() == 2, "the strip is not two modules");
-        for (const auto& module : modules)
-            require(module.getHeight() == modules[0].getHeight() && module.getY() == modules[0].getY(),
-                    "the strip modules differ in height");
+        editor.resized();
+        const auto strip = EditorTestAccess::stripArea(editor);
         auto* reference = findByIdRecursive(editor, "autoGain");
         require(reference != nullptr, "AUTO GAIN is missing");
-        for (const auto* id : { "analogFinish", "bypass", "link", "punish", "quality" }) {
+        auto previousRight = 0;
+        for (const auto* id : { "punish", "analogFinish", "autoGain" }) {
             auto* control = findByIdRecursive(editor, id);
             require(control != nullptr, "a toggle is missing");
-            require(control->getWidth() == reference->getWidth() && control->getHeight() == reference->getHeight(),
-                    "the toggles differ in size");
-            require(control->getHeight() >= 32, "a toggle is below the 32 px hit target");
-        }
-        for (const auto* id : { "input", "mix", "output" })
-            require(modules[0].contains(findByIdRecursive(editor, id)->getBounds()), "a trim left its module");
-        auto previousRight = modules[1].getX();
-        for (const auto* id : { "punish", "analogFinish", "autoGain", "bypass" }) {
-            const auto bounds = findByIdRecursive(editor, id)->getBounds();
-            require(modules[1].contains(bounds), "a strip toggle left its module");
+            const auto bounds = control->getBounds();
+            require(strip.contains(bounds), "a strip toggle left the strip");
+            require(bounds.getWidth() == reference->getWidth() && bounds.getHeight() == reference->getHeight(),
+                    "the strip toggles differ in size");
+            require(bounds.getHeight() >= 32, "a strip toggle is below the 32 px hit target");
             require(bounds.getY() == reference->getY(), "the strip toggles are not on one row");
-            require(bounds.getX() > previousRight, "the strip toggles are out of order");
+            require(bounds.getX() > EditorTestAccess::stripDividerX(editor), "a toggle left its half of the strip");
+            if (previousRight != 0)
+                require(bounds.getX() > previousRight, "the strip toggles are out of order");
             previousRight = bounds.getRight();
         }
-        const auto match = findByIdRecursive(editor, "compensationReadout")->getBounds();
-        const auto trim = findByIdRecursive(editor, "input")->getBounds();
-        require(match.getCentreX() == reference->getBounds().getCentreX() && match.getY() >= reference->getBottom(),
-                "MATCH is not centred under AUTO GAIN");
-        require(match.getBottom() == trim.getBottom(), "MATCH is not on the trim readout row");
+        for (const auto* id : { "input", "mix", "output" }) {
+            auto* control = findByIdRecursive(editor, id);
+            require(control != nullptr, "a trim is missing");
+            require(strip.contains(control->getBounds()), "a trim left the strip");
+            require(control->getRight() < EditorTestAccess::stripDividerX(editor), "a trim left its half of the strip");
+        }
+        auto* match = findByIdRecursive(editor, "compensationReadout");
+        require(match != nullptr && strip.contains(match->getBounds()), "MATCH left the strip");
+        require(match->getX() > reference->getRight(), "MATCH is not on the right of the strip");
+        auto* trim = findByIdRecursive(editor, "input");
+        require(match->getBottom() == trim->getBottom(), "MATCH is not on the trim readout row");
     }
 }
 
@@ -398,7 +366,7 @@ void testBalanceTextFollowsTheAudibleMacros() {
     link->setToggleState(true, juce::sendNotificationSync);
     require(EditorTestAccess::balanceText(editor) == "CENTER", "LINK did not centre the balance");
     bypass->setToggleState(true, juce::sendNotificationSync);
-    require(EditorTestAccess::balanceText(editor) == "BYPASSED", "the emblem does not report bypass");
+    require(EditorTestAccess::balanceText(editor) == "BYPASSED", "the balance gauge does not report bypass");
 }
 
 void testMeterHoldsTheClipIndication() {
@@ -438,16 +406,12 @@ void testMeterStopsRepaintingInSilence() {
     meter.setCachedComponentImage(nullptr);
 }
 
-void testKilnPaperIsTheReadableDefault() {
+void testDarkThemeIsReadable() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
-    auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
-    require(selector != nullptr, "skinSelector is missing");
-    require(selector->getText() == "KILN PAPER", "Kiln Paper is not the default skin");
-    const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&selector->getLookAndFeel());
-    require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
+    const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&editor.getLookAndFeel());
+    require(lookAndFeel != nullptr, "the editor lost its look and feel");
     const auto& palette = lookAndFeel->getPalette();
-
     const auto luminance = [](juce::Colour colour) {
         const auto linear = [](float channel) {
             return channel <= 0.04045f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
@@ -459,15 +423,16 @@ void testKilnPaperIsTheReadableDefault() {
         const auto la = luminance(a), lb = luminance(b);
         return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
     };
-    // The macro captions sit about three quarters of the way down the backdrop gradient.
-    const auto behindCaptions = palette.slate.interpolatedWith(palette.backdropBottom, 0.75f);
-    require(contrast(palette.yinTint, behindCaptions) >= 4.5f, "the YIN caption is unreadable");
-    require(contrast(palette.yangTint, behindCaptions) >= 4.5f, "the YANG caption is unreadable");
-    require(contrast(palette.muted, palette.backdropBottom) >= 4.5f, "the strip captions are unreadable");
-    require(contrast(palette.ink, palette.yangPaper) >= 7.0f, "the taiji lost its contrast");
-    require(palette.yangTint.getFloatRed() > 3.0f * palette.yangTint.getFloatGreen()
-                && palette.yangTint.getFloatRed() > 3.0f * palette.yangTint.getFloatBlue(),
-            "YANG is not red");
+    require(contrast(palette.text, palette.background) >= 4.5f, "the primary text is unreadable");
+    require(contrast(palette.textMuted, palette.background) >= 4.5f, "the captions are unreadable");
+    require(contrast(palette.textMuted, palette.panel) >= 4.5f, "the strip captions are unreadable");
+    require(contrast(palette.yin, palette.background) >= 4.5f, "the YIN accent is unreadable");
+    require(contrast(palette.yang, palette.background) >= 4.5f, "the YANG accent is unreadable");
+    require(contrast(palette.yang, palette.panel) >= 4.5f, "the YANG accent is unreadable on the strip");
+    require(contrast(palette.alert, palette.background) >= 4.5f, "the ALERT accent is unreadable");
+    require(palette.yang.getFloatRed() > palette.yang.getFloatGreen()
+                && palette.yang.getFloatGreen() > palette.yang.getFloatBlue(),
+            "YANG is not warm amber");
 }
 
 void testLinkDrivesTheYangKnob() {
@@ -531,49 +496,6 @@ void testLevelReadoutsFollowThePeaks() {
             "the difference readout did not follow the peaks");
 }
 
-void testMacroTextStaysInsideTheTaijiField() {
-    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
-        YinYengAudioProcessor processor;
-        YinYengAudioProcessorEditor editor(processor);
-        editor.setSize(size.x, size.y);
-        editor.resized();
-
-        // The ellipse paint() hands to drawTaijiField: stage width by 1.16x stage height.
-        const auto stage = EditorTestAccess::stageArea(editor).toFloat();
-        const auto inside = [&](juce::Rectangle<float> area) {
-            const auto centre = stage.getCentre();
-            const auto dx = std::max(std::abs(area.getX() - centre.x), std::abs(area.getRight() - centre.x))
-                            / (stage.getWidth() * 0.5f);
-            const auto dy = std::max(std::abs(area.getY() - centre.y), std::abs(area.getBottom() - centre.y))
-                            / (stage.getHeight() * 0.58f);
-            return dx * dx + dy * dy <= 1.0f;
-        };
-
-        int checked = 0;
-        for (const auto& caption : EditorTestAccess::captions(editor)) {
-            if (caption.text != "YIN" && caption.text != "YANG"
-                && caption.text != "ODD HARMONICS" && caption.text != "EVEN HARMONICS"
-                && caption.text != "IN" && caption.text != "OUT")
-                continue;
-            const auto font = EditorTestAccess::drawnFont(editor, caption);
-            const auto text = caption.area.toFloat().withSizeKeepingCentre(
-                juce::GlyphArrangement::getStringWidth(font, caption.text), font.getHeight());
-            require(inside(text), "a macro caption crosses the taiji background");
-            ++checked;
-        }
-        require(checked == 6, "a stage caption is missing");
-
-        for (const auto& id : { "yinMacro", "yangMacro" }) {
-            auto* slider = findByIdRecursive(editor, id);
-            require(slider != nullptr, "a macro control is missing");
-            for (auto* child : slider->getChildren())
-                if (dynamic_cast<juce::Label*>(child) != nullptr)
-                    require(inside(editor.getLocalArea(slider, child->getBounds()).toFloat()),
-                            "a macro percentage crosses the taiji background");
-        }
-    }
-}
-
 void testControlsAreAccessibleAndBoundToParameters() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
@@ -611,8 +533,6 @@ void testControlsAreAccessibleAndBoundToParameters() {
             "quality is not a combo box");
     require(dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser")) != nullptr,
             "presetBrowser is not a combo box");
-    require(dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector")) != nullptr,
-            "skinSelector is not a combo box");
     require(dynamic_cast<juce::Button*>(findByIdRecursive(editor, "autoGain")) != nullptr,
             "autoGain is not a button");
     require(dynamic_cast<juce::Button*>(findByIdRecursive(editor, "bypass")) != nullptr,
@@ -690,107 +610,32 @@ void testSavingAUserPresetSelectsIt() {
             "the saved user preset is not the browser selection");
 }
 
-void testSkinSelectorChangesOnlyTheEditorPalette() {
+void testReadoutsUseTheDefaultPalette() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
     editor.setSize(980, 640);
     editor.resized();
-
-    auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
-    require(selector != nullptr, "skinSelector is missing");
-    require(selector->getNumItems() == 4, "skinSelector does not expose four skins");
-
-    std::vector<float> parametersBefore;
-    for (auto* parameter : processor.getParameters())
-        parametersBefore.push_back(parameter->getValue());
-    const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&selector->getLookAndFeel());
-    require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
-    const auto defaultSkin = lookAndFeel->getPalette();
-    const auto checkReadoutColours = [&] {
-        const auto& palette = lookAndFeel->getPalette();
-        const auto readoutColour = [&](const char* id) {
-            auto* label = dynamic_cast<juce::Label*>(findByIdRecursive(editor, id));
-            require(label != nullptr, "a readout label is missing");
-            return label->findColour(juce::Label::textColourId);
-        };
-        require(readoutColour("compensationReadout") == palette.porcelain,
-                "MATCH readout did not follow the palette");
-        require(readoutColour("inputReadout") == palette.yinTint, "input readout did not follow the palette");
-        require(readoutColour("outputReadout") == palette.yangTint, "output readout did not follow the palette");
-        require(readoutColour("deltaReadout") == palette.muted, "delta readout did not follow the palette");
+    require(findByIdRecursive(editor, "skinSelector") == nullptr, "the removed skin selector is still exposed");
+    const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&editor.getLookAndFeel());
+    require(lookAndFeel != nullptr, "the editor lost its look and feel");
+    require(lookAndFeel->getPalette().background == yinyeng::ui::defaultPalette().background,
+            "the editor is not using the single default palette");
+    const auto& palette = lookAndFeel->getPalette();
+    const auto readoutColour = [&](const char* id) {
+        auto* label = dynamic_cast<juce::Label*>(findByIdRecursive(editor, id));
+        require(label != nullptr, "a readout label is missing");
+        return label->findColour(juce::Label::textColourId);
     };
-    checkReadoutColours();
-
-    for (const auto id : { 2, 3, 4, 1 }) {
-        selector->setSelectedId(id, juce::sendNotificationSync);
-        require(static_cast<int>(lookAndFeel->getSkin()) == id - 1,
-                "skin selection did not activate the requested palette");
-        const auto& palette = lookAndFeel->getPalette();
-        const bool isDefaultSkin = id == 1;
-        require((palette.yinTint == defaultSkin.yinTint) == isDefaultSkin,
-                "skin selection did not update the accent");
-        require((palette.yinTrack == defaultSkin.yinTrack) == isDefaultSkin
-                    && (palette.yangTrack == defaultSkin.yangTrack) == isDefaultSkin
-                    && (palette.yinPanelTop == defaultSkin.yinPanelTop) == isDefaultSkin
-                    && (palette.yinPanelBottom == defaultSkin.yinPanelBottom) == isDefaultSkin,
-                "skin selection left a surface colour unchanged");
-        checkReadoutColours();
-        for (int index = 0; index < processor.getParameters().size(); ++index)
-            require(processor.getParameters()[index]->getValue() == parametersBefore[index],
-                    "skin selection changed an audio parameter");
-    }
+    require(readoutColour("compensationReadout") == palette.text, "MATCH readout colour drifts from the palette");
+    require(readoutColour("inputReadout") == palette.yin, "input readout colour drifts from the palette");
+    require(readoutColour("outputReadout") == palette.yang, "output readout colour drifts from the palette");
+    require(readoutColour("deltaReadout") == palette.textMuted, "delta readout colour drifts from the palette");
 }
 
-// sendLookAndFeelChange repaints the editor and every child recursively, so the
-// skin handler does not need a manual editor/child repaint loop.
-void testSkinChangeRepaintsEditorAndChildren() {
-    YinYengAudioProcessor processor;
-    YinYengAudioProcessorEditor editor(processor);
-    editor.setSize(980, 640);
-    editor.resized();
-    editor.setVisible(true);
-
-    auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
-    require(selector != nullptr, "skinSelector is missing");
-    auto* match = dynamic_cast<juce::Label*>(findByIdRecursive(editor, "compensationReadout"));
-    require(match != nullptr, "compensationReadout is missing");
-
-    // A plain grandchild proves sendLookAndFeelChange reaches below direct children.
-    juce::Component probe;
-    probe.setBounds(0, 0, 4, 4);
-    match->addAndMakeVisible(probe);
-
-    std::vector<juce::Component*> components;
-    std::vector<InvalidationRecorder*> recorders;
-    std::function<void(juce::Component&)> track = [&](juce::Component& component) {
-        auto recorder = std::make_unique<InvalidationRecorder>();
-        auto* raw = recorder.get();
-        component.setCachedComponentImage(recorder.release());
-        components.push_back(&component);
-        recorders.push_back(raw);
-        // Sliders and combo boxes recreate their value labels on a look-and-feel change.
-        if (dynamic_cast<juce::Slider*>(&component) != nullptr
-            || dynamic_cast<juce::ComboBox*>(&component) != nullptr)
-            return;
-        for (auto* child : component.getChildren())
-            if (child->isVisible())
-                track(*child);
-    };
-    track(editor);
-    for (auto* recorder : recorders)
-        recorder->reset();
-
-    selector->setSelectedId(2, juce::sendNotificationSync);
-    for (std::size_t i = 0; i < recorders.size(); ++i)
-        require(recorders[i]->all, "a skin change left a component unrepainted");
-    for (auto* component : components)
-        component->setCachedComponentImage(nullptr);
-}
-
-// Regression guard: the taiji emblem is painted by the editor between the two
+// Regression guard: the balance gauge is painted by the editor between the two
 // macros. Slider attachments only invalidate the slider bounds, so without an
-// explicit repaint the emblem would freeze until an unrelated redraw occurred.
-void testMacroChangesInvalidateTheTaijiEmblem() {
+// explicit repaint the gauge would freeze until an unrelated redraw occurred.
+void testMacroChangesInvalidateTheBalance() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
     editor.setSize(980, 640);
@@ -801,9 +646,9 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
     auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
     require(yin != nullptr && yang != nullptr, "macro sliders are missing");
 
-    const auto emblemGap = juce::Rectangle<int>(yin->getRight(), yin->getY(),
-                                                yang->getX() - yin->getRight(), yin->getHeight());
-    require(!emblemGap.isEmpty(), "the taiji emblem gap collapsed");
+    const auto balanceValue = EditorTestAccess::balanceValue(editor);
+    const auto balanceBar = EditorTestAccess::balanceBar(editor);
+    require(!balanceValue.isEmpty() && !balanceBar.isEmpty(), "the balance gauge collapsed");
 
     auto recorder = std::make_unique<InvalidationRecorder>();
     auto* raw = recorder.get();
@@ -811,58 +656,51 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
 
     raw->reset();
     yin->setValue(0.85, juce::sendNotificationSync);
-    require(raw->covers(emblemGap), "changing yin did not invalidate the taiji emblem area");
-    // The stage field and the header stamp are painted from the macro values too.
-    const auto stage = EditorTestAccess::stageArea(editor);
-    require(raw->covers(stage.withHeight(1).translated(0, -(stage.getHeight() * 8 / 100))),
-            "changing yin left the taiji field stale");
-    require(raw->covers(EditorTestAccess::headerArea(editor).withWidth(34)),
-            "changing yin left the header stamp stale");
+    require(raw->covers(balanceValue) && raw->covers(balanceBar),
+            "changing yin did not invalidate the balance gauge");
 
     raw->reset();
     yang->setValue(0.35, juce::sendNotificationSync);
-    require(raw->covers(emblemGap), "changing yang did not invalidate the taiji emblem area");
+    require(raw->covers(balanceValue) && raw->covers(balanceBar),
+            "changing yang did not invalidate the balance gauge");
 
-    // While linked, YIN drives the YANG knob and the artwork together.
+    // While linked, YIN drives the YANG knob and the gauge together.
     processor.parameters.getParameter("link")->setValueNotifyingHost(1.0f);
     EditorTestAccess::tick(editor);
     raw->reset();
     yin->setValue(0.4, juce::sendNotificationSync);
     require(std::abs(EditorTestAccess::linkedYangPosition(editor) - 0.4f) < 1.0e-3f,
             "linked YANG knob did not follow yin immediately");
-    require(raw->covers(emblemGap), "changing linked yin did not invalidate the taiji emblem area");
-    require(raw->covers(stage.withHeight(1).translated(0, -(stage.getHeight() * 8 / 100))),
-            "changing linked yin left the taiji field stale");
-    require(raw->covers(EditorTestAccess::headerArea(editor).withWidth(34)),
-            "changing linked yin left the header stamp stale");
+    require(raw->covers(balanceValue) && raw->covers(balanceBar),
+            "changing linked yin did not invalidate the balance gauge");
 
     editor.setCachedComponentImage(nullptr);
 }
 
 // The BYPASSED text is painted by the editor, not by the button.
-void testHostBypassChangesInvalidateTheEmblem() {
+void testHostBypassChangesInvalidateTheBalance() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
     editor.setSize(980, 640);
     editor.setVisible(true);
-    const auto emblem = EditorTestAccess::emblem(editor).toNearestInt();
+    const auto balance = EditorTestAccess::balanceValue(editor);
 
     auto recorder = std::make_unique<InvalidationRecorder>();
     auto* raw = recorder.get();
     editor.setCachedComponentImage(recorder.release());
     for (const auto* id : { "punish", "analogFinish", "autoGain", "bypass" }) {
         auto* button = dynamic_cast<juce::Button*>(findByIdRecursive(editor, id));
-        require(button != nullptr, "a strip toggle is missing");
+        require(button != nullptr, "a toggle is missing");
         for (const auto value : { 1.0f, 0.0f }) {
             raw->reset();
             processor.parameters.getParameter(id)->setValueNotifyingHost(value);
             require(button->getToggleState() == (value > 0.5f), "a host change did not reach the toggle");
-            require(raw->covers(emblem) == (juce::String(id) == "bypass"),
-                    "only BYPASS may invalidate the emblem, and it must");
+            require(raw->covers(balance) == (juce::String(id) == "bypass"),
+                    "only BYPASS may invalidate the balance gauge, and it must");
         }
         raw->reset();
         button->setState(juce::Button::buttonOver);
-        require(!raw->covers(emblem), "hovering a toggle repaints the editor");
+        require(!raw->covers(balance), "hovering a toggle repaints the editor");
     }
     editor.setCachedComponentImage(nullptr);
 }
@@ -979,10 +817,9 @@ void testMacroPercentOnlyShowsWhileMoving() {
 
     auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
     auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
-    auto* skin = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
-    require(yin != nullptr && yang != nullptr && skin != nullptr, "a control is missing");
+    require(yin != nullptr && yang != nullptr, "a control is missing");
 
-    // Looked up each time: a skin change recreates the box.
+    // The value box is a child of the slider.
     const auto textBox = [](juce::Slider& slider) -> juce::Label& {
         for (auto* child : slider.getChildren())
             if (auto* label = dynamic_cast<juce::Label*>(child))
@@ -1044,14 +881,6 @@ void testMacroPercentOnlyShowsWhileMoving() {
     require(alpha(*yang) == 0.0f, "a disabled YANG showed the percentage");
     link->setValueNotifyingHost(0.0f);
     EditorTestAccess::tick(editor);
-
-    skin->setSelectedId(2, juce::sendNotificationSync);
-    require(alpha(*yin) == 0.0f, "a skin change left the new percentage box visible");
-    press();
-    release();
-    require(alpha(*yin) == 1.0f, "the percentage box stopped responding after a skin change");
-    ticks(hold);
-    require(alpha(*yin) == 0.0f, "the percentage box stopped fading after a skin change");
 }
 }
 
@@ -1064,32 +893,28 @@ int main() {
     testMacrosStayEqualAndBalancedAcrossSizes();
     testNoVisibleControlsOverlap();
     testCaptionsAndLinkStayClearAtEverySize();
-    testMacroTextStaysInsideTheTaijiField();
-    testTaijiFieldStaysAboveTheStrip();
-    testTheEmblemIsTheHeroAndStaysClear();
-    testStripModulesShareOneGrid();
+    testHeaderControlsShareOneRow();
+    testBalanceGaugeIsClearAndCentred();
+    testStripSharesOnePanel();
     testBalanceTextFollowsTheAudibleMacros();
     testMeterHoldsTheClipIndication();
     testMeterStopsRepaintingInSilence();
-    testKilnPaperIsTheReadableDefault();
+    testDarkThemeIsReadable();
     testControlsAreAccessibleAndBoundToParameters();
     testLegacyControlsAreGone();
     testPresetBrowserListsTheFactoryBank();
     testFreshEditorShowsNoPresetUntilOneIsApplied();
     testUserPresetListFollowsStateChangesWhileOpen();
     testSavingAUserPresetSelectsIt();
-    testSkinSelectorChangesOnlyTheEditorPalette();
-    testSkinChangeRepaintsEditorAndChildren();
-    testMacroChangesInvalidateTheTaijiEmblem();
-    testHostBypassChangesInvalidateTheEmblem();
+    testReadoutsUseTheDefaultPalette();
+    testMacroChangesInvalidateTheBalance();
+    testHostBypassChangesInvalidateTheBalance();
     testLinkedYangIsDimmed();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testHostProgramChangeReleasesUserPresetSentinel();
     testMacroPercentOnlyShowsWhileMoving();
     testLevelReadoutsFollowThePeaks();
     testLinkDrivesTheYangKnob();
-    testGwaeStayOutsideTheTaijiField();
-    testHeaderControlsClearTheTaijiField();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

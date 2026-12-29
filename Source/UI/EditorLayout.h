@@ -11,7 +11,7 @@ namespace yinyeng::ui {
 // the editor's local bounds. The editor only applies these to its components.
 struct EditorLayout {
     struct Caption {
-        enum class Role { plain, yin, yinHarmonics, yang, yangHarmonics };
+        enum class Role { plain, yin, yang };
 
         juce::String text;
         juce::Rectangle<int> area;
@@ -29,20 +29,15 @@ struct EditorLayout {
     static EditorLayout compute(juce::Rectangle<int> localBounds);
 
     bool hasContent() const noexcept { return !yinMacro.isEmpty(); }
-    juce::Rectangle<int> emblemRepaintArea() const;
-    float gwaeHalf() const;
-    std::array<juce::Point<float>, 4> gwaeCorners() const;
-    juce::Rectangle<float> taijiField() const;
+    juce::Rectangle<int> balanceRepaintArea() const;
 
     juce::Rectangle<int> bounds;
     juce::Rectangle<int> headerArea;
+    juce::Rectangle<int> wordmarkArea;
     juce::Rectangle<int> stageArea;
     juce::Rectangle<int> stripArea;
     juce::Rectangle<int> centreColumn;
-    std::array<juce::Rectangle<int>, 2> stripModules;
-    juce::Rectangle<int> balanceArea;
-    juce::Rectangle<int> balanceValueArea;
-    juce::Rectangle<float> emblemArea;
+    int stripDividerX = 0;
     std::vector<Caption> captions;
 
     juce::Rectangle<int> yinMacro;
@@ -54,15 +49,18 @@ struct EditorLayout {
     juce::Rectangle<int> outputReadout;
     juce::Rectangle<int> deltaReadout;
 
+    juce::Rectangle<int> balanceArea;
+    juce::Rectangle<int> balanceValueArea;
+    juce::Rectangle<int> balanceBar;
+
     juce::Rectangle<int> quality;
     juce::Rectangle<int> presetBrowser;
     juce::Rectangle<int> savePreset;
-    juce::Rectangle<int> skinSelector;
+    juce::Rectangle<int> bypass;
 
     juce::Rectangle<int> punish;
     juce::Rectangle<int> analogFinish;
     juce::Rectangle<int> autoGain;
-    juce::Rectangle<int> bypass;
     juce::Rectangle<int> compensationReadout;
     std::array<Trim, 3> trims; // INPUT, MIX, OUTPUT
 };

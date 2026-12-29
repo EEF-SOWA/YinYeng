@@ -2,20 +2,24 @@
 
 #include <JuceHeader.h>
 
+// One neutral dark palette. Green is absent: YIN is cool blue, YANG warm amber
+// and ENGAGED/alert states take vermilion.
 struct YinYengPalette {
-    juce::Colour ink;
-    juce::Colour slate;
-    juce::Colour porcelain;
-    juce::Colour muted;
-    juce::Colour yinTint;
-    juce::Colour yangTint;
-    juce::Colour yangPaper;
+    juce::Colour background;
+    juce::Colour panel;
+    juce::Colour control;
+    juce::Colour controlHover;
     juce::Colour hairline;
-    juce::Colour vermilion;
-    juce::Colour antiqueGold;
+    juce::Colour hairlineStrong;
+    juce::Colour text;
+    juce::Colour textMuted;
+    juce::Colour yin;
+    juce::Colour yang;
     juce::Colour yinTrack;
     juce::Colour yangTrack;
-    juce::Colour yinPanelTop;
-    juce::Colour yinPanelBottom;
-    juce::Colour backdropBottom;
+    juce::Colour alert;
 };
+
+namespace yinyeng::ui {
+const YinYengPalette& defaultPalette();
+}

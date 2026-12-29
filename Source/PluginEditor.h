@@ -47,11 +47,8 @@ private:
     void bindMacroTextBoxes();
     void showMacroReadout(int macroIndex);
     void updateMacroReadouts(bool advanceFade);
-    void buildSkinSelector();
-    void applySkinFromSelector();
-    void applyReadoutColours();
     juce::String balanceText() const;
-    void repaintEmblem();
+    void repaintBalance();
     void syncLinkedYang();
     double audibleYang() const;
 
@@ -71,7 +68,6 @@ private:
     juce::ComboBox presetBrowser;
     juce::TextButton savePreset { "SAVE" };
     yinyeng::ui::PresetBrowser presetBrowserController;
-    juce::ComboBox skinSelector;
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
     juce::ToggleButton linkKnob { "LINK" };

@@ -17,17 +17,15 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 
 설치 방법은 ZIP에 들어 있는 `INSTALL.txt`를 참고하세요. macOS 빌드는 ad-hoc 서명만 되어 있고 공증되지 않아 처음 실행할 때 차단될 수 있습니다. Windows 빌드는 GitHub Actions에서 자동으로 빌드하며, DAW에서 테스트하지 않았습니다.
 
-Windows에서는 macOS 전용 서체가 다른 서체로 대체되어 화면이 스크린샷과 다르게 보입니다.
-
 ## 주요 특징
 
 - YIN은 다항식 셰이퍼와 푸시풀 트라이오드 스테이지로 홀수 배음(3차, 5차)을 추가합니다.
 - YANG은 다항식 셰이퍼와 WDF 다이오드 캐스케이드로 짝수 배음(2차, 4차)을 추가합니다.
 - 3단계 오버샘플링을 지원하는 안티에일리어싱(ADAA) 드라이브
 - Auto Gain으로 처리된 출력 레벨을 입력 레벨에 자동으로 맞춥니다.
-- 중앙 태극 문양 주위의 실시간 밸런스 게이지 및 클립 홀드 지원 피크 미터
+- 중앙 밸런스 게이지와 클립 홀드 지원 피크 미터
 - 24개의 팩토리 프리셋과 세션에 저장되는 사용자 프리셋
-- 4가지 에디터 스킨: KILN PAPER, YIN YANG, CRYO MAGMA, LACQUER
+- 단일 다크 테마의 미니멀 에디터
 
 ## 지원 포맷 및 요구 사항
 
@@ -64,7 +62,7 @@ ctest --test-dir build --output-on-failure
 
 체크아웃 경로에 `&` 같은 셸 메타문자가 포함되어 있으면 VST3 매니페스트 단계가 실패합니다. 예를 들어 `ln -s <repo> /tmp/yinyeng-src && cmake -S /tmp/yinyeng-src -B /tmp/yinyeng-rel`처럼 깨끗한 경로를 통해 빌드하세요.
 
-지원되는 모든 크기와 스킨으로 에디터 스크린샷을 렌더링하려면:
+지원되는 모든 크기와 상태로 에디터 스크린샷을 렌더링하려면:
 
 ```bash
 ./build/YinYengUIShot uishots
@@ -109,5 +107,4 @@ YinYeng은 GNU Affero General Public License v3.0(AGPLv3) 라이선스를 따릅
 - 로컬 빌드는 ad-hoc 서명만 적용되어 있으며, Apple Developer ID 서명이나 공증(notarization)은 없습니다.
 - 명시된 최소 지원 버전은 macOS 11이지만, 위 검증은 macOS 15에서만 수행되었습니다.
 - Windows 빌드는 테스트하지 않았습니다. 에디터 폰트는 플러그인에 포함되어 있으며, 포함된 글자 외의 문자는 시스템 대체 폰트로 표시됩니다.
-- 스킨 선택은 에디터 창별로 적용되며 세션에 저장되지 않습니다.
 - AAX는 포함되지 않습니다.

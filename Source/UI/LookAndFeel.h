@@ -2,23 +2,12 @@
 
 #include "Palette.h"
 
-#include <array>
-
 // Vector-only look and feel for the Yin & Yeng editor. Every control is drawn
-// with paths and gradients so the plug-in ships without image assets.
+// flat with paths, lines and arcs so the plug-in ships without image assets.
 class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
-    enum class Skin {
-        kilnPaper = 0,
-        yinYang,
-        cryoMagma,
-        lacquer
-    };
-
     YinYengLookAndFeel();
 
-    void setSkin(Skin skin);
-    Skin getSkin() const noexcept { return skin; }
     const YinYengPalette& getPalette() const noexcept { return palette; }
     // Dial position the YANG knob draws while linked, or negative for its own value.
     void setLinkedYangPosition(float position) noexcept { linkedYangPosition = position; }
@@ -42,9 +31,10 @@ public:
     // Room the pill leaves for its caption, right of the lamp.
     static juce::Rectangle<float> toggleTextArea(const juce::ToggleButton&);
 
-    // House face for every skin: the bundled Shippori Mincho, tracked for captions.
+    // UI face: bundled Barlow. Small text takes Medium so hairlines stay legible.
     juce::Font captionFont(float size, bool bold = false) const;
-    juce::Font titleFont(float size) const;
+    // Brand face: bundled Shippori Mincho SemiBold, used only for the header wordmark.
+    juce::Font wordmarkFont(float size) const;
 
     static constexpr int macroNone = 0;
     static constexpr int macroYin = 1;
@@ -53,34 +43,10 @@ public:
 private:
     void applyPalette();
 
-    // Created once per editor: captionFont and titleFont run inside paint.
-    juce::Typeface::Ptr regularFace;
+    juce::Typeface::Ptr mediumFace;
     juce::Typeface::Ptr semiBoldFace;
+    juce::Typeface::Ptr wordmarkFace;
 
-    Skin skin = Skin::kilnPaper;
-    YinYengPalette palette;
+    YinYengPalette palette = yinyeng::ui::defaultPalette();
     float linkedYangPosition = -1.0f;
-
-    // Pre-rendered knob bodies, one per macro role, rebuilt when size or skin change.
-    struct KnobMaterial {
-        juce::Image body;
-        int pixels = 0;
-        Skin skin = Skin::kilnPaper;
-    };
-    std::array<KnobMaterial, 3> knobMaterials;
-
-    // Cached forged iron rod renders, one slot per rotary control.
-    struct RodMaterial {
-        const juce::Slider* slider = nullptr;
-        juce::Image image;
-        float rodLen = 0.0f;
-        float rRoot = 0.0f;
-        float rTip = 0.0f;
-        float rivetR = 0.0f;
-        float angle = 0.0f;
-        bool onDarkCap = false;
-        Skin skin = Skin::kilnPaper;
-    };
-    std::array<RodMaterial, 8> rodMaterials;
-    std::size_t nextRodSlot = 0;
 };
