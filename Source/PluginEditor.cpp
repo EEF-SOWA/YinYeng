@@ -145,7 +145,6 @@ void YinYengAudioProcessorEditor::configureReadouts() {
     compensationReadout.setTooltip("Live gain the level matcher is applying to keep loudness constant.");
     compensationReadout.setJustificationType(juce::Justification::centred);
     compensationReadout.setFont(lookAndFeel.captionFont(textBody, true));
-    compensationReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().porcelain);
     compensationReadout.setText("MATCH 0.0 dB", juce::dontSendNotification);
     addAndMakeVisible(compensationReadout);
 
@@ -170,9 +169,15 @@ void YinYengAudioProcessorEditor::configureReadouts() {
         label->setInterceptsMouseClicks(false, false);
         addAndMakeVisible(*label);
     }
-    inputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yinTint);
-    outputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yangTint);
-    deltaReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().muted);
+    applyReadoutColours();
+}
+
+void YinYengAudioProcessorEditor::applyReadoutColours() {
+    const auto& palette = lookAndFeel.getPalette();
+    compensationReadout.setColour(juce::Label::textColourId, palette.porcelain);
+    inputReadout.setColour(juce::Label::textColourId, palette.yinTint);
+    outputReadout.setColour(juce::Label::textColourId, palette.yangTint);
+    deltaReadout.setColour(juce::Label::textColourId, palette.muted);
 }
 
 void YinYengAudioProcessorEditor::configureFocusOrder() {
@@ -367,20 +372,15 @@ void YinYengAudioProcessorEditor::applySkinFromSelector() {
     lookAndFeel.setSkin(static_cast<YinYengLookAndFeel::Skin>(selected - 1));
     // A skin is an editor-only preference, so it deliberately does not enter
     // APVTS state or alter the audio processor's parameter contract.
-    compensationReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().porcelain);
-    inputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yinTint);
-    outputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yangTint);
-    deltaReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().muted);
+    applyReadoutColours();
     for (auto* slider : { &yinMacro, &yangMacro, &inputTrim, &mix, &outputTrim }) {
         slider->setTextBoxStyle(slider->getTextBoxPosition(), false,
                                 slider->getTextBoxWidth(), slider->getTextBoxHeight());
         slider->updateText();
     }
+    // sendLookAndFeelChange repaints the editor and every child recursively.
     sendLookAndFeelChange();
     bindMacroTextBoxes();
-    repaint();
-    for (auto* child : getChildren())
-        child->repaint();
 }
 
 void YinYengAudioProcessorEditor::timerCallback() {

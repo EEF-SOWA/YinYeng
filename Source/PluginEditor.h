@@ -49,6 +49,7 @@ private:
     void updateMacroReadouts(bool advanceFade);
     void buildSkinSelector();
     void applySkinFromSelector();
+    void applyReadoutColours();
     juce::String balanceText() const;
     void repaintEmblem();
     void syncLinkedYang();

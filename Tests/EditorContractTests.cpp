@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -705,6 +706,20 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
     const auto* lookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&selector->getLookAndFeel());
     require(lookAndFeel != nullptr, "skinSelector is not using the YinYeng look and feel");
     const auto defaultSkin = lookAndFeel->getPalette();
+    const auto checkReadoutColours = [&] {
+        const auto& palette = lookAndFeel->getPalette();
+        const auto readoutColour = [&](const char* id) {
+            auto* label = dynamic_cast<juce::Label*>(findByIdRecursive(editor, id));
+            require(label != nullptr, "a readout label is missing");
+            return label->findColour(juce::Label::textColourId);
+        };
+        require(readoutColour("compensationReadout") == palette.porcelain,
+                "MATCH readout did not follow the palette");
+        require(readoutColour("inputReadout") == palette.yinTint, "input readout did not follow the palette");
+        require(readoutColour("outputReadout") == palette.yangTint, "output readout did not follow the palette");
+        require(readoutColour("deltaReadout") == palette.muted, "delta readout did not follow the palette");
+    };
+    checkReadoutColours();
 
     for (const auto id : { 2, 3, 4, 1 }) {
         selector->setSelectedId(id, juce::sendNotificationSync);
@@ -719,10 +734,57 @@ void testSkinSelectorChangesOnlyTheEditorPalette() {
                     && (palette.yinPanelTop == defaultSkin.yinPanelTop) == isDefaultSkin
                     && (palette.yinPanelBottom == defaultSkin.yinPanelBottom) == isDefaultSkin,
                 "skin selection left a surface colour unchanged");
+        checkReadoutColours();
         for (int index = 0; index < processor.getParameters().size(); ++index)
             require(processor.getParameters()[index]->getValue() == parametersBefore[index],
                     "skin selection changed an audio parameter");
     }
+}
+
+// sendLookAndFeelChange repaints the editor and every child recursively, so the
+// skin handler does not need a manual editor/child repaint loop.
+void testSkinChangeRepaintsEditorAndChildren() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.resized();
+    editor.setVisible(true);
+
+    auto* selector = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "skinSelector"));
+    require(selector != nullptr, "skinSelector is missing");
+    auto* match = dynamic_cast<juce::Label*>(findByIdRecursive(editor, "compensationReadout"));
+    require(match != nullptr, "compensationReadout is missing");
+
+    // A plain grandchild proves sendLookAndFeelChange reaches below direct children.
+    juce::Component probe;
+    probe.setBounds(0, 0, 4, 4);
+    match->addAndMakeVisible(probe);
+
+    std::vector<juce::Component*> components;
+    std::vector<InvalidationRecorder*> recorders;
+    std::function<void(juce::Component&)> track = [&](juce::Component& component) {
+        auto recorder = std::make_unique<InvalidationRecorder>();
+        auto* raw = recorder.get();
+        component.setCachedComponentImage(recorder.release());
+        components.push_back(&component);
+        recorders.push_back(raw);
+        // Sliders and combo boxes recreate their value labels on a look-and-feel change.
+        if (dynamic_cast<juce::Slider*>(&component) != nullptr
+            || dynamic_cast<juce::ComboBox*>(&component) != nullptr)
+            return;
+        for (auto* child : component.getChildren())
+            if (child->isVisible())
+                track(*child);
+    };
+    track(editor);
+    for (auto* recorder : recorders)
+        recorder->reset();
+
+    selector->setSelectedId(2, juce::sendNotificationSync);
+    for (std::size_t i = 0; i < recorders.size(); ++i)
+        require(recorders[i]->all, "a skin change left a component unrepainted");
+    for (auto* component : components)
+        component->setCachedComponentImage(nullptr);
 }
 
 // Regression guard: the taiji emblem is painted by the editor between the two
@@ -760,6 +822,19 @@ void testMacroChangesInvalidateTheTaijiEmblem() {
     raw->reset();
     yang->setValue(0.35, juce::sendNotificationSync);
     require(raw->covers(emblemGap), "changing yang did not invalidate the taiji emblem area");
+
+    // While linked, YIN drives the YANG knob and the artwork together.
+    processor.parameters.getParameter("link")->setValueNotifyingHost(1.0f);
+    EditorTestAccess::tick(editor);
+    raw->reset();
+    yin->setValue(0.4, juce::sendNotificationSync);
+    require(std::abs(EditorTestAccess::linkedYangPosition(editor) - 0.4f) < 1.0e-3f,
+            "linked YANG knob did not follow yin immediately");
+    require(raw->covers(emblemGap), "changing linked yin did not invalidate the taiji emblem area");
+    require(raw->covers(stage.withHeight(1).translated(0, -(stage.getHeight() * 8 / 100))),
+            "changing linked yin left the taiji field stale");
+    require(raw->covers(EditorTestAccess::headerArea(editor).withWidth(34)),
+            "changing linked yin left the header stamp stale");
 
     editor.setCachedComponentImage(nullptr);
 }
@@ -1004,6 +1079,7 @@ int main() {
     testUserPresetListFollowsStateChangesWhileOpen();
     testSavingAUserPresetSelectsIt();
     testSkinSelectorChangesOnlyTheEditorPalette();
+    testSkinChangeRepaintsEditorAndChildren();
     testMacroChangesInvalidateTheTaijiEmblem();
     testHostBypassChangesInvalidateTheEmblem();
     testLinkedYangIsDimmed();
