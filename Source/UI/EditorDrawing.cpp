@@ -99,8 +99,8 @@ void EditorDrawing::paintChrome() {
     g.fillRect(static_cast<float>(layout.matchDividerX), strip.getY() + 14.0f, 1.0f, strip.getHeight() - 28.0f);
 
     // Recessed OLED-style display well for MATCH auto-gain readout.
-    if (!layout.matchWell.isEmpty()) {
-        const auto well = layout.matchWell.toFloat();
+    {
+        const auto well = layout.compensationReadout.toFloat();
         g.setColour(palette.surfaceWell.brighter(0.03f));
         g.fillRoundedRectangle(well, radiusSmall);
         g.setGradientFill(juce::ColourGradient(palette.shadow.withAlpha(0.65f), well.getTopLeft(),
@@ -116,7 +116,7 @@ void EditorDrawing::paintBalance() {
     constexpr float pi = juce::MathConstants<float>::pi;
 
     // Sculpted Yin-Yang harmonic balance core: recessed bezel with live opposing YIN/YANG perimeter arcs.
-    if (!layout.balanceEmblem.isEmpty()) {
+    {
         const auto area = layout.balanceEmblem.toFloat();
         const auto centre = area.getCentre();
         const auto outerR = area.getWidth() * 0.5f - 1.0f;
@@ -145,28 +145,20 @@ void EditorDrawing::paintBalance() {
         const auto yangVal = juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yang));
         const auto yinCol = state.bypassed ? palette.textMuted.withAlpha(0.45f) : palette.yin;
         const auto yangCol = state.bypassed ? palette.textMuted.withAlpha(0.45f) : palette.yang;
-        if (yinVal > 0.005f) {
-            juce::Path yinArc;
-            yinArc.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f,
-                                 pi + gapAngle, pi + gapAngle + yinVal * sweepSpan, true);
+        const auto drawStateArc = [&](float from, float to, juce::Colour colour) {
+            juce::Path arc;
+            arc.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f, from, to, true);
             if (!state.bypassed) {
-                g.setColour(yinCol.withAlpha(0.20f));
-                g.strokePath(yinArc, juce::PathStrokeType(arcWidth + 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setColour(colour.withAlpha(0.20f));
+                g.strokePath(arc, juce::PathStrokeType(arcWidth + 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             }
-            g.setColour(yinCol);
-            g.strokePath(yinArc, juce::PathStrokeType(arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-        if (yangVal > 0.005f) {
-            juce::Path yangArc;
-            yangArc.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f,
-                                  pi - gapAngle - yangVal * sweepSpan, pi - gapAngle, true);
-            if (!state.bypassed) {
-                g.setColour(yangCol.withAlpha(0.20f));
-                g.strokePath(yangArc, juce::PathStrokeType(arcWidth + 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            }
-            g.setColour(yangCol);
-            g.strokePath(yangArc, juce::PathStrokeType(arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
+            g.setColour(colour);
+            g.strokePath(arc, juce::PathStrokeType(arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        if (yinVal > 0.005f)
+            drawStateArc(pi + gapAngle, pi + gapAngle + yinVal * sweepSpan, yinCol);
+        if (yangVal > 0.005f)
+            drawStateArc(pi - gapAngle - yangVal * sweepSpan, pi - gapAngle, yangCol);
 
         // Minimal dark-anodized geometric Yin-Yang core disc, subtly tilted by balance lean.
         const auto coreR = arcR - 5.5f;

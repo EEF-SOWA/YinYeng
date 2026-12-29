@@ -64,7 +64,6 @@ struct EditorLayout {
     juce::Rectangle<int> analogFinish;
     juce::Rectangle<int> autoGain;
     juce::Rectangle<int> compensationReadout;
-    juce::Rectangle<int> matchWell;
     std::array<Trim, 3> trims; // INPUT, MIX, OUTPUT
 };
 

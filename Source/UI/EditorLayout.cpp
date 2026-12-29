@@ -129,12 +129,11 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         }
         // Anchor MATCH readout bottom to the trim readout row, with its caption sitting directly above it
         // and aligned cleanly with the hardware toggle row beside it.
-        layout.matchWell = matchArea.withTop(readoutRow.getBottom() - matchWellHeight)
-                               .withBottom(readoutRow.getBottom())
-                               .reduced(space4, 0);
-        layout.compensationReadout = layout.matchWell;
+        layout.compensationReadout = matchArea.withTop(readoutRow.getBottom() - matchWellHeight)
+                                             .withBottom(readoutRow.getBottom())
+                                             .reduced(space4, 0);
         layout.captions.push_back({ "MATCH",
-                                    { matchArea.getX(), layout.matchWell.getY() - captionHeight - labelGap,
+                                    { matchArea.getX(), layout.compensationReadout.getY() - captionHeight - labelGap,
                                       matchArea.getWidth(), captionHeight },
                                     textCaption, true });
 
