@@ -2,12 +2,12 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "UI/EditorLayout.h"
 #include "UI/LookAndFeel.h"
 #include "UI/Meter.h"
 
 #include <array>
 #include <memory>
-#include <vector>
 
 struct EditorTestAccess;
 
@@ -26,15 +26,7 @@ private:
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    struct Caption {
-        enum class Role { plain, yin, yinHarmonics, yang, yangHarmonics };
-
-        juce::String text;
-        juce::Rectangle<int> area;
-        float size = 11.0f;
-        bool centred = true;
-        Role role = Role::plain;
-    };
+    using Caption = yinyeng::ui::EditorLayout::Caption;
 
     struct MacroInputWatcher final : juce::KeyListener {
         YinYengAudioProcessorEditor& owner;
@@ -51,9 +43,6 @@ private:
     void configureValueFormatting();
     void connectCallbacks();
     void timerCallback() override;
-    void layoutHeader(int toggleWidth);
-    void layoutStage(int toggleWidth);
-    void layoutStrip(int toggleWidth);
     void paintBackdrop(juce::Graphics&);
     void paintHeader(juce::Graphics&);
     void paintStrip(juce::Graphics&);
@@ -73,11 +62,8 @@ private:
     void promptSaveUserPreset();
     void saveUserPresetAs(const juce::String& name);
     void applySkinFromSelector();
-    float gwaeHalf() const;
-    std::array<juce::Point<float>, 4> gwaeCorners() const;
     juce::Font captionFontFor(const Caption&) const;
     juce::String balanceText() const;
-    juce::Rectangle<int> emblemRepaintArea() const;
     void repaintEmblem();
     void syncLinkedYang();
     double audibleYang() const;
@@ -122,15 +108,7 @@ private:
     std::unique_ptr<ButtonAttachment> linkAttachment;
     std::unique_ptr<ButtonAttachment> punishAttachment;
 
-    std::vector<Caption> captions;
-    juce::Rectangle<int> headerArea;
-    juce::Rectangle<int> stageArea;
-    juce::Rectangle<int> centreColumn;
-    juce::Rectangle<int> stripArea;
-    std::array<juce::Rectangle<int>, 2> stripModules;
-    juce::Rectangle<float> emblemArea;
-    juce::Rectangle<int> balanceArea;
-    juce::Rectangle<int> balanceValueArea;
+    yinyeng::ui::EditorLayout layout;
     juce::StringArray userPresetNames;
     int presetItemCount = 0;
     // Program the browser is showing, or userPresetSentinel while a user

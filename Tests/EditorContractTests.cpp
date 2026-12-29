@@ -15,22 +15,22 @@
 struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
     static void saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) { editor.saveUserPresetAs(name); }
-    static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.captions; }
-    static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.stageArea; }
+    static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.layout.captions; }
+    static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stageArea; }
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
-    static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.headerArea; }
-    static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.stripArea; }
-    static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.balanceArea; }
-    static juce::Rectangle<int> balanceValue(const YinYengAudioProcessorEditor& editor) { return editor.balanceValueArea; }
-    static juce::Rectangle<float> emblem(const YinYengAudioProcessorEditor& editor) { return editor.emblemArea; }
+    static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.headerArea; }
+    static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripArea; }
+    static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceArea; }
+    static juce::Rectangle<int> balanceValue(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceValueArea; }
+    static juce::Rectangle<float> emblem(const YinYengAudioProcessorEditor& editor) { return editor.layout.emblemArea; }
     static juce::String balanceText(const YinYengAudioProcessorEditor& editor) { return editor.balanceText(); }
-    static const auto& stripModules(const YinYengAudioProcessorEditor& editor) { return editor.stripModules; }
+    static const auto& stripModules(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripModules; }
     template <typename Caption>
     static juce::Font drawnFont(const YinYengAudioProcessorEditor& editor, const Caption& caption) {
         return editor.captionFontFor(caption);
     }
-    static auto gwaeCorners(const YinYengAudioProcessorEditor& editor) { return editor.gwaeCorners(); }
-    static float gwaeHalf(const YinYengAudioProcessorEditor& editor) { return editor.gwaeHalf(); }
+    static auto gwaeCorners(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeCorners(); }
+    static float gwaeHalf(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeHalf(); }
     static constexpr int readoutHoldTicks = YinYengAudioProcessorEditor::readoutHoldFrames;
     static void pressKeyOnYang(YinYengAudioProcessorEditor& editor, const juce::KeyPress& key) {
         editor.yangWatcher.keyPressed(key, nullptr);
@@ -202,21 +202,23 @@ void testMacrosStayEqualAndBalancedAcrossSizes() {
 }
 
 void testNoVisibleControlsOverlap() {
-    YinYengAudioProcessor processor;
-    YinYengAudioProcessorEditor editor(processor);
-    editor.setSize(820, 560);
-    editor.resized();
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        editor.resized();
 
-    std::vector<juce::Component*> leaves;
-    collectVisibleLeaves(editor, leaves);
-    require(leaves.size() >= requiredIds().size(), "editor exposes fewer identified controls than required");
-    for (std::size_t a = 0; a < leaves.size(); ++a) {
-        for (std::size_t b = a + 1; b < leaves.size(); ++b) {
-            if (leaves[a]->isParentOf(leaves[b]) || leaves[b]->isParentOf(leaves[a]))
-                continue;
-            const auto first = editor.getLocalArea(leaves[a]->getParentComponent(), leaves[a]->getBounds());
-            const auto second = editor.getLocalArea(leaves[b]->getParentComponent(), leaves[b]->getBounds());
-            require(!first.intersects(second), "two identified editor controls overlap at the minimum size");
+        std::vector<juce::Component*> leaves;
+        collectVisibleLeaves(editor, leaves);
+        require(leaves.size() >= requiredIds().size(), "editor exposes fewer identified controls than required");
+        for (std::size_t a = 0; a < leaves.size(); ++a) {
+            for (std::size_t b = a + 1; b < leaves.size(); ++b) {
+                if (leaves[a]->isParentOf(leaves[b]) || leaves[b]->isParentOf(leaves[a]))
+                    continue;
+                const auto first = editor.getLocalArea(leaves[a]->getParentComponent(), leaves[a]->getBounds());
+                const auto second = editor.getLocalArea(leaves[b]->getParentComponent(), leaves[b]->getBounds());
+                require(!first.intersects(second), "two identified editor controls overlap at a supported size");
+            }
         }
     }
 }
