@@ -366,6 +366,7 @@ if(YINYENG_BUILD_PLUGIN)
     target_sources(YinYeng PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
+        Source/UI/EditorDrawing.cpp
         Source/UI/EditorLayout.cpp
         Source/UI/KnobRaster.cpp
         Source/UI/LookAndFeel.cpp

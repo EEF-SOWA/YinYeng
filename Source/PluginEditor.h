@@ -26,8 +26,6 @@ private:
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    using Caption = yinyeng::ui::EditorLayout::Caption;
-
     struct MacroInputWatcher final : juce::KeyListener {
         YinYengAudioProcessorEditor& owner;
         int macroIndex;
@@ -43,13 +41,6 @@ private:
     void configureValueFormatting();
     void connectCallbacks();
     void timerCallback() override;
-    void paintBackdrop(juce::Graphics&);
-    void paintHeader(juce::Graphics&);
-    void paintStrip(juce::Graphics&);
-    void paintStageFrame(juce::Graphics&);
-    void paintEmblem(juce::Graphics&);
-    void paintMeterScale(juce::Graphics&);
-    void paintCaptions(juce::Graphics&);
     void configureRotary(juce::Slider&, const juce::String& componentId, const juce::String& title,
                          const juce::String& tooltip, int macroRole);
     void bindMacroTextBoxes();
@@ -62,7 +53,6 @@ private:
     void promptSaveUserPreset();
     void saveUserPresetAs(const juce::String& name);
     void applySkinFromSelector();
-    juce::Font captionFontFor(const Caption&) const;
     juce::String balanceText() const;
     void repaintEmblem();
     void syncLinkedYang();

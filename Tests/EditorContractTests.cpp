@@ -3,6 +3,7 @@
 
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
+#include "../Source/UI/EditorDrawing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +28,7 @@ struct EditorTestAccess {
     static const auto& stripModules(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripModules; }
     template <typename Caption>
     static juce::Font drawnFont(const YinYengAudioProcessorEditor& editor, const Caption& caption) {
-        return editor.captionFontFor(caption);
+        return yinyeng::ui::EditorDrawing::captionFontFor(editor.lookAndFeel, caption);
     }
     static auto gwaeCorners(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeCorners(); }
     static float gwaeHalf(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeHalf(); }

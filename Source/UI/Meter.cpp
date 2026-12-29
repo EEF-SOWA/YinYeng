@@ -29,8 +29,12 @@ void YinYengMeter::setLevel(float linearPeak) noexcept {
 }
 
 float YinYengMeter::yForDb(float db) const noexcept {
-    return static_cast<float>(getHeight()) - 2.0f
-         - (static_cast<float>(getHeight()) - 4.0f) * (db + 60.0f) / 72.0f;
+    return yForDb(db, getHeight());
+}
+
+float YinYengMeter::yForDb(float db, int height) noexcept {
+    return static_cast<float>(height) - 2.0f
+         - (static_cast<float>(height) - 4.0f) * (db + 60.0f) / 72.0f;
 }
 
 void YinYengMeter::paint(juce::Graphics& g) {
