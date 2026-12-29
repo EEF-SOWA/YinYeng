@@ -44,6 +44,12 @@ private:
         bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     };
 
+    void configureControls();
+    void configureReadouts();
+    void configureFocusOrder();
+    void bindParameters();
+    void configureValueFormatting();
+    void connectCallbacks();
     void timerCallback() override;
     void layoutHeader(int toggleWidth);
     void layoutStage(int toggleWidth);

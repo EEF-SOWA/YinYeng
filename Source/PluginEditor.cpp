@@ -27,6 +27,31 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     setLookAndFeel(&lookAndFeel);
     tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 520);
 
+    configureControls();
+    configureReadouts();
+    bypass.onClick = [this] { repaintEmblem(); }; // also fires for host and preset changes, but not on hover
+    configureFocusOrder();
+    bindParameters();
+    configureValueFormatting();
+    connectCallbacks();
+    refreshPresetSelection();
+
+    setResizable(true, true);
+    setResizeLimits(820, 560, 1180, 760);
+    getConstrainer()->setFixedAspectRatio(0.0);
+    setSize(820, 560);
+    startTimerHz(30);
+}
+
+YinYengAudioProcessorEditor::~YinYengAudioProcessorEditor() {
+    stopTimer();
+    yinMacro.removeKeyListener(&yinWatcher);
+    yangMacro.removeKeyListener(&yangWatcher);
+    tooltipWindow.reset();
+    setLookAndFeel(nullptr);
+}
+
+void YinYengAudioProcessorEditor::configureControls() {
     configureRotary(yinMacro, "yinMacro", "Yin macro, odd harmonic drive",
                     "YIN - odd harmonic series (3rd, 5th, 7th...). Adds hollow, woody weight and "
                     "presence that keeps a vocal or snare forward without extra level.",
@@ -111,7 +136,9 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     linkKnob.setTooltip("Yin drives both macros; the stored Yang value returns when unlinked.");
     linkKnob.setWantsKeyboardFocus(true);
     addAndMakeVisible(linkKnob);
+}
 
+void YinYengAudioProcessorEditor::configureReadouts() {
     compensationReadout.setComponentID("compensationReadout");
     compensationReadout.setName("Auto gain compensation readout");
     compensationReadout.setTitle("Auto gain compensation readout");
@@ -146,16 +173,18 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     inputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yinTint);
     outputReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().yangTint);
     deltaReadout.setColour(juce::Label::textColourId, lookAndFeel.getPalette().muted);
+}
 
-    bypass.onClick = [this] { repaintEmblem(); }; // also fires for host and preset changes, but not on hover
-
+void YinYengAudioProcessorEditor::configureFocusOrder() {
     // Tab follows the signal path, then the header.
     juce::Component* const focusOrder[] = { &yinMacro, &yangMacro, &linkKnob, &inputTrim, &mix, &outputTrim, &punish,
                                             &analogFinish, &autoGain, &bypass, &quality, &presetBrowser, &savePreset, &skinSelector };
     int focusIndex = 0;
     for (auto* control : focusOrder)
         control->setExplicitFocusOrder(++focusIndex);
+}
 
+void YinYengAudioProcessorEditor::bindParameters() {
     auto& state = processor.parameters;
     yinAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kYin, yinMacro);
     yangAttachment   = std::make_unique<SliderAttachment>(state, yinyeng::params::kYang, yangMacro);
@@ -177,7 +206,9 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
     linkAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kLink, linkKnob);
     syncLinkedYang();
+}
 
+void YinYengAudioProcessorEditor::configureValueFormatting() {
     // Commercial-grade readouts: normalised controls read as percentages, trims as
     // signed decibels. Attachments install their own formatters, so override after.
     for (auto* percentSlider : { &yinMacro, &yangMacro, &mix }) {
@@ -202,7 +233,9 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     for (auto* anySlider : { &yinMacro, &yangMacro, &mix, &inputTrim, &outputTrim })
         anySlider->updateText();
     bindMacroTextBoxes();
+}
 
+void YinYengAudioProcessorEditor::connectCallbacks() {
     yinMacro.addKeyListener(&yinWatcher);
     yangMacro.addKeyListener(&yangWatcher);
     yinMacro.onDragStart  = [this] { showMacroReadout(0); };
@@ -234,21 +267,6 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     };
     savePreset.onClick = [this] { promptSaveUserPreset(); };
     skinSelector.onChange = [this] { applySkinFromSelector(); };
-    refreshPresetSelection();
-
-    setResizable(true, true);
-    setResizeLimits(820, 560, 1180, 760);
-    getConstrainer()->setFixedAspectRatio(0.0);
-    setSize(820, 560);
-    startTimerHz(30);
-}
-
-YinYengAudioProcessorEditor::~YinYengAudioProcessorEditor() {
-    stopTimer();
-    yinMacro.removeKeyListener(&yinWatcher);
-    yangMacro.removeKeyListener(&yangWatcher);
-    tooltipWindow.reset();
-    setLookAndFeel(nullptr);
 }
 
 bool YinYengAudioProcessorEditor::MacroInputWatcher::keyPressed(
