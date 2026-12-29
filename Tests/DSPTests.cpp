@@ -67,15 +67,19 @@ void testSilenceSkipClearsYangTail() {
     }
     processor.processStereo(left.data(), right.data(), left.size());
     for (std::size_t channel = 0; channel < 2; ++channel) {
-        require(yinyeng::DspTestAccess::hasYangPoles(
-                    yinyeng::DspTestAccess::engineAt(processor, channel)),
+        const auto& engine = yinyeng::DspTestAccess::engineAt(processor, channel);
+        require(yinyeng::DspTestAccess::hasYangPoles(engine),
                 "YANG test tone did not populate the skipped-silence poles");
+        require(engine.nextDriftIndex() == left.size() + 1,
+                "YANG test tone did not advance the drift clock");
     }
     processor.skipSilence(1024);
     for (std::size_t channel = 0; channel < 2; ++channel) {
-        require(yinyeng::DspTestAccess::clearedYangPoles(
-                    yinyeng::DspTestAccess::engineAt(processor, channel)),
+        const auto& engine = yinyeng::DspTestAccess::engineAt(processor, channel);
+        require(yinyeng::DspTestAccess::clearedYangPoles(engine),
                 "skipped silence did not clear every YANG pole");
+        require(engine.nextDriftIndex() == left.size() + 1024 + 1,
+                "skipped silence did not advance the drift clock");
     }
 }
 
