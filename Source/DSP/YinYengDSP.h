@@ -94,6 +94,7 @@ public:
     double getTapeMagnetisation() const noexcept { return tapeStages[0][1].getIrreversibleMagnetisation(); }
 
 private:
+    friend struct DspTestAccess;
     struct LinearSmoother {
         void setCurrentAndTarget(float value) noexcept;
         void setTarget(float value, std::size_t rampSamples) noexcept;

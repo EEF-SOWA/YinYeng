@@ -17,6 +17,8 @@
 
 namespace yinyeng {
 
+struct DspTestAccess;
+
 // HarmonicEngine generates program-dependent odd (YIN) and even (YANG)
 // harmonic content from bounded polynomial and WDF residual models for ONE
 // channel. The processor owns one instance per channel, so all state is
@@ -103,6 +105,7 @@ public:
     }
 
 private:
+    friend struct DspTestAccess;
     struct ChannelState {
         float dcOdd = 0.0f;
         float dcEven = 0.0f;

@@ -9,6 +9,28 @@
 #include <limits>
 #include <vector>
 
+namespace yinyeng {
+struct DspTestAccess {
+    static bool hasYangPoles(const HarmonicEngine& engine) {
+        const auto& state = engine.state;
+        const auto hotPoles = state.evenHotLowpass != 0.0f && state.evenHotLowpass2 != 0.0f;
+#if YINYENG_ENABLE_WDF
+        return hotPoles && state.circuitEvenLowpass != 0.0f && state.circuitEvenLowpass2 != 0.0f;
+#else
+        return hotPoles;
+#endif
+    }
+    static bool clearedYangPoles(const HarmonicEngine& engine) {
+        const auto& state = engine.state;
+        return state.evenHotLowpass == 0.0f && state.evenHotLowpass2 == 0.0f
+            && state.circuitEvenLowpass == 0.0f && state.circuitEvenLowpass2 == 0.0f;
+    }
+    static const HarmonicEngine& engineAt(const Processor& processor, std::size_t channel) {
+        return processor.harmonicEngines[channel];
+    }
+};
+} // namespace yinyeng
+
 namespace {
 bool finiteAndClose(float value, float expected) {
     return std::isfinite(value) && std::abs(value - expected) <= 1.0e-6f;
@@ -32,27 +54,29 @@ void testSilenceSkipAdvancesAutomation() {
 }
 
 void testSilenceSkipClearsYangTail() {
-    yinyeng::HarmonicEngine engine;
-    engine.prepare(48000.0);
-    engine.setMacros(0.0f, 1.0f);
-    float previous = 0.0f;
-    for (int index = 0; index < 1024; ++index) {
-        const auto input = 0.4f * std::sin(2.0f * static_cast<float>(M_PI) * 1000.0f
-                                            * static_cast<float>(index) / 48000.0f);
-        previous = engine.process(input, input);
+    yinyeng::Processor processor;
+    processor.prepare(48000.0, 1024);
+    yinyeng::Parameters values;
+    values.yang = 1.0f;
+    values.autoGain = false;
+    processor.setParameters(values);
+    std::vector<float> left(1024), right(1024);
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        left[index] = right[index] = 0.4f * std::sin(2.0f * static_cast<float>(M_PI) * 1000.0f
+                                                      * static_cast<float>(index) / 48000.0f);
     }
-    const auto populated = engine;
-    engine.clearSkippedSilenceState();
-    float clearedTail = 0.0f;
-    for (int index = 0; index < 1024; ++index)
-        clearedTail = std::max(clearedTail, std::abs(engine.process(0.0f, 0.0f)));
-    auto uncleared = populated;
-    float unclearedTail = 0.0f;
-    for (int index = 0; index < 1024; ++index)
-        unclearedTail = std::max(unclearedTail, std::abs(uncleared.process(0.0f, 0.0f)));
-    require(unclearedTail > clearedTail + 1.0e-3f,
-            "clearing skipped silence state did not remove the YANG residual tail");
-    require(previous != 0.0f, "YANG test tone did not reach the engine");
+    processor.processStereo(left.data(), right.data(), left.size());
+    for (std::size_t channel = 0; channel < 2; ++channel) {
+        require(yinyeng::DspTestAccess::hasYangPoles(
+                    yinyeng::DspTestAccess::engineAt(processor, channel)),
+                "YANG test tone did not populate the skipped-silence poles");
+    }
+    processor.skipSilence(1024);
+    for (std::size_t channel = 0; channel < 2; ++channel) {
+        require(yinyeng::DspTestAccess::clearedYangPoles(
+                    yinyeng::DspTestAccess::engineAt(processor, channel)),
+                "skipped silence did not clear every YANG pole");
+    }
 }
 
 // Goertzel-style single-bin magnitude estimator used to check harmonic content
