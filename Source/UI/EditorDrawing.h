@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorLayout.h"
+#include "HarmonicPreview.h"
 #include "LookAndFeel.h"
 
 namespace yinyeng::ui {
@@ -13,6 +14,12 @@ public:
         double yin = 0.0;
         double yang = 0.0; // audible YANG: follows YIN while linked
         bool bypassed = false;
+        bool punish = false;
+        bool analogFinish = false;
+        double inputDb = 0.0;
+        double mix = 1.0;
+        double outputDb = 0.0;
+        HarmonicPreview::Snapshot preview;
         juce::String balanceText;
     };
 
@@ -22,8 +29,11 @@ public:
 private:
     void paintBackdrop();
     void paintHeader();
-    void paintChrome();
+    void paintMacroTitles();
+    void paintStageChrome();
+    void paintStrip();
     void paintBalance();
+    void paintHarmonicPreview();
     void paintMeterScale();
     void paintCaptions();
 

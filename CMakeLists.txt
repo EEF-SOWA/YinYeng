@@ -257,6 +257,7 @@ if(YINYENG_BUILD_PLUGIN)
         Source/PluginEditor.cpp
         Source/UI/EditorDrawing.cpp
         Source/UI/EditorLayout.cpp
+        Source/UI/HarmonicPreview.cpp
         Source/UI/LookAndFeel.cpp
         Source/UI/Meter.cpp
         Source/UI/Palette.cpp

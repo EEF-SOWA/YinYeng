@@ -69,177 +69,191 @@ void YinYengLookAndFeel::applyPalette() {
 void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                           float sliderPos, float startAngle, float endAngle,
                                           juce::Slider& slider) {
-    const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
-    const auto side = juce::jmin(bounds.getWidth(), bounds.getHeight());
+    const auto fullBounds = juce::Rectangle<int>(x, y, width, height).toFloat();
     const auto role = roleOf(slider);
+    const auto isMacro = (role != macroNone);
+    // JUCE already excludes the TextBoxBelow from the bounds passed to the rotary look-and-feel.
+    const auto bounds = fullBounds;
+    const auto side = juce::jmin(bounds.getWidth(), bounds.getHeight());
     if (role == macroYang && linkedYangPosition >= 0.0f)
         sliderPos = linkedYangPosition;
-    const auto isMacro = (role != macroNone);
     const auto isBipolar = !isMacro && slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0;
     const auto hovered = slider.isEnabled() && slider.isMouseOverOrDragging(true);
-    const auto isOutputDrive = slider.getComponentID() == yinyeng::params::kOutput && sliderPos > 0.501f;
-    const auto tint = isOutputDrive ? palette.yang : roleTint(role, palette);
+    const auto isOutputDrive = slider.getComponentID() == yinyeng::params::kOutput && slider.getValue() > 0.05;
     const auto centre = bounds.getCentre();
-    const auto radius = side * 0.5f - 1.5f;
+    const auto radius = side * 0.5f - 0.5f;
     const auto angle = startAngle + sliderPos * (endAngle - startAngle);
     const auto midAngle = 0.5f * (startAngle + endAngle);
+    const auto dirAt = [](float a) { return juce::Point<float>(std::sin(a), -std::cos(a)); };
 
     // Fade the finished knob as one layer so ticks, arc, bezel and cap dim together.
-    const auto dimmed = !slider.isEnabled();
+    const auto dimmed = !slider.isEnabled() || (isMacro && bypassed);
     if (dimmed)
         g.beginTransparencyLayer(0.55f);
 
     if (isMacro) {
-        // Outer calibrated tick scale: 21 steps (every 5%), majors at 0/25/50/75/100%.
-        const auto outerTick = radius - 1.0f;
-        const auto minorInner = outerTick - 4.0f;
-        const auto majorInner = outerTick - 6.5f;
+        const auto isYang = role == macroYang;
+        const auto track = isYang ? palette.yangTrack : palette.yinTrack;
+        const auto capTop = isYang ? palette.porcelainCapTop : palette.sumiCapTop;
+        const auto capBottom = isYang ? palette.porcelainCapBottom : palette.sumiCapBottom;
+        const auto pointer = isYang ? palette.porcelainPointer : palette.yin;
+        const auto rimLight = isYang ? palette.text : palette.hairlineStrong;
+        const auto rimShadow = palette.shadow;
+
+        // Recessed value arc channel with optional lit arc.
+        const auto arcRadius = radius - 18.0f;
+        const auto trackWidth = 3.2f;
+        juce::Path arcPath;
+        arcPath.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
+        g.setColour(track);
+        g.strokePath(arcPath, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (sliderPos > 0.0005f) {
+            const auto accent = isYang ? palette.yang : palette.yin;
+            juce::Path value;
+            value.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
+            // Active outer value arc: celadon for YIN, warm gilt for YANG, with a soft outer halo.
+            g.setColour(accent.withAlpha(hovered ? 0.30f : 0.20f));
+            g.strokePath(value, juce::PathStrokeType(trackWidth + 5.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour(accent.withAlpha(hovered ? 1.0f : 0.94f));
+            g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const auto tipPos = centre + dirAt(angle) * arcRadius;
+            g.setColour(accent.brighter(0.2f));
+            g.fillEllipse(juce::Rectangle<float>(4.2f, 4.2f).withCentre(tipPos));
+        }
+
+        // Calibrated 21-tick ring outside the arc channel: majors at 0/25/50/75/100 %.
         constexpr int tickCount = 21;
         for (int i = 0; i < tickCount; ++i) {
             const auto t = static_cast<float>(i) / static_cast<float>(tickCount - 1);
             const auto tickAngle = startAngle + t * (endAngle - startAngle);
-            const auto dir = juce::Point<float>(std::sin(tickAngle), -std::cos(tickAngle));
+            const auto dir = dirAt(tickAngle);
             const auto major = (i % 5) == 0;
             const auto lit = sliderPos > 0.0005f && t <= sliderPos + 0.001f;
-            const auto inner = major ? majorInner : minorInner;
-            g.setColour(lit ? tint.withAlpha(major ? 0.92f : 0.68f)
-                            : (major ? palette.textMuted.withAlpha(0.58f) : palette.hairlineStrong.withAlpha(0.58f)));
-            g.drawLine({ centre + dir * inner, centre + dir * outerTick }, major ? 1.4f : 1.0f);
+            const auto outer = radius - 1.5f;
+            const auto inner = outer - (major ? 6.5f : 3.5f);
+            g.setColour(lit ? (isYang ? palette.yang : palette.yin).withAlpha(major ? 0.98f : 0.78f)
+                            : (major ? palette.textMuted.withAlpha(0.98f) : palette.hairlineStrong.withAlpha(0.95f)));
+            g.drawLine({ centre + dir * inner, centre + dir * outer }, major ? 1.6f : 1.1f);
         }
 
-        // Recessed luminous value arc channel.
-        const auto arcRadius = radius - 12.5f;
-        const auto trackWidth = 3.2f;
-        juce::Path track;
-        track.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
-        g.setColour(palette.surfaceWell);
-        g.strokePath(track, juce::PathStrokeType(trackWidth + 2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour(role == macroYang ? palette.yangTrack : palette.yinTrack);
-        g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        if (sliderPos > 0.0005f) {
-            juce::Path value;
-            value.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
-            g.setColour(tint.withAlpha(hovered ? 0.22f : 0.16f));
-            g.strokePath(value, juce::PathStrokeType(trackWidth + 5.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour(tint.withAlpha(hovered ? 1.0f : 0.92f));
-            g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            const auto tipPos = centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * arcRadius;
-            g.setColour(tint.brighter(0.4f));
-            g.fillEllipse(juce::Rectangle<float>(4.2f, 4.2f).withCentre(tipPos));
-        }
-
-        // Deep recessed dial well and 45-degree bottom-right cast shadow.
-        const auto wellRadius = arcRadius - 5.5f;
+        // Recessed dial well with a single top-left cast shadow.
+        const auto wellRadius = arcRadius - 6.0f;
         const auto well = juce::Rectangle<float>(wellRadius * 2.0f, wellRadius * 2.0f).withCentre(centre);
         g.setColour(palette.surfaceWell);
         g.fillEllipse(well);
         g.setGradientFill(juce::ColourGradient(palette.shadow, well.getTopLeft(),
-                                               palette.hairlineStrong.withAlpha(0.28f), well.getBottomRight(), false));
+                                               palette.hairlineStrong.withAlpha(0.35f), well.getBottomRight(), false));
         g.drawEllipse(well.reduced(0.5f), 1.0f);
 
-        const auto capRadius = wellRadius - 3.5f;
+        // Machined stepped outer bezel skirt.
+        const auto bezelRadius = wellRadius - 3.0f;
+        const auto bezel = juce::Rectangle<float>(bezelRadius * 2.0f, bezelRadius * 2.0f).withCentre(centre);
+        g.setColour(palette.shadow.withAlpha(0.6f));
+        g.fillEllipse(bezel.translated(2.0f, 3.0f));
+        g.setGradientFill(juce::ColourGradient(hovered ? palette.controlHover : palette.controlTop,
+                                               bezel.getTopLeft(), palette.control, bezel.getBottomRight(), false));
+        g.fillEllipse(bezel);
+        g.setColour(palette.hairlineStrong);
+        g.drawEllipse(bezel.reduced(0.5f), 1.0f);
+
+        // Ceramic cap: matte sumi for YIN, warm kiln porcelain for YANG; one 45-degree light.
+        const auto capRadius = bezelRadius - 4.0f;
         const auto cap = juce::Rectangle<float>(capRadius * 2.0f, capRadius * 2.0f).withCentre(centre);
-        g.setColour(palette.shadow.withAlpha(0.55f));
-        g.fillEllipse(cap.translated(2.5f, 3.5f));
-
-        // Machined dark anodized outer bevel skirt (single 45-degree top-left light).
-        const auto skirtTop = hovered ? palette.controlTop.brighter(0.10f) : palette.controlTop.brighter(0.05f);
-        const auto skirtBottom = palette.background.brighter(0.03f);
-        g.setGradientFill(juce::ColourGradient(skirtTop, cap.getTopLeft(), skirtBottom, cap.getBottomRight(), false));
+        g.setColour(palette.shadow.withAlpha(0.6f));
+        g.fillEllipse(cap.translated(1.0f, 2.0f).expanded(1.0f));
+        g.setGradientFill(juce::ColourGradient(hovered && isYang ? capTop.brighter(0.05f) : capTop,
+                                               cap.getTopLeft(), capBottom, cap.getBottomRight(), false));
         g.fillEllipse(cap);
+        // Top-left catchlight and bottom-right shade rim.
+        g.setGradientFill(juce::ColourGradient(rimLight.withAlpha(isYang ? 0.9f : 0.55f), cap.getTopLeft(),
+                                               juce::Colours::transparentBlack, cap.getBottomRight(), false));
+        g.drawEllipse(cap.reduced(0.75f), 1.5f);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, cap.getTopLeft(),
+                                               rimShadow.withAlpha(0.55f), cap.getBottomRight(), false));
+        g.drawEllipse(cap.reduced(1.0f), 1.0f);
+        // Subtle top-left sheen on the cap crown.
+        g.setGradientFill(juce::ColourGradient((isYang ? juce::Colours::white : palette.text).withAlpha(isYang ? 0.20f : 0.05f),
+                                               cap.getTopLeft(),
+                                               juce::Colours::transparentBlack, centre, true));
+        g.fillEllipse(cap.reduced(capRadius * 0.16f));
 
-        // Inner satin crown face with chamfer catchlight.
-        const auto crownRadius = capRadius * 0.87f;
-        const auto crown = juce::Rectangle<float>(crownRadius * 2.0f, crownRadius * 2.0f).withCentre(centre);
-        const auto crownTop = hovered ? palette.controlHover : palette.controlTop.darker(0.10f);
-        const auto crownBottom = palette.panel.darker(0.05f);
-        g.setGradientFill(juce::ColourGradient(crownTop, crown.getTopLeft(), crownBottom, crown.getBottomRight(), false));
-        g.fillEllipse(crown);
-
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0x40ffffff), cap.getTopLeft(),
-                                               juce::Colours::transparentWhite, cap.getBottomRight(), false));
-        g.drawEllipse(cap.reduced(0.6f), 1.0f);
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0x22ffffff), crown.getTopLeft(),
-                                               palette.shadow.withAlpha(0.45f), crown.getBottomRight(), false));
-        g.drawEllipse(crown.reduced(0.5f), 1.0f);
-
-        // Subtle machined concentric detail ring and recessed centre hub.
-        const auto ringRadius = crownRadius * 0.62f;
-        g.setColour(juce::Colour(0x12ffffff));
-        g.drawEllipse(juce::Rectangle<float>(ringRadius * 2.0f, ringRadius * 2.0f).withCentre(centre), 1.0f);
-
-        const auto hubRadius = crownRadius * 0.21f;
-        const auto hub = juce::Rectangle<float>(hubRadius * 2.0f, hubRadius * 2.0f).withCentre(centre);
-        g.setGradientFill(juce::ColourGradient(palette.panel.darker(0.15f), hub.getTopLeft(),
-                                               palette.controlTop.darker(0.08f), hub.getBottomRight(), false));
-        g.fillEllipse(hub);
-        g.setColour(palette.hairline);
-        g.drawEllipse(hub.reduced(0.5f), 1.0f);
-        g.setColour(tint.withAlpha(0.65f));
-        g.fillEllipse(juce::Rectangle<float>(3.4f, 3.4f).withCentre(centre));
-
-        // Sculpted recessed pointer notch with subtle outer halo and luminous indicator bar.
-        const auto dir = juce::Point<float>(std::sin(angle), -std::cos(angle));
-        const auto ptrStart = centre + dir * (hubRadius + 5.0f);
-        const auto ptrEnd = centre + dir * (crownRadius - 4.0f);
-        g.setColour(tint.withAlpha(0.16f));
-        g.drawLine({ ptrStart, ptrEnd }, 7.0f);
-        g.setColour(palette.surfaceWell);
-        g.drawLine({ ptrStart, ptrEnd }, 4.8f);
-        g.setColour(tint);
-        g.drawLine({ ptrStart, ptrEnd }, 2.6f);
-        g.setColour(tint.brighter(0.45f));
-        g.fillEllipse(juce::Rectangle<float>(2.8f, 2.8f).withCentre(ptrEnd));
+        // Recessed pointer channel on the cap.
+        const auto pointerDir = dirAt(angle);
+        const auto pointerInner = capRadius * 0.42f;
+        const auto pointerOuter = capRadius - 4.0f;
+        const auto pointerStart = centre + pointerDir * pointerInner;
+        const auto pointerEnd = centre + pointerDir * pointerOuter;
+        g.setColour((isYang ? palette.porcelainCapBottom.darker(0.25f) : palette.surfaceWell).withAlpha(isYang ? 0.55f : 1.0f));
+        g.drawLine({ pointerStart, pointerEnd }, isYang ? 3.6f : 3.2f);
+        g.setColour(pointer);
+        g.drawLine({ pointerStart, pointerEnd }, isYang ? 2.2f : 2.0f);
+        if (!isYang) {
+            g.setColour(palette.yin.brighter(0.25f));
+            g.fillEllipse(juce::Rectangle<float>(2.6f, 2.6f).withCentre(pointerEnd));
+        }
+        // Small centre pin.
+        g.setColour(isYang ? palette.porcelainPointer.withAlpha(0.20f) : palette.hairlineStrong);
+        g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(centre));
+        g.setColour(isYang ? palette.porcelainPointer.withAlpha(0.85f) : palette.textMuted);
+        g.fillEllipse(juce::Rectangle<float>(2.0f, 2.0f).withCentre(centre));
 
         if (slider.hasKeyboardFocus(false)) {
             g.setColour(palette.text);
-            g.drawEllipse(cap.expanded(1.5f), focusOutline);
+            g.drawEllipse(cap.expanded(2.5f), focusOutline);
         }
     } else {
-        // Utility trim dial: same machined cap + 45-degree light grammar, bipolar from 12 o'clock when signed.
+        // Utility trim dial: same light grammar, bipolar from 12 o'clock when signed.
+        const auto isOutput = slider.getComponentID() == yinyeng::params::kOutput;
         const auto trackWidth = 2.2f;
         const auto trackRadius = radius - 1.5f;
         juce::Path track;
         track.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, endAngle, true);
-        g.setColour(palette.surfaceWell);
-        g.strokePath(track, juce::PathStrokeType(trackWidth + 1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(palette.meterTrack);
+        g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         g.setColour(palette.hairline);
         g.strokePath(track, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        const auto arcAlpha = isOutputDrive ? (hovered ? 1.0f : 0.90f) : (hovered ? 0.85f : 0.58f);
+        const auto accent = isOutputDrive ? palette.yang : palette.text;
         if (isBipolar) {
-            const auto topDir = juce::Point<float>(std::sin(midAngle), -std::cos(midAngle));
-            g.setColour(palette.textMuted.withAlpha(0.75f));
+            // OUTPUT tape region: a resting gilt segment from 12 o'clock to max, lit vivid when above 0 dB.
+            if (isOutput) {
+                juce::Path region;
+                region.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, midAngle, endAngle, true);
+                g.setColour(isOutputDrive ? palette.yang : palette.yang.withAlpha(0.28f));
+                g.strokePath(region, juce::PathStrokeType(trackWidth + (isOutputDrive ? 0.4f : 0.0f),
+                                                          juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            const auto topDir = dirAt(midAngle);
+            g.setColour(palette.textMuted.withAlpha(0.85f));
             g.drawLine({ centre + topDir * (trackRadius - 2.0f), centre + topDir * (trackRadius + 2.0f) }, 1.2f);
             if (std::abs(sliderPos - 0.5f) > 0.002f) {
                 juce::Path value;
                 value.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f,
                                     juce::jmin(midAngle, angle), juce::jmax(midAngle, angle), true);
-                g.setColour(tint.withAlpha(arcAlpha));
+                g.setColour(accent.withAlpha(isOutputDrive ? (hovered ? 1.0f : 0.94f) : (hovered ? 0.85f : 0.65f)));
                 g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             }
         } else if (sliderPos > 0.0005f) {
             juce::Path value;
             value.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, angle, true);
-            g.setColour(tint.withAlpha(arcAlpha));
+            g.setColour(accent.withAlpha(isOutputDrive ? (hovered ? 1.0f : 0.92f) : (hovered ? 0.85f : 0.65f)));
             g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
-        const auto capRadius = trackRadius - 4.2f;
+        const auto capRadius = trackRadius - 4.0f;
         const auto cap = juce::Rectangle<float>(capRadius * 2.0f, capRadius * 2.0f).withCentre(centre);
-        g.setColour(palette.shadow.withAlpha(0.55f));
+        g.setColour(palette.shadow.withAlpha(0.6f));
         g.fillEllipse(cap.translated(1.0f, 1.5f));
         g.setGradientFill(juce::ColourGradient(hovered ? palette.controlHover : palette.controlTop,
-                                               cap.getTopLeft(), palette.panel, cap.getBottomRight(), false));
+                                               cap.getTopLeft(), palette.control, cap.getBottomRight(), false));
         g.fillEllipse(cap);
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0x36ffffff), cap.getTopLeft(),
-                                               juce::Colours::transparentWhite, cap.getBottomRight(), false));
+        g.setGradientFill(juce::ColourGradient(palette.text.withAlpha(0.16f), cap.getTopLeft(),
+                                               juce::Colours::transparentBlack, cap.getBottomRight(), false));
         g.drawEllipse(cap.reduced(0.5f), 1.0f);
 
-        const auto dir = juce::Point<float>(std::sin(angle), -std::cos(angle));
-        g.setColour(tint);
-        g.drawLine({ centre + dir * (capRadius * 0.22f), centre + dir * (capRadius * 0.78f) }, 2.0f);
+        const auto dir = dirAt(angle);
+        g.setColour(isOutputDrive ? palette.yang : palette.text);
+        g.drawLine({ centre + dir * (capRadius * 0.25f), centre + dir * (capRadius * 0.80f) }, 2.0f);
 
         if (slider.hasKeyboardFocus(false)) {
             g.setColour(palette.text);
@@ -252,7 +266,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 }
 
 juce::Rectangle<float> YinYengLookAndFeel::toggleTextArea(const juce::ToggleButton& button) {
-    return button.getLocalBounds().toFloat().reduced(1.0f).reduced(12.0f, 0.0f);
+    return button.getLocalBounds().toFloat().reduced(1.0f).reduced(10.0f, 0.0f);
 }
 
 void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,
@@ -260,92 +274,65 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
     const auto& id = button.getComponentID();
-    const auto accent = id == yinyeng::params::kPunish
-        ? palette.alert
-        : (id == yinyeng::params::kBypass ? palette.yang : palette.yin);
+    const auto passthrough = id == yinyeng::params::kBypass;
+    const auto accent = id == yinyeng::params::kPunish ? palette.alert : palette.activeNeutral;
+    const auto border = on ? (passthrough ? palette.yang : accent) : (highlighted ? palette.hairlineStrong : palette.hairline);
 
-    // Machined dark hardware keycap with single 45-degree top-left highlight.
+    // Hardware keycap with crisp 1 px border and a single 45-degree top-left highlight.
     if (on) {
-        const auto fillTop = palette.control.interpolatedWith(accent, 0.18f);
-        const auto fillBottom = palette.panel.interpolatedWith(accent, 0.10f);
+        const auto fillTop = palette.control.interpolatedWith(accent, id == yinyeng::params::kPunish ? 0.22f : 0.13f);
+        const auto fillBottom = palette.panel.interpolatedWith(accent, 0.07f);
         g.setGradientFill(juce::ColourGradient(fillTop, bounds.getTopLeft(), fillBottom, bounds.getBottomLeft(), false));
     } else {
-        const auto top = highlighted ? palette.controlHover : palette.controlTop.darker(0.08f);
-        g.setGradientFill(juce::ColourGradient(top, bounds.getTopLeft(), palette.control.darker(0.08f), bounds.getBottomLeft(), false));
+        const auto top = highlighted ? palette.controlHover : palette.controlTop;
+        g.setGradientFill(juce::ColourGradient(top, bounds.getTopLeft(), palette.control, bounds.getBottomLeft(), false));
     }
     g.fillRoundedRectangle(bounds, radiusMedium);
-
-    // Crisp top-edge catchlight on unpressed keys.
-    if (!on) {
-        g.setColour(juce::Colour(0x16ffffff));
-        g.drawHorizontalLine(static_cast<int>(bounds.getY()) + 1, bounds.getX() + radiusMedium, bounds.getRight() - radiusMedium);
-    }
-
-    g.setColour(on ? accent.withAlpha(0.78f) : (highlighted ? palette.hairlineStrong : palette.hairline));
+    g.setColour(border);
     g.drawRoundedRectangle(bounds.reduced(0.5f), radiusMedium, 1.0f);
     if (button.hasKeyboardFocus(false)) {
         g.setColour(palette.text);
-        g.drawRoundedRectangle(bounds.reduced(1.5f), radiusMedium, focusOutline);
+        g.drawRoundedRectangle(bounds.reduced(2.0f), radiusMedium, 1.5f);
     }
 
-    // Recessed circular hardware LED jewel + centred label.
+    // Recessed circular indicator left of the centred label.
     const auto font = captionFont(textCaption, true);
     const auto text = button.getButtonText();
     const auto textWidth = juce::GlyphArrangement::getStringWidth(font, text);
-    const auto lampSize = 6.5f;
-    const auto gap = 8.0f;
+    const auto lampSize = 7.0f;
+    const auto gap = 7.0f;
     const auto contentWidth = lampSize + gap + textWidth;
     const auto contentX = bounds.getCentreX() - contentWidth * 0.5f;
     const auto lampCentre = juce::Point<float>(contentX + lampSize * 0.5f, bounds.getCentreY());
     const auto lamp = juce::Rectangle<float>(lampSize, lampSize).withCentre(lampCentre);
+    g.setColour(palette.surfaceWell);
+    g.fillEllipse(lamp.expanded(1.2f));
+    g.setColour(on ? accent : palette.textMuted.withAlpha(0.32f));
+    g.fillEllipse(lamp.reduced(0.6f));
+    g.setColour(on ? palette.background.withAlpha(0.12f) : palette.hairline);
+    g.drawEllipse(lamp.expanded(0.6f), 1.0f);
 
-    if (on) {
-        juce::ColourGradient bloom(accent.withAlpha(0.42f), lampCentre.x, lampCentre.y,
-                                   accent.withAlpha(0.0f), lampCentre.x + lampSize * 1.4f, lampCentre.y, true);
-        g.setGradientFill(bloom);
-        g.fillEllipse(juce::Rectangle<float>(lampSize * 2.8f, lampSize * 2.8f).withCentre(lampCentre));
-        g.setColour(accent);
-        g.fillEllipse(lamp);
-        g.setColour(juce::Colours::white.withAlpha(0.65f));
-        g.fillEllipse(juce::Rectangle<float>(2.0f, 2.0f).withCentre(lampCentre.translated(-1.0f, -1.0f)));
-    } else {
-        // Recessed unlit LED lens with subtle dark bezel and faint dormant tint.
-        g.setColour(palette.surfaceWell);
-        g.fillEllipse(lamp);
-        g.setColour(accent.withAlpha(0.18f));
-        g.fillEllipse(lamp.reduced(1.5f));
-        g.setColour(palette.hairline);
-        g.drawEllipse(lamp.reduced(0.4f), 1.0f);
-    }
-
-    const auto textArea = juce::Rectangle<float>(contentX + lampSize + gap, bounds.getY(),
-                                                 textWidth + 2.0f, bounds.getHeight());
     g.setColour(on ? palette.text : palette.textMuted);
     g.setFont(font);
-    if (toggleTextArea(button).getWidth() >= 24.0f)
-        g.drawFittedText(text, textArea.toNearestInt(), juce::Justification::centredLeft, 1);
+    const auto textArea = juce::Rectangle<float>(contentX + lampSize + gap, bounds.getY(), textWidth + 2.0f, bounds.getHeight());
+    g.drawText(text, textArea.toNearestInt(), juce::Justification::centredLeft, false);
 }
 
 void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool,
                                       int, int, int, int, juce::ComboBox& box) {
     const auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
     const auto hovered = box.isMouseOver(true);
-    if (box.isEnabled()) {
-        const auto top = hovered ? palette.controlHover : palette.controlTop.darker(0.10f);
-        g.setGradientFill(juce::ColourGradient(top, bounds.getTopLeft(), palette.control.darker(0.08f), bounds.getBottomLeft(), false));
-    } else {
+    if (box.isEnabled())
+        g.setGradientFill(juce::ColourGradient(hovered ? palette.controlHover : palette.controlTop,
+                                               bounds.getTopLeft(), palette.control, bounds.getBottomLeft(), false));
+    else
         g.setColour(palette.panel);
-    }
     g.fillRoundedRectangle(bounds, radiusMedium);
-    if (box.isEnabled()) {
-        g.setColour(juce::Colour(0x14ffffff));
-        g.drawHorizontalLine(static_cast<int>(bounds.getY()) + 1, bounds.getX() + radiusMedium, bounds.getRight() - radiusMedium);
-    }
     g.setColour(hovered ? palette.hairlineStrong : palette.hairline);
     g.drawRoundedRectangle(bounds.reduced(0.5f), radiusMedium, 1.0f);
     if (box.hasKeyboardFocus(false)) {
         g.setColour(palette.text);
-        g.drawRoundedRectangle(bounds.reduced(1.5f), radiusMedium, focusOutline);
+        g.drawRoundedRectangle(bounds.reduced(2.0f), radiusMedium, 1.5f);
     }
 
     juce::Path arrow;
@@ -355,13 +342,12 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
     arrow.lineTo(cx, cy + 2.2f);
     arrow.lineTo(cx + 3.8f, cy - 1.8f);
     g.setColour(palette.textMuted);
-    g.strokePath(arrow, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
+    g.strokePath(arrow, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
     label.setBounds(12, 0, box.getWidth() - 32, box.getHeight());
-    label.setFont(captionFont(textBody));
+    label.setFont(captionFont(textBody, true));
     label.setJustificationType(juce::Justification::centredLeft);
 }
 
@@ -377,17 +363,12 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     label->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
     label->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     label->setColour(juce::Label::outlineWhenEditingColourId, roleTint(roleOf(slider), palette).withAlpha(0.7f));
-    label->setColour(juce::Label::backgroundWhenEditingColourId, palette.panel);
+    label->setColour(juce::Label::backgroundWhenEditingColourId, palette.control);
     label->setColour(juce::Label::textWhenEditingColourId, palette.text);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
-    label->setFont(captionFont(role == macroNone ? textBody : textValue, true));
-    if (role != macroNone) {
-        label->setColour(juce::Label::textColourId, roleTint(role, palette));
-        label->setAlpha(0.0f);
-    } else {
-        label->setColour(juce::Label::textColourId, palette.text);
-    }
+    label->setFont(captionFont(role == macroNone ? textLabel : textValue, true));
+    label->setColour(juce::Label::textColourId, role == macroNone ? palette.text : roleTint(role, palette));
     return label;
 }
 
@@ -403,22 +384,18 @@ void YinYengLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b
                                               bool highlighted, bool down) {
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     if (button.isEnabled()) {
-        const auto top = down ? palette.control : (highlighted ? palette.controlHover : palette.controlTop.darker(0.08f));
-        const auto bottom = down ? palette.panel : palette.control.darker(0.08f);
+        const auto top = down ? palette.control : (highlighted ? palette.controlHover : palette.controlTop);
+        const auto bottom = down ? palette.panel : palette.control;
         g.setGradientFill(juce::ColourGradient(top, bounds.getTopLeft(), bottom, bounds.getBottomLeft(), false));
     } else {
         g.setColour(palette.panel);
     }
     g.fillRoundedRectangle(bounds, radiusMedium);
-    if (!down && button.isEnabled()) {
-        g.setColour(juce::Colour(0x16ffffff));
-        g.drawHorizontalLine(static_cast<int>(bounds.getY()) + 1, bounds.getX() + radiusMedium, bounds.getRight() - radiusMedium);
-    }
-    g.setColour(highlighted ? palette.hairlineStrong : palette.hairline);
+    g.setColour(highlighted && button.isEnabled() ? palette.hairlineStrong : palette.hairline);
     g.drawRoundedRectangle(bounds.reduced(0.5f), radiusMedium, 1.0f);
     if (button.hasKeyboardFocus(false)) {
         g.setColour(palette.text);
-        g.drawRoundedRectangle(bounds.reduced(1.5f), radiusMedium, focusOutline);
+        g.drawRoundedRectangle(bounds.reduced(2.0f), radiusMedium, 1.5f);
     }
 }
 

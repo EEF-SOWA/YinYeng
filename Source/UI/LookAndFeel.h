@@ -12,6 +12,9 @@ public:
     // Dial position the YANG knob draws while linked, or negative for its own value.
     void setLinkedYangPosition(float position) noexcept { linkedYangPosition = position; }
     float getLinkedYangPosition() const noexcept { return linkedYangPosition; }
+    // Global bypass dims the stage dials consistently with the painted BYPASSED state.
+    void setBypassed(bool shouldDim) noexcept { bypassed = shouldDim; }
+    bool isBypassed() const noexcept { return bypassed; }
 
     void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
@@ -29,12 +32,13 @@ public:
     void drawPopupMenuSectionHeader(juce::Graphics&, const juce::Rectangle<int>& area, const juce::String& sectionName) override;
     void drawCornerResizer(juce::Graphics&, int w, int h, bool isMouseOver, bool isMouseDragging) override;
 
-    // Room the pill leaves for its caption, right of the lamp.
+    // Room the keycap leaves for its caption, right of the lamp.
     static juce::Rectangle<float> toggleTextArea(const juce::ToggleButton&);
 
     // UI face: bundled Barlow. Small text takes Medium so hairlines stay legible.
     juce::Font captionFont(float size, bool bold = false) const;
-    // Brand face: bundled Shippori Mincho SemiBold, used only for the header wordmark.
+    // Brand face: bundled Shippori Mincho SemiBold, reachable glyphs only:
+    // printable ASCII plus 陰 陽 奇 偶 逆 鱗.
     juce::Font wordmarkFont(float size) const;
 
     static constexpr int macroNone = 0;
@@ -50,4 +54,5 @@ private:
 
     YinYengPalette palette = yinyeng::ui::defaultPalette();
     float linkedYangPosition = -1.0f;
+    bool bypassed = false;
 };

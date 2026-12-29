@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "UI/EditorLayout.h"
+#include "UI/HarmonicPreview.h"
 #include "UI/LookAndFeel.h"
 #include "UI/Meter.h"
 #include "UI/PresetBrowser.h"
@@ -27,14 +28,6 @@ private:
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    struct MacroInputWatcher final : juce::KeyListener {
-        YinYengAudioProcessorEditor& owner;
-        int macroIndex;
-        MacroInputWatcher(YinYengAudioProcessorEditor& editor, int index)
-            : owner(editor), macroIndex(index) {}
-        bool keyPressed(const juce::KeyPress&, juce::Component*) override;
-    };
-
     void configureControls();
     void configureReadouts();
     void configureFocusOrder();
@@ -44,19 +37,19 @@ private:
     void timerCallback() override;
     void configureRotary(juce::Slider&, const juce::String& componentId, const juce::String& title,
                          const juce::String& tooltip, int macroRole);
-    void bindMacroTextBoxes();
-    void showMacroReadout(int macroIndex);
-    void updateMacroReadouts(bool advanceFade);
+    HarmonicPreview::Params harmonicParams() const;
+    void refreshPreview();
+    void refreshMacroState();
+    void refreshMatchReadout();
     juce::String balanceText() const;
     void repaintBalance();
+    void refreshOutputTapeCaption();
     void syncLinkedYang();
     double audibleYang() const;
 
     YinYengAudioProcessor& processor;
     YinYengLookAndFeel lookAndFeel;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
-    MacroInputWatcher yinWatcher { *this, 0 };
-    MacroInputWatcher yangWatcher { *this, 1 };
 
     juce::Slider yinMacro;
     juce::Slider yangMacro;
@@ -79,6 +72,7 @@ private:
     juce::Label outputReadout;
     juce::Label deltaReadout;
     int levelReadoutTicks = 0;
+    bool tapeCaptionShown = false;
 
     std::unique_ptr<SliderAttachment> yinAttachment;
     std::unique_ptr<SliderAttachment> yangAttachment;
@@ -93,9 +87,9 @@ private:
     std::unique_ptr<ButtonAttachment> punishAttachment;
 
     yinyeng::ui::EditorLayout layout;
-    std::array<int, 2> macroReadoutFrames { 0, 0 };
-    static constexpr int readoutHoldFrames = 18;
-    static constexpr int readoutFadeFrames = 8;
+    HarmonicPreview::Snapshot previewSnapshot;
+    HarmonicPreview::Params previewParams;
+    bool previewValid = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)
 };

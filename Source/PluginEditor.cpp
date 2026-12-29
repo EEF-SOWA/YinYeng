@@ -19,6 +19,12 @@ juce::Label* sliderTextBox(juce::Slider& slider) noexcept {
     return nullptr;
 }
 
+bool sameParams(const HarmonicPreview::Params& a, const HarmonicPreview::Params& b) noexcept {
+    return juce::approximatelyEqual(a.yin, b.yin) && juce::approximatelyEqual(a.yang, b.yang)
+        && juce::approximatelyEqual(a.inputDb, b.inputDb) && juce::approximatelyEqual(a.mix, b.mix)
+        && juce::approximatelyEqual(a.outputDb, b.outputDb) && a.punish == b.punish
+        && a.analogFinish == b.analogFinish && a.bypassed == b.bypassed;
+}
 } // namespace
 
 //==============================================================================
@@ -30,10 +36,12 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
     configureControls();
     configureReadouts();
-    bypass.onClick = [this] { repaintBalance(); }; // also fires for host and preset changes, but not on hover
     configureFocusOrder();
     bindParameters();
     configureValueFormatting();
+    // setTextBoxStyle() recreates the macro value Labels after bindParameters() ran its refresh.
+    refreshMacroState();
+    refreshMatchReadout();
     connectCallbacks();
     presetBrowserController.refreshSelection();
 
@@ -46,8 +54,6 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
 
 YinYengAudioProcessorEditor::~YinYengAudioProcessorEditor() {
     stopTimer();
-    yinMacro.removeKeyListener(&yinWatcher);
-    yangMacro.removeKeyListener(&yangWatcher);
     tooltipWindow.reset();
     setLookAndFeel(nullptr);
 }
@@ -165,8 +171,8 @@ void YinYengAudioProcessorEditor::configureReadouts() {
     }
     const auto& palette = lookAndFeel.getPalette();
     compensationReadout.setColour(juce::Label::textColourId, palette.text);
-    inputReadout.setColour(juce::Label::textColourId, palette.yin);
-    outputReadout.setColour(juce::Label::textColourId, palette.yang);
+    inputReadout.setColour(juce::Label::textColourId, palette.meterFill);
+    outputReadout.setColour(juce::Label::textColourId, palette.meterFill);
     deltaReadout.setColour(juce::Label::textColourId, palette.textMuted);
     inputReadout.setText("IN -- dB", juce::dontSendNotification);
     outputReadout.setText("OUT -- dB", juce::dontSendNotification);
@@ -186,24 +192,34 @@ void YinYengAudioProcessorEditor::bindParameters() {
     auto& state = processor.parameters;
     yinAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kYin, yinMacro);
     yangAttachment   = std::make_unique<SliderAttachment>(state, yinyeng::params::kYang, yangMacro);
-
-    // Slider attachments repaint only the slider itself. The balance gauge lives in
-    // the editor's own paint(), between the two macros, so it needs an explicit
-    // invalidation whenever a macro value moves (drag, automation or preset load).
-    yinMacro.onValueChange  = [this] { syncLinkedYang(); repaintBalance(); };
-    yangMacro.onValueChange = [this] { repaintBalance(); };
-
     inputAttachment  = std::make_unique<SliderAttachment>(state, yinyeng::params::kInput, inputTrim);
     mixAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kMix, mix);
     outputAttachment = std::make_unique<SliderAttachment>(state, yinyeng::params::kOutput, outputTrim);
+    // Seed from the restored value so opening above 0 dB and lowering it still repaints the caption.
+    tapeCaptionShown = outputTrim.getValue() > 0.05;
     qualityAttachment = std::make_unique<ComboBoxAttachment>(state, yinyeng::params::kQuality, quality);
     autoGainAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kAutoGain, autoGain);
     analogFinishAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kAnalogFinish, analogFinish);
     bypassAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kBypass, bypass);
     punishAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kPunish, punish);
-
     linkAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kLink, linkKnob);
+
+    // The waveform, balance emblem and MATCH well live in the editor's own paint(),
+    // so every attached parameter invalidates them when drag, automation or recall moves it.
+    yinMacro.onValueChange = [this] { syncLinkedYang(); refreshPreview(); };
+    for (auto* slider : { &yangMacro, &inputTrim, &mix })
+        slider->onValueChange = [this] { refreshPreview(); };
+    outputTrim.onValueChange = [this] {
+        refreshOutputTapeCaption();
+        refreshPreview();
+    };
+    const auto refreshAll = [this] { syncLinkedYang(); refreshPreview(); };
+    for (auto* button : { &punish, &analogFinish, &bypass, &linkKnob })
+        button->onClick = refreshAll;
+    autoGain.onClick = [this] { syncLinkedYang(); refreshPreview(); refreshMatchReadout(); };
     syncLinkedYang();
+    refreshMatchReadout();
+    refreshPreview();
 }
 
 void YinYengAudioProcessorEditor::configureValueFormatting() {
@@ -226,80 +242,14 @@ void YinYengAudioProcessorEditor::configureValueFormatting() {
             return juce::jlimit(-24.0, 24.0, text.retainCharacters("0123456789.-+").getDoubleValue());
         };
     }
-    yinMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, macroReadoutWidth, macroReadoutHeight);
-    yangMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, macroReadoutWidth, macroReadoutHeight);
+    yinMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, macroMinSide, macroReadoutHeight);
+    yangMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, macroMinSide, macroReadoutHeight);
     for (auto* anySlider : { &yinMacro, &yangMacro, &mix, &inputTrim, &outputTrim })
         anySlider->updateText();
-    bindMacroTextBoxes();
 }
 
 void YinYengAudioProcessorEditor::connectCallbacks() {
-    yinMacro.addKeyListener(&yinWatcher);
-    yangMacro.addKeyListener(&yangWatcher);
-    yinMacro.onDragStart  = [this] { showMacroReadout(0); };
-    yinMacro.onDragEnd    = [this] { showMacroReadout(0); };
-    yangMacro.onDragStart = [this] { showMacroReadout(1); };
-    yangMacro.onDragEnd   = [this] { showMacroReadout(1); };
-
     presetBrowserController.connect();
-}
-
-bool YinYengAudioProcessorEditor::MacroInputWatcher::keyPressed(
-    const juce::KeyPress& key, juce::Component*) {
-    // Only these keys move a rotary slider; anything else would show the percentage with no movement.
-    const auto code = key.getKeyCode();
-    if (!key.getModifiers().isAnyModifierKeyDown()
-        && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey
-            || code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
-        owner.showMacroReadout(macroIndex);
-    return false;
-}
-
-void YinYengAudioProcessorEditor::bindMacroTextBoxes() {
-    juce::Slider* macros[2] = { &yinMacro, &yangMacro };
-    for (int i = 0; i < 2; ++i) {
-        if (auto* label = sliderTextBox(*macros[i])) {
-            label->onEditorShow = [this, i] { showMacroReadout(i); };
-            label->onEditorHide = [this, i, label, slider = macros[i]] {
-                showMacroReadout(i);
-                // Otherwise focus stays on the box after it fades, with no focus ring on the knob.
-                if (label->hasKeyboardFocus(true))
-                    slider->grabKeyboardFocus();
-            };
-        }
-    }
-    updateMacroReadouts(false);
-}
-
-void YinYengAudioProcessorEditor::showMacroReadout(int macroIndex) {
-    auto& slider = macroIndex == 0 ? yinMacro : yangMacro;
-    if (!slider.isEnabled())
-        return;
-    macroReadoutFrames[static_cast<std::size_t>(macroIndex)] = readoutHoldFrames;
-    if (auto* label = sliderTextBox(slider)) {
-        label->setAlpha(1.0f);
-        label->setInterceptsMouseClicks(true, true);
-    }
-}
-
-void YinYengAudioProcessorEditor::updateMacroReadouts(bool advanceFade) {
-    juce::Slider* macros[2] = { &yinMacro, &yangMacro };
-    for (int i = 0; i < 2; ++i) {
-        auto* label = sliderTextBox(*macros[i]);
-        if (label == nullptr)
-            continue;
-        auto& frames = macroReadoutFrames[static_cast<std::size_t>(i)];
-        if (macros[i]->getThumbBeingDragged() >= 0 || label->isBeingEdited())
-            frames = readoutHoldFrames;
-        else if (advanceFade && frames > 0)
-            --frames;
-        const auto alpha = juce::jlimit(0.0f, 1.0f,
-                                        static_cast<float>(frames) / static_cast<float>(readoutFadeFrames));
-        if (std::abs(label->getAlpha() - alpha) > 1.0e-4f)
-            label->setAlpha(alpha);
-        // Alpha hides the box but not its hit area, so at rest the clicks must reach the knob.
-        label->setInterceptsMouseClicks(alpha > 0.0f, alpha > 0.0f);
-    }
 }
 
 void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& componentId,
@@ -321,17 +271,94 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     addAndMakeVisible(slider);
 }
 
+HarmonicPreview::Params YinYengAudioProcessorEditor::harmonicParams() const {
+    HarmonicPreview::Params p;
+    p.yin = yinMacro.getValue();
+    p.yang = audibleYang();
+    p.inputDb = inputTrim.getValue();
+    p.mix = mix.getValue();
+    p.outputDb = outputTrim.getValue();
+    p.punish = punish.getToggleState();
+    p.analogFinish = analogFinish.getToggleState();
+    p.bypassed = bypass.getToggleState();
+    return p;
+}
+
+void YinYengAudioProcessorEditor::refreshPreview() {
+    const auto params = harmonicParams();
+    if (previewValid && sameParams(params, previewParams))
+        return;
+    previewParams = params;
+    previewSnapshot = HarmonicPreview::compute(params);
+    previewValid = true;
+    repaintBalance();
+}
+
+void YinYengAudioProcessorEditor::refreshMacroState() {
+    // Value boxes stay visible and clickable at rest; linked YANG and BYPASSED dim them like their dials.
+    const auto linked = linkKnob.getToggleState();
+    const auto dimmed = bypass.getToggleState();
+    for (auto* macro : { &yinMacro, &yangMacro }) {
+        if (auto* label = sliderTextBox(*macro)) {
+            const auto dim = dimmed || (macro == &yangMacro && linked);
+            label->setAlpha(dim ? 0.55f : 1.0f);
+        }
+    }
+    if (lookAndFeel.isBypassed() != dimmed) {
+        lookAndFeel.setBypassed(dimmed);
+        yinMacro.repaint();
+        yangMacro.repaint();
+        if (!layout.yinTitleArea.isEmpty())
+            repaint(layout.yinTitleArea);
+        if (!layout.yangTitleArea.isEmpty())
+            repaint(layout.yangTitleArea);
+    }
+}
+
+void YinYengAudioProcessorEditor::refreshOutputTapeCaption() {
+    const auto tapeNow = outputTrim.getValue() > 0.05;
+    if (tapeNow == tapeCaptionShown)
+        return;
+    tapeCaptionShown = tapeNow;
+    if (!layout.outputCaptionArea.isEmpty())
+        repaint(layout.outputCaptionArea);
+}
+
+void YinYengAudioProcessorEditor::refreshMatchReadout() {
+    const auto on = autoGain.getToggleState();
+    const auto colour = on ? lookAndFeel.getPalette().text
+                           : lookAndFeel.getPalette().textMuted.withAlpha(0.45f);
+    compensationReadout.setColour(juce::Label::textColourId, colour);
+}
+
 // Timer-driven because presets and automation change the toggle without a click.
 void YinYengAudioProcessorEditor::syncLinkedYang() {
     const auto linked = linkKnob.getToggleState();
+    const auto wasLinked = !yangMacro.isEnabled();
     yangMacro.setEnabled(!linked);
+    if (linked != wasLinked) {
+        // The visible box follows YIN while linked; the stored parameter is untouched.
+        if (linked) {
+            if (auto* label = sliderTextBox(yangMacro))
+                label->setText(yinMacro.getTextFromValue(yinMacro.getValue()), juce::dontSendNotification);
+        } else {
+            yangMacro.updateText();
+        }
+    } else if (linked) {
+        if (auto* label = sliderTextBox(yangMacro)) {
+            const auto text = yinMacro.getTextFromValue(yinMacro.getValue());
+            if (label->getText() != text)
+                label->setText(text, juce::dontSendNotification);
+        }
+    }
     // The stored YANG value stays put for unlinking; only the drawn knob follows YIN.
     const auto position = linked ? static_cast<float>(yinMacro.valueToProportionOfLength(yinMacro.getValue())) : -1.0f;
-    if (position != lookAndFeel.getLinkedYangPosition()) {
+    if (!juce::approximatelyEqual(position, lookAndFeel.getLinkedYangPosition())) {
         lookAndFeel.setLinkedYangPosition(position);
         yangMacro.repaint();
         repaintBalance();
     }
+    refreshMacroState();
 }
 
 double YinYengAudioProcessorEditor::audibleYang() const {
@@ -380,8 +407,10 @@ void YinYengAudioProcessorEditor::timerCallback() {
     compensationReadout.setText((safe >= 0.0f ? "+" : "") + juce::String(safe, 1) + " dB",
                                 juce::dontSendNotification);
     presetBrowserController.refreshSelection();
-    updateMacroReadouts(true);
     syncLinkedYang();
+    refreshOutputTapeCaption();
+    refreshMatchReadout();
+    refreshPreview();
 }
 
 void YinYengAudioProcessorEditor::resized() {
@@ -389,6 +418,9 @@ void YinYengAudioProcessorEditor::resized() {
 
     yinMacro.setBounds(layout.yinMacro);
     yangMacro.setBounds(layout.yangMacro);
+    for (auto* macro : { &yinMacro, &yangMacro })
+        if (auto* label = sliderTextBox(*macro))
+            label->setBounds(macro->getLocalBounds().removeFromBottom(macroReadoutHeight).reduced(space16, 0));
     linkKnob.setBounds(layout.link);
     inputMeter.setBounds(layout.inputMeter);
     outputMeter.setBounds(layout.outputMeter);
@@ -415,10 +447,17 @@ void YinYengAudioProcessorEditor::resized() {
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
-    const EditorDrawing::State state { yinMacro.getValue(),
-                                       audibleYang(),
-                                       bypass.getToggleState(),
-                                       balanceText() };
+    EditorDrawing::State state;
+    state.yin = yinMacro.getValue();
+    state.yang = audibleYang();
+    state.bypassed = bypass.getToggleState();
+    state.punish = punish.getToggleState();
+    state.analogFinish = analogFinish.getToggleState();
+    state.inputDb = inputTrim.getValue();
+    state.mix = mix.getValue();
+    state.outputDb = outputTrim.getValue();
+    state.preview = previewSnapshot;
+    state.balanceText = balanceText();
     EditorDrawing(g, lookAndFeel, layout, state).paint();
 }
 

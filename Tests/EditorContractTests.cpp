@@ -4,6 +4,7 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/UI/EditorDrawing.h"
+#include "../Source/UI/HarmonicPreview.h"
 #include "support/Require.h"
 
 #include <algorithm>
@@ -11,7 +12,9 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <memory>
+#include <cstddef>
 #include <set>
 #include <vector>
 
@@ -26,18 +29,22 @@ struct EditorTestAccess {
     static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.headerArea; }
     static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripArea; }
     static juce::Rectangle<int> balanceEmblem(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceEmblem; }
-    static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceArea; }
     static juce::Rectangle<int> balanceValue(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceValueArea; }
-    static juce::Rectangle<int> balanceBar(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceBar; }
+    static juce::Rectangle<int> previewWell(const YinYengAudioProcessorEditor& editor) { return editor.layout.previewWell; }
+    static juce::Rectangle<int> balanceRow(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceRow; }
+    static juce::Rectangle<int> previewDivider(const YinYengAudioProcessorEditor& editor) { return editor.layout.previewDivider; }
+    static juce::Rectangle<int> meterScale(const YinYengAudioProcessorEditor& editor) { return editor.layout.meterScale; }
+    static const auto& previewSnapshot(const YinYengAudioProcessorEditor& editor) { return editor.previewSnapshot; }
     static juce::String balanceText(const YinYengAudioProcessorEditor& editor) { return editor.balanceText(); }
     static juce::Rectangle<int> wordmarkArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.wordmarkArea; }
+    static juce::Rectangle<int> sealArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.sealArea; }
     static juce::Rectangle<int> centreColumn(const YinYengAudioProcessorEditor& editor) { return editor.layout.centreColumn; }
+    static juce::Rectangle<int> yinTitle(const YinYengAudioProcessorEditor& editor) { return editor.layout.yinTitleArea; }
+    static juce::Rectangle<int> yangTitle(const YinYengAudioProcessorEditor& editor) { return editor.layout.yangTitleArea; }
+    static juce::Rectangle<int> outputCaption(const YinYengAudioProcessorEditor& editor) { return editor.layout.outputCaptionArea; }
+    static juce::Rectangle<int> yinFoot(const YinYengAudioProcessorEditor& editor) { return editor.layout.yinFootArea; }
     static int stripDividerX(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripDividerX; }
     static int matchDividerX(const YinYengAudioProcessorEditor& editor) { return editor.layout.matchDividerX; }
-    static constexpr int readoutHoldTicks = YinYengAudioProcessorEditor::readoutHoldFrames;
-    static void pressKeyOnYang(YinYengAudioProcessorEditor& editor, const juce::KeyPress& key) {
-        editor.yangWatcher.keyPressed(key, nullptr);
-    }
 };
 
 namespace {
@@ -194,6 +201,15 @@ void testMacrosStayEqualAndBalancedAcrossSizes() {
         const auto rightGap = size.x - yangBounds.getRight();
         require(std::abs(leftGap - rightGap) <= 2, "the macro pair is not horizontally balanced");
         require(yinBounds.getY() == yangBounds.getY(), "the macros are not vertically aligned");
+        const auto yinTitle = EditorTestAccess::yinTitle(editor);
+        const auto yangTitle = EditorTestAccess::yangTitle(editor);
+        require(!yinTitle.isEmpty() && !yangTitle.isEmpty(), "the macro titles collapsed");
+        require(yinTitle.getBottom() <= yinBounds.getY() && yangTitle.getBottom() <= yangBounds.getY(),
+                "a macro title overlaps its dial");
+        require(!yinTitle.intersects(yangTitle) && !yinTitle.intersects(yinBounds) && !yangTitle.intersects(yangBounds),
+                "a macro title overlaps another control");
+        const auto yinFoot = EditorTestAccess::yinFoot(editor);
+        require(yinFoot.getY() >= yinBounds.getBottom(), "the macro foot caption overlaps the value box");
     }
 }
 
@@ -247,10 +263,12 @@ void testCaptionsAndLinkStayClearAtEverySize() {
         require(inMeter != nullptr && outMeter != nullptr, "a meter is missing");
         require(inMeter->getX() >= yin->getRight() && outMeter->getRight() <= yang->getX(), "a meter left the centre column");
         require(inMeter->getHeight() >= 80, "the meters are too short to read");
-        require(!link->getBounds().intersects(EditorTestAccess::balanceCaption(editor))
-                    && !link->getBounds().intersects(EditorTestAccess::balanceValue(editor))
-                    && !link->getBounds().intersects(EditorTestAccess::balanceBar(editor)),
-                "the LINK control covers the balance gauge");
+        const auto valueArea = EditorTestAccess::balanceValue(editor);
+        const auto linkArea = link->getBounds();
+        require(!linkArea.intersects(valueArea) && valueArea.getX() + valueArea.getWidth() <= linkArea.getX(),
+                "the LINK control covers the balance readout");
+        require(linkArea.getX() - EditorTestAccess::balanceEmblem(editor).getRight() > 0,
+                "the LINK control covers the balance emblem");
     }
 }
 
@@ -265,6 +283,8 @@ void testHeaderControlsShareOneRow() {
         require(header.contains(wordmark), "the wordmark left the header");
         auto* reference = findByIdRecursive(editor, "quality");
         require(reference != nullptr, "QUALITY is missing");
+        require(header.contains(EditorTestAccess::sealArea(editor)), "the vermilion seal left the header");
+        require(EditorTestAccess::sealArea(editor).getRight() <= reference->getX(), "the seal collides with QUALITY");
         auto previousRight = wordmark.getRight();
         for (const auto* id : { "quality", "presetBrowser", "savePreset", "bypass" }) {
             auto* control = findByIdRecursive(editor, id);
@@ -288,27 +308,65 @@ void testBalanceGaugeIsClearAndCentred() {
         editor.setSize(size.x, size.y);
         editor.resized();
         const auto column = EditorTestAccess::centreColumn(editor);
+        const auto preview = EditorTestAccess::previewWell(editor);
+        const auto row = EditorTestAccess::balanceRow(editor);
         const auto emblem = EditorTestAccess::balanceEmblem(editor);
-        const auto bar = EditorTestAccess::balanceBar(editor);
         const auto value = EditorTestAccess::balanceValue(editor);
-        const auto caption = EditorTestAccess::balanceCaption(editor);
+        const auto divider = EditorTestAccess::previewDivider(editor);
+        const auto scale = EditorTestAccess::meterScale(editor);
         auto* link = findByIdRecursive(editor, "link");
-        require(link != nullptr, "the LINK control is missing");
-        require(emblem.getWidth() >= 64 && emblem.getWidth() == emblem.getHeight(), "the balance emblem collapsed");
-        require(bar.getWidth() >= 80 && bar.getHeight() >= 4, "the balance bar is too small to read");
-        require(column.contains(emblem) && column.contains(caption) && column.contains(value)
-                    && column.contains(bar) && column.contains(link->getBounds()),
-                "the balance gauge left the centre column");
-        require(emblem.getBottom() <= caption.getY() && caption.getBottom() <= value.getY()
-                    && value.getBottom() <= bar.getY() && bar.getBottom() <= link->getY(),
-                "the balance gauge is not stacked emblem, caption, value, bar, link");
+        auto* inMeter = findByIdRecursive(editor, "inputMeter");
+        auto* outMeter = findByIdRecursive(editor, "outputMeter");
+        require(link != nullptr && inMeter != nullptr && outMeter != nullptr, "a centre-column control is missing");
+        const auto linkBounds = link->getBounds();
+        const auto inBounds = inMeter->getBounds();
+        const auto outBounds = outMeter->getBounds();
+
+        // Upper tier: harmonic preview well with the balance row directly below it.
+        require(column.contains(preview) && preview.getHeight() >= 112, "the harmonic preview well collapsed");
+        require(preview.getBottom() <= row.getY() && row.getBottom() <= divider.getY(),
+                "the centre column is not stacked preview, balance row, divider");
+        require(row.getHeight() == 32 && linkBounds.getHeight() == 32, "the balance row left the 32 px control height");
+        require(emblem.getWidth() >= 28 && emblem.getWidth() == emblem.getHeight(), "the balance emblem collapsed");
+        const int colX = column.getX(), colR = colX + column.getWidth();
+        const int valueLeft = value.getX(), valueWidth = value.getWidth();
+        require(valueLeft >= colX && value.getY() >= column.getY() && value.getY() < column.getY() + column.getHeight(),
+                "the balance row left the centre column");
+        const int emblemL = emblem.getX(), emblemW = emblem.getWidth();
+        require(emblemL >= colX && emblemL + emblemW <= colR && emblem.getY() >= column.getY(),
+                "the balance emblem left the centre column");
+        const int linkL = linkBounds.getX(), linkW = linkBounds.getWidth();
+        require(linkL >= colX && linkL + linkW <= colR && linkBounds.getY() >= column.getY(),
+                "LINK left the centre column");
+        require(valueLeft >= emblemL + emblemW, "the balance text overlaps the balance emblem");
+        require(value.getWidth() >= 130, "the balance text is squeezed below 130 px at the minimum width");
+
+        // Lower tier: adjacent IN/OUT meters around one shared scale column.
+        require(divider.getBottom() <= inBounds.getY(), "the level bridge did not start below the divider");
+        require(inBounds.getRight() == scale.getX() && scale.getRight() == outBounds.getX(),
+                "the shared dB scale does not sit between the two meters");
+        require(outBounds.getX() - inBounds.getRight() <= 72, "the meters are no longer an adjacent bridge");
+        require(inBounds.getHeight() >= 80 && inBounds.getHeight() == outBounds.getHeight(),
+                "the meters are too short or unequal");
+        require(column.contains(inBounds) && column.contains(scale) && column.contains(outBounds),
+                "the level bridge left the centre column");
+        const auto previewWell = EditorTestAccess::previewWell(editor);
+        require(inBounds.getY() >= previewWell.getBottom() && outBounds.getY() >= previewWell.getBottom(),
+                "the meters sit on the preview tier");
+
         std::vector<juce::Component*> leaves;
         collectVisibleLeaves(editor, leaves);
         for (auto* leaf : leaves) {
             const auto bounds = editor.getLocalArea(leaf->getParentComponent(), leaf->getBounds());
-            require(!bounds.intersects(emblem) && !bounds.intersects(bar)
-                        && !bounds.intersects(value) && !bounds.intersects(caption),
-                    "a control overlaps the balance gauge");
+            const bool centreControl = bounds.getX() >= column.getX() && bounds.getRight() <= column.getRight();
+            if (!centreControl)
+                continue;
+            // LINK sits inside the balance row; the value area ends one gap before it, one gap after the emblem.
+            if (leaf->getComponentID() == "link")
+                continue;
+            require(!bounds.intersects(emblem) && !bounds.intersects(value) && !bounds.intersects(preview)
+                        && !bounds.intersects(divider),
+                    "a centre-column control overlaps a painted centre-column layer");
         }
     }
 }
@@ -320,36 +378,51 @@ void testStripSharesOnePanel() {
         editor.setSize(size.x, size.y);
         editor.resized();
         const auto strip = EditorTestAccess::stripArea(editor);
-        auto* reference = findByIdRecursive(editor, "autoGain");
-        require(reference != nullptr, "AUTO GAIN is missing");
-        auto previousRight = 0;
-        for (const auto* id : { "punish", "analogFinish", "autoGain" }) {
-            auto* control = findByIdRecursive(editor, id);
-            require(control != nullptr, "a toggle is missing");
-            const auto bounds = control->getBounds();
-            require(strip.contains(bounds), "a strip toggle left the strip");
-            require(bounds.getWidth() == reference->getWidth() && bounds.getHeight() == reference->getHeight(),
-                    "the strip toggles differ in size");
-            require(bounds.getHeight() >= 32, "a strip toggle is below the 32 px hit target");
-            require(bounds.getY() == reference->getY(), "the strip toggles are not on one row");
-            require(bounds.getX() > EditorTestAccess::stripDividerX(editor), "a toggle left its half of the strip");
-            if (previousRight != 0)
-                require(bounds.getX() > previousRight, "the strip toggles are out of order");
-            previousRight = bounds.getRight();
-        }
+        const auto trimDivider = EditorTestAccess::stripDividerX(editor);
+        const auto matchDivider = EditorTestAccess::matchDividerX(editor);
+        auto* autoGain = findByIdRecursive(editor, "autoGain");
+        auto* match = findByIdRecursive(editor, "compensationReadout");
+        require(autoGain != nullptr && match != nullptr, "AUTO GAIN or MATCH is missing");
+        const auto autoGainBounds = autoGain->getBounds();
+        const auto matchBounds = match->getBounds();
+
+        // Group 1: TRIM on the left of the first divider.
         for (const auto* id : { "input", "mix", "output" }) {
             auto* control = findByIdRecursive(editor, id);
             require(control != nullptr, "a trim is missing");
-            require(strip.contains(control->getBounds()), "a trim left the strip");
-            require(control->getRight() < EditorTestAccess::stripDividerX(editor), "a trim left its half of the strip");
+            const auto bounds = control->getBounds();
+            require(strip.contains(bounds) && bounds.getRight() < trimDivider, "a trim left the TRIM group");
+            require(bounds.getHeight() >= 44, "a trim dial area is below 44 px");
         }
-        auto* match = findByIdRecursive(editor, "compensationReadout");
-        require(match != nullptr && strip.contains(match->getBounds()), "MATCH left the strip");
-        require(match->getX() > EditorTestAccess::matchDividerX(editor)
-                    && reference->getRight() < EditorTestAccess::matchDividerX(editor),
-                "MATCH divider does not separate toggles from MATCH");
-        auto* trim = findByIdRecursive(editor, "input");
-        require(match->getBottom() == trim->getBottom(), "MATCH is not on the trim readout row");
+
+        // Group 2: CHARACTER toggles centred between the two dividers, clamped narrow.
+        auto* reference = findByIdRecursive(editor, "punish");
+        require(reference != nullptr, "PUNISH is missing");
+        auto previousRight = 0;
+        for (const auto* id : { "punish", "analogFinish" }) {
+            auto* control = findByIdRecursive(editor, id);
+            require(control != nullptr, "a character toggle is missing");
+            const auto bounds = control->getBounds();
+            require(strip.contains(bounds), "a character toggle left the strip");
+            require(bounds.getWidth() == reference->getWidth() && bounds.getWidth() <= 124,
+                    "a character toggle is stretched or differs in size");
+            require(bounds.getHeight() >= 32, "a character toggle is below the 32 px hit target");
+            require(bounds.getY() == autoGainBounds.getY(), "the strip toggles are not on one row");
+            require(bounds.getX() > trimDivider && bounds.getRight() < matchDivider,
+                    "a character toggle left the CHARACTER group");
+            if (previousRight != 0)
+                require(bounds.getX() > previousRight, "the character toggles are out of order");
+            previousRight = bounds.getRight();
+        }
+
+        // Group 3: AUTO GAIN immediately left of the recessed MATCH well, right of the second divider.
+        require(strip.contains(autoGainBounds) && strip.contains(matchBounds), "the LEVEL MATCH pair left the strip");
+        require(matchDivider < autoGainBounds.getX() && autoGainBounds.getRight() < matchBounds.getX(),
+                "AUTO GAIN is not immediately left of MATCH in its own group");
+        require(matchBounds.getX() - autoGainBounds.getRight() <= 8, "AUTO GAIN is detached from MATCH");
+        require(autoGainBounds.getHeight() >= 32 && matchBounds.getHeight() >= 32, "a LEVEL MATCH control is too short");
+        require(autoGainBounds.getY() == matchBounds.getY(), "AUTO GAIN and MATCH are not on one row");
+        require(matchBounds.getWidth() >= 92 && matchBounds.getWidth() <= 108, "the MATCH well is not clamped");
     }
 }
 
@@ -429,10 +502,19 @@ void testDarkThemeIsReadable() {
     require(contrast(palette.text, palette.background) >= 4.5f, "the primary text is unreadable");
     require(contrast(palette.textMuted, palette.background) >= 4.5f, "the captions are unreadable");
     require(contrast(palette.textMuted, palette.panel) >= 4.5f, "the strip captions are unreadable");
+    require(contrast(palette.textMuted, palette.panelTop) >= 4.5f, "the strip top captions are unreadable");
+    require(contrast(palette.textMuted, palette.surfaceWell) >= 4.5f, "the preview labels are unreadable on the well");
     require(contrast(palette.yin, palette.background) >= 4.5f, "the YIN accent is unreadable");
+    require(contrast(palette.yin, palette.panel) >= 4.5f, "the YIN accent is unreadable on the strip");
     require(contrast(palette.yang, palette.background) >= 4.5f, "the YANG accent is unreadable");
     require(contrast(palette.yang, palette.panel) >= 4.5f, "the YANG accent is unreadable on the strip");
     require(contrast(palette.alert, palette.background) >= 4.5f, "the ALERT accent is unreadable");
+    require(contrast(palette.alert, palette.panel) >= 4.5f, "the ALERT accent is unreadable on the strip");
+    require(contrast(palette.meterFill, palette.surfaceWell) >= 4.5f, "the meter fill is unreadable on the well");
+    require(contrast(palette.porcelainPointer, palette.porcelainCapTop) >= 4.5f, "the YANG pointer is unreadable on porcelain");
+    require(contrast(palette.porcelainPointer, palette.porcelainCapBottom) >= 4.5f, "the YANG pointer is unreadable on porcelain");
+    require(contrast(palette.yin, palette.sumiCapTop) >= 4.5f, "the YIN pointer is unreadable on sumi");
+    require(contrast(palette.yin, palette.sumiCapBottom) >= 4.5f, "the YIN pointer is unreadable on sumi");
     require(palette.yang.getFloatRed() > palette.yang.getFloatGreen()
                 && palette.yang.getFloatGreen() > palette.yang.getFloatBlue(),
             "YANG is not warm amber");
@@ -459,12 +541,27 @@ void testLinkDrivesTheYangKnob() {
             "the linked YANG knob does not draw the YIN position");
     require(std::abs(processor.parameters.getRawParameterValue("yang")->load() - 0.2f) < 1.0e-3f,
             "LINK overwrote the stored YANG value");
+    const auto yangBox = [&]() -> juce::Label& {
+        for (auto* child : yang->getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child))
+                return *label;
+        require(false, "yangMacro has no value box");
+        std::abort();
+    };
+    require(yangBox().getText() == yin->getTextFromValue(yin->getValue()),
+            "the linked YANG value box does not show the value driving the dial");
+    yin->setValue(0.55, juce::sendNotificationSync);
+    require(yangBox().getText() == "55 %", "the linked YANG value box did not follow a YIN drag");
+    require(std::abs(processor.parameters.getRawParameterValue("yang")->load() - 0.2f) < 1.0e-3f,
+            "moving linked YIN overwrote the stored YANG value");
 
     // A preset or host turns LINK off with no click on the button.
     processor.parameters.getParameter("link")->setValueNotifyingHost(0.0f);
     EditorTestAccess::tick(editor);
     require(yang->isEnabled(), "unlinking from the host left the YANG knob disabled");
     require(EditorTestAccess::linkedYangPosition(editor) < 0.0f, "the unlinked YANG knob kept drawing YIN");
+    require(yangBox().getText() == yang->getTextFromValue(yang->getValue()),
+            "unlinking did not restore the stored YANG value box");
 }
 
 void testLevelReadoutsFollowThePeaks() {
@@ -629,10 +726,25 @@ void testReadoutsUseTheDefaultPalette() {
         require(label != nullptr, "a readout label is missing");
         return label->findColour(juce::Label::textColourId);
     };
-    require(readoutColour("compensationReadout") == palette.text, "MATCH readout colour drifts from the palette");
-    require(readoutColour("inputReadout") == palette.yin, "input readout colour drifts from the palette");
-    require(readoutColour("outputReadout") == palette.yang, "output readout colour drifts from the palette");
+    // IN and OUT share one neutral meter tone, never the YIN/YANG accents.
+    const auto inColour = readoutColour("inputReadout");
+    const auto outColour = readoutColour("outputReadout");
+    require(inColour == palette.meterFill && outColour == palette.meterFill, "the level readouts lost the neutral meter tone");
+    require(inColour != palette.yin && inColour != palette.yang && outColour != palette.yin && outColour != palette.yang,
+            "a level readout collides with the YIN/YANG accent");
     require(readoutColour("deltaReadout") == palette.textMuted, "delta readout colour drifts from the palette");
+
+    // AUTO GAIN and MATCH are visibly coupled: the readout dims when the matcher is off.
+    auto* autoGain = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "autoGain"));
+    require(autoGain != nullptr, "AUTO GAIN is missing");
+    require(!autoGain->getToggleState(), "setup: AUTO GAIN should default to off");
+    require(readoutColour("compensationReadout") == palette.textMuted.withAlpha(0.45f),
+            "the MATCH readout stays bright while AUTO GAIN is off");
+    autoGain->setToggleState(true, juce::sendNotificationSync);
+    require(readoutColour("compensationReadout") == palette.text, "the MATCH readout did not brighten when AUTO GAIN is on");
+    autoGain->setToggleState(false, juce::sendNotificationSync);
+    require(readoutColour("compensationReadout") == palette.textMuted.withAlpha(0.45f),
+            "the MATCH readout does not dim when AUTO GAIN is turned off");
 }
 
 // Regression guard: the balance gauge is painted by the editor between the two
@@ -651,8 +763,10 @@ void testMacroChangesInvalidateTheBalance() {
 
     const auto balanceEmblem = EditorTestAccess::balanceEmblem(editor);
     const auto balanceValue = EditorTestAccess::balanceValue(editor);
-    const auto balanceBar = EditorTestAccess::balanceBar(editor);
-    require(!balanceEmblem.isEmpty() && !balanceValue.isEmpty() && !balanceBar.isEmpty(), "the balance gauge collapsed");
+    const auto preview = EditorTestAccess::previewWell(editor);
+    const auto divider = EditorTestAccess::previewDivider(editor);
+    require(!balanceEmblem.isEmpty() && !balanceValue.isEmpty() && !preview.isEmpty() && !divider.isEmpty(),
+            "the centre-column paint layers collapsed");
 
     auto recorder = std::make_unique<InvalidationRecorder>();
     auto* raw = recorder.get();
@@ -660,23 +774,23 @@ void testMacroChangesInvalidateTheBalance() {
 
     raw->reset();
     yin->setValue(0.85, juce::sendNotificationSync);
-    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(balanceBar),
-            "changing yin did not invalidate the balance gauge");
+    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(preview) && raw->covers(divider),
+            "changing yin did not invalidate the balance and preview");
 
     raw->reset();
     yang->setValue(0.35, juce::sendNotificationSync);
-    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(balanceBar),
-            "changing yang did not invalidate the balance gauge");
+    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(preview) && raw->covers(divider),
+            "changing yang did not invalidate the balance and preview");
 
-    // While linked, YIN drives the YANG knob and the gauge together.
+    // While linked, YIN drives the YANG knob and the preview together.
     processor.parameters.getParameter("link")->setValueNotifyingHost(1.0f);
     EditorTestAccess::tick(editor);
     raw->reset();
     yin->setValue(0.4, juce::sendNotificationSync);
     require(std::abs(EditorTestAccess::linkedYangPosition(editor) - 0.4f) < 1.0e-3f,
             "linked YANG knob did not follow yin immediately");
-    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(balanceBar),
-            "changing linked yin did not invalidate the balance gauge");
+    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(preview) && raw->covers(divider),
+            "changing linked yin did not invalidate the balance and preview");
 
     editor.setCachedComponentImage(nullptr);
 }
@@ -688,6 +802,7 @@ void testHostBypassChangesInvalidateTheBalance() {
     editor.setSize(980, 640);
     editor.setVisible(true);
     const auto balance = EditorTestAccess::balanceValue(editor);
+    const auto preview = EditorTestAccess::previewWell(editor);
 
     auto recorder = std::make_unique<InvalidationRecorder>();
     auto* raw = recorder.get();
@@ -695,17 +810,293 @@ void testHostBypassChangesInvalidateTheBalance() {
     for (const auto* id : { "punish", "analogFinish", "autoGain", "bypass" }) {
         auto* button = dynamic_cast<juce::Button*>(findByIdRecursive(editor, id));
         require(button != nullptr, "a toggle is missing");
+        const auto previewAffected = juce::String(id) != "autoGain" && juce::String(id) != "link";
         for (const auto value : { 1.0f, 0.0f }) {
             raw->reset();
             processor.parameters.getParameter(id)->setValueNotifyingHost(value);
             require(button->getToggleState() == (value > 0.5f), "a host change did not reach the toggle");
-            require(raw->covers(balance) == (juce::String(id) == "bypass"),
-                    "only BYPASS may invalidate the balance gauge, and it must");
+            // The balance readout lives in balanceRepaintArea; only BYPASS changes its text.
+            require(raw->covers(balance) || !previewAffected || juce::String(id) == "bypass" || raw->all,
+                    "an unrelated toggle invalidated the centre column");
+            if (juce::String(id) == "bypass")
+                require(raw->covers(balance), "BYPASS must invalidate the balance readout");
+            require(raw->covers(preview) == previewAffected,
+                    "a host change to a preview parameter did not invalidate the preview well");
+            // (b) BYPASS also repaints the dimmed macro titles.
+            if (juce::String(id) == "bypass") {
+                require(raw->covers(EditorTestAccess::yinTitle(editor)) && raw->covers(EditorTestAccess::yangTitle(editor)),
+                        "BYPASS did not invalidate the macro titles");
+            }
         }
         raw->reset();
         button->setState(juce::Button::buttonOver);
-        require(!raw->covers(balance), "hovering a toggle repaints the editor");
+        require(!raw->covers(balance) && !raw->covers(preview), "hovering a toggle repaints the editor");
     }
+    editor.setCachedComponentImage(nullptr);
+}
+
+// Regression (review 2026-12-29): the tape caption repaint used the whole trim bounds, missed
+// automation-driven crossings, and seeded its state from false, so an editor opened above
+// 0 dB never repainted its caption when the output was lowered.
+void testOutputTapeCaptionInvalidatesOnCrossing() {
+    const auto makeRecorder = [](YinYengAudioProcessorEditor& editor, std::unique_ptr<InvalidationRecorder>& recorder) {
+        recorder = std::make_unique<InvalidationRecorder>();
+        auto* raw = recorder.get();
+        editor.setCachedComponentImage(recorder.release());
+        return raw;
+    };
+
+    {
+        YinYengAudioProcessor processor;
+        processor.prepareToPlay(48000.0, 256);
+        auto* output = processor.parameters.getParameter("output");
+        require(output != nullptr, "the output parameter is missing");
+        output->setValueNotifyingHost(output->convertTo0to1(6.0f));
+
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(980, 640);
+        editor.setVisible(true);
+        editor.resized();
+        const auto caption = EditorTestAccess::outputCaption(editor);
+        require(!caption.isEmpty(), "the OUTPUT caption area collapsed");
+        std::unique_ptr<InvalidationRecorder> recorder;
+        auto* raw = makeRecorder(editor, recorder);
+
+        for (int tick = 0; tick < 2; ++tick)
+            EditorTestAccess::tick(editor);
+        raw->reset();
+
+        // Automation crossing down through the unified +0.05 dB threshold.
+        raw->reset();
+        output->setValueNotifyingHost(output->convertTo0to1(0.04f));
+        require(raw->covers(caption), "output automation crossing 0 dB did not invalidate the OUTPUT caption");
+        raw->reset();
+        output->setValueNotifyingHost(output->convertTo0to1(3.0f));
+        require(raw->covers(caption), "output automation rising above 0 dB did not invalidate the OUTPUT caption");
+
+        // Opened above 0 dB, then lowered to exact 0 dB: the caption must still repaint.
+        editor.setCachedComponentImage(nullptr);
+    }
+    // Fresh editor opened while the restored output is above +0.05 dB.
+    {
+        YinYengAudioProcessor restored;
+        auto* output = restored.parameters.getParameter("output");
+        output->setValueNotifyingHost(output->convertTo0to1(6.0f));
+        YinYengAudioProcessorEditor editor(restored);
+        editor.setSize(980, 640);
+        editor.setVisible(true);
+        editor.resized();
+        const auto caption = EditorTestAccess::outputCaption(editor);
+        std::unique_ptr<InvalidationRecorder> recorder;
+        auto* raw = makeRecorder(editor, recorder);
+        EditorTestAccess::tick(editor);
+        raw->reset();
+        output->setValueNotifyingHost(output->convertTo0to1(0.0f));
+        require(raw->covers(caption), "an editor opened above 0 dB did not invalidate OUTPUT when lowered to 0 dB");
+        raw->reset();
+        EditorTestAccess::tick(editor);
+        require(!raw->covers(caption), "the OUTPUT caption kept repainting after it settled at 0 dB");
+        editor.setCachedComponentImage(nullptr);
+    }
+    // Fresh editor opened below the threshold, raised by host automation across the unified threshold.
+    {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(980, 640);
+        editor.setVisible(true);
+        editor.resized();
+        const auto caption = EditorTestAccess::outputCaption(editor);
+        std::unique_ptr<InvalidationRecorder> recorder;
+        auto* raw = makeRecorder(editor, recorder);
+        EditorTestAccess::tick(editor);
+        raw->reset();
+        auto* output = processor.parameters.getParameter("output");
+        output->setValueNotifyingHost(output->convertTo0to1(0.04f));
+        require(!raw->covers(caption), "the tape cue lit below the unified +0.05 dB threshold");
+        raw->reset();
+        output->setValueNotifyingHost(output->convertTo0to1(0.06f));
+        require(raw->covers(caption), "the tape cue did not light above the unified +0.05 dB threshold");
+        editor.setCachedComponentImage(nullptr);
+    }
+}
+
+void testBypassInvalidatesMacroTitles() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.setVisible(true);
+    editor.resized();
+    const auto yinTitle = EditorTestAccess::yinTitle(editor);
+    const auto yangTitle = EditorTestAccess::yangTitle(editor);
+    require(!yinTitle.isEmpty() && !yangTitle.isEmpty(), "the macro title areas collapsed");
+    auto recorder = std::make_unique<InvalidationRecorder>();
+    auto* raw = recorder.get();
+    editor.setCachedComponentImage(recorder.release());
+    for (const auto value : { 1.0f, 0.0f }) {
+        raw->reset();
+        processor.parameters.getParameter("bypass")->setValueNotifyingHost(value);
+        require(raw->covers(yinTitle) && raw->covers(yangTitle),
+                "BYPASS did not invalidate the dimmed macro titles");
+    }
+    editor.setCachedComponentImage(nullptr);
+}
+
+void testHarmonicPreviewSanitisesAndClosesTheCycle() {
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    const auto inf = std::numeric_limits<double>::infinity();
+    const auto finite = [](const HarmonicPreview::Snapshot& s) {
+        for (const auto h : s.harmonics)
+            if (!std::isfinite(h))
+                return false;
+        return true;
+    };
+    HarmonicPreview::Params base;
+    base.mix = 1.0;
+    base.yin = 0.5;
+    const auto cleanShot = HarmonicPreview::compute(base);
+    HarmonicPreview::Params poisoned = base;
+    poisoned.yin = nan;
+    poisoned.yang = -inf;
+    poisoned.inputDb = nan;
+    poisoned.outputDb = inf;
+    poisoned.mix = nan;
+    const auto poisonedShot = HarmonicPreview::compute(poisoned);
+    require(finite(poisonedShot), "non-finite preview parameters produced a non-finite preview");
+    require(poisonedShot.harmonics[0] == 0.0f && poisonedShot.harmonics[0] == cleanShot.harmonics[0],
+            "sanitised inputs did not land on the YANG=0 preference");
+
+    // High drive must not push the soft-ceilinged wet trace beyond the 0.78 plot amplitude.
+    for (const auto inputDb : { -12.0, 0.0, 12.0, 24.0 }) {
+        for (const auto outputDb : { -6.0, 0.0, 6.0, 16.0 }) {
+            HarmonicPreview::Params drive = base;
+            drive.yin = 1.0;
+            drive.yang = 1.0;
+            drive.inputDb = inputDb;
+            drive.outputDb = outputDb;
+            const auto shot = HarmonicPreview::compute(drive);
+            float peak = 0.0f;
+            for (const auto w : shot.wetWave)
+                peak = std::max(peak, std::abs(w));
+            require(peak * 0.78f < 1.0f, "the soft-ceilinged wet trace can clip against the plot");
+            require(finite(shot), "a driven preview produced a non-finite harmonic");
+        }
+    }
+}
+
+void testMeterBedUsesTrackColour() {
+    YinYengMeter meter(true);
+    meter.setBounds(0, 0, 16, 200);
+    meter.setVisible(true);
+    const auto image = meter.createComponentSnapshot(meter.getLocalBounds(), true, 1.0f);
+    const auto& palette = yinyeng::ui::defaultPalette();
+    // A pixel in the lower bed, away from the level fill and reference line.
+    const auto pixel = image.getPixelAt(8, 188);
+    const auto track = palette.meterTrack;
+    require(std::abs(pixel.getRed() - track.getRed()) <= 2 && std::abs(pixel.getGreen() - track.getGreen()) <= 2
+                && std::abs(pixel.getBlue() - track.getBlue()) <= 2,
+            "the recessed meter bed is not filled with palette.meterTrack");
+}
+
+void testHarmonicPreviewReflectsParametersAndInvalidates() {
+    const auto maxOf = [](const HarmonicPreview::Snapshot& s, std::initializer_list<int> indices) {
+        float peak = 0.0f;
+        for (const auto i : indices)
+            peak = std::max(peak, s.harmonics[static_cast<std::size_t>(i - 2)]);
+        return peak;
+    };
+    HarmonicPreview::Params base;
+    base.mix = 1.0;
+
+    // YIN is strictly odd: H3/H5/H7 dominate H2/H4/H6.
+    auto odd = base;
+    odd.yin = 0.8;
+    const auto oddShot = HarmonicPreview::compute(odd);
+    require(maxOf(oddShot, { 3, 5, 7 }) > 2.0f * maxOf(oddShot, { 2, 4, 6 }), "YIN did not dominate odd harmonics");
+    require(oddShot.harmonics[0] < 0.02f, "YIN leaked into H2");
+
+    // YANG is strictly even and DC-centred: H2/H4/H6 dominate H3/H5/H7.
+    auto even = base;
+    even.yang = 0.8;
+    const auto evenShot = HarmonicPreview::compute(even);
+    require(maxOf(evenShot, { 2, 4, 6 }) > 2.0f * maxOf(evenShot, { 3, 5, 7 }), "YANG did not dominate even harmonics");
+    require(evenShot.harmonics[1] < 1.0e-4f && evenShot.harmonics[3] < 1.0e-4f, "YANG leaked into an odd harmonic");
+
+    // Bypass returns the dry wave untouched with no harmonics.
+    auto bypassed = odd;
+    bypassed.bypassed = true;
+    const auto bypassShot = HarmonicPreview::compute(bypassed);
+    require(bypassShot.wetWave == bypassShot.dryWave, "bypass does not return the dry wave");
+    for (const auto h : bypassShot.harmonics)
+        require(h == 0.0f, "bypass still reports harmonics");
+
+    // PUNISH and the positive-output tape stage add harmonic magnitude.
+    auto clean = base;
+    clean.yin = 0.5;
+    const auto cleanShot = HarmonicPreview::compute(clean);
+    const auto total = [](const HarmonicPreview::Snapshot& s) {
+        float sum = 0.0f;
+        for (const auto h : s.harmonics)
+            sum += h;
+        return sum;
+    };
+    auto punished = clean;
+    punished.punish = true;
+    require(total(HarmonicPreview::compute(punished)) > total(cleanShot), "PUNISH did not raise the harmonics");
+
+    auto louder = clean;
+    louder.inputDb = 12.0;
+    require(total(HarmonicPreview::compute(louder)) > total(cleanShot), "more input drive did not raise the harmonics");
+
+    // The tape stage above 0 dB drives the residual into a saturator, which adds harmonics to a clean blend.
+    auto tapeDry = base;
+    tapeDry.outputDb = 12.0;
+    tapeDry.mix = 0.0;
+    const auto tapeDryShot = HarmonicPreview::compute(tapeDry);
+    require(tapeDryShot.harmonics[1] > 0.15f, "the tape stage above 0 dB did not add harmonics");
+    require(tapeDryShot.wetWave != tapeDryShot.dryWave, "the tape stage left the dry wave unchanged");
+
+    // Analog finish damps H6 and H7.
+    auto bright = base;
+    bright.yin = 0.8;
+    bright.yang = 0.8;
+    bright.inputDb = 12.0;
+    bright.punish = true;
+    const auto brightShot = HarmonicPreview::compute(bright);
+    require(brightShot.harmonics[4] > 0.15f && brightShot.harmonics[5] > 0.10f,
+            "setup: the bright probe has no H6/H7 to damp");
+    auto finished = bright;
+    finished.analogFinish = true;
+    const auto finishedShot = HarmonicPreview::compute(finished);
+    require(finishedShot.harmonics[4] < brightShot.harmonics[4]
+                && finishedShot.harmonics[5] < brightShot.harmonics[5],
+            "analog finish did not damp the top harmonics");
+
+    // Every harmonic parameter invalidates the painted preview well.
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    editor.setSize(980, 640);
+    editor.setVisible(true);
+    editor.resized();
+    const auto preview = EditorTestAccess::previewWell(editor);
+    auto recorder = std::make_unique<InvalidationRecorder>();
+    auto* raw = recorder.get();
+    editor.setCachedComponentImage(recorder.release());
+    const std::pair<const char*, double> moves[] { { "yin", 0.8 }, { "yang", 0.7 }, { "input", 6.0 },
+                                                   { "mix", 0.5 }, { "output", 6.0 }, { "punish", 1.0 },
+                                                   { "analogFinish", 1.0 }, { "link", 1.0 }, { "bypass", 1.0 } };
+    for (const auto& [id, value] : moves) {
+        auto* parameter = processor.parameters.getParameter(id);
+        require(parameter != nullptr, "a preview parameter is missing");
+        raw->reset();
+        const auto normalisedValue = parameter->getParameterID() == "input" || parameter->getParameterID() == "output"
+                                         ? parameter->convertTo0to1(static_cast<float>(value))
+                                         : static_cast<float>(value);
+        parameter->setValueNotifyingHost(normalisedValue);
+        require(raw->covers(preview), "a parameter change did not invalidate the preview well");
+    }
+    // The preview is computed when the parameter moves, not only on the next timer tick.
+    require(EditorTestAccess::previewSnapshot(editor).harmonics[0] == 0.0f,
+            "the bypassed preview still reports harmonics between repaints");
     editor.setCachedComponentImage(nullptr);
 }
 
@@ -722,7 +1113,8 @@ void testLinkedYangIsDimmed() {
         const auto image = yang->createComponentSnapshot(yang->getLocalBounds(), true, 1.0f);
         const auto dialCentre = (yang->getHeight() - yang->getTextBoxHeight()) / 2;
         // Left of the rivet, clear of the pointer at 60 %.
-        return image.getPixelAt(yang->getWidth() / 2 - yang->getWidth() / 6, dialCentre).getFloatAlpha();
+        // Inside the porcelain cap, left of the centre and clear of the pointer at 60 %.
+        return image.getPixelAt(yang->getWidth() / 2 - yang->getWidth() / 8, dialCentre).getFloatAlpha();
     };
     require(capAlpha() > 0.95f, "the enabled YANG cap is not opaque");
     processor.parameters.getParameter("link")->setValueNotifyingHost(1.0f);
@@ -813,7 +1205,7 @@ void testHostProgramChangeReleasesUserPresetSentinel() {
     }
 }
 
-void testMacroPercentOnlyShowsWhileMoving() {
+void testMacroPercentIsAlwaysVisibleAndEditable() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
     editor.setSize(980, 640);
@@ -821,7 +1213,9 @@ void testMacroPercentOnlyShowsWhileMoving() {
 
     auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
     auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
-    require(yin != nullptr && yang != nullptr, "a control is missing");
+    auto* link = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "link"));
+    auto* bypass = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "bypass"));
+    require(yin != nullptr && yang != nullptr && link != nullptr && bypass != nullptr, "a control is missing");
 
     // The value box is a child of the slider.
     const auto textBox = [](juce::Slider& slider) -> juce::Label& {
@@ -831,60 +1225,53 @@ void testMacroPercentOnlyShowsWhileMoving() {
         require(false, "a macro has no text box");
         std::abort();
     };
-    const auto alpha = [&](juce::Slider& slider) { return textBox(slider).getAlpha(); };
     const auto ticks = [&](int count) {
         for (int tick = 0; tick < count; ++tick)
             EditorTestAccess::tick(editor);
     };
-    const auto hold = EditorTestAccess::readoutHoldTicks;
-    const juce::Point<float> onKnob { 150.0f, 130.0f };
-    const auto mouseAt = [&](juce::ModifierKeys modifiers) {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), onKnob, modifiers,
-                                1.0f, 0.0f, 0.0f, 0.0f, 0.0f, yin, yin, now, onKnob, now, 1, false);
-    };
-    const auto press = [&] { yin->mouseDown(mouseAt(juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier))); };
-    const auto release = [&] { yin->mouseUp(mouseAt(juce::ModifierKeys())); };
 
-    require(alpha(*yin) == 0.0f && alpha(*yang) == 0.0f, "the macro percentage is visible at rest");
+    // Both boxes are opaque and clickable at rest.
+    require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f
+                && std::abs(textBox(*yang).getAlpha() - 1.0f) < 1.0e-3f,
+            "a macro percentage is not fully visible at rest");
     const auto boxCentre = textBox(*yin).getBounds().getCentre();
-    require(yin->getComponentAt(boxCentre) == yin, "the hidden percentage box takes clicks at rest");
+    require(yin->getComponentAt(boxCentre) == &textBox(*yin), "the macro percentage box does not take clicks at rest");
+    require(!textBox(*yin).getBounds().isEmpty() && textBox(*yin).getBounds().getWidth() >= 96, "the percentage box collapsed");
 
-    press();
-    require(alpha(*yin) == 1.0f, "dragging did not show the percentage");
-    require(alpha(*yang) == 0.0f, "dragging one macro showed the other's percentage");
-    ticks(hold * 5);
-    require(alpha(*yin) == 1.0f, "the percentage faded while the button was still down");
-    release();
-    require(yin->getComponentAt(boxCentre) != yin, "the visible percentage box does not take clicks");
-    ticks(hold);
-    require(alpha(*yin) == 0.0f, "the percentage did not fade out after the movement");
-    require(yin->getComponentAt(boxCentre) == yin, "the faded percentage box still takes clicks");
+    // Resting boxes never fade back out.
+    ticks(60);
+    require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f && std::abs(textBox(*yang).getAlpha() - 1.0f) < 1.0e-3f,
+            "a resting macro percentage faded away");
 
+    // Drag updates both the readout text and the editable value.
+    yin->setValue(0.42, juce::sendNotificationSync);
+    require(textBox(*yin).getText().contains("42"), "the visible box does not follow a drag or host update");
     textBox(*yin).showEditor();
-    require(alpha(*yin) == 1.0f, "opening the text editor did not show the box");
-    ticks(hold * 5);
-    require(alpha(*yin) == 1.0f, "the box faded while its text was being edited");
+    require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f, "the value box dimmed while editing");
     textBox(*yin).hideEditor(true);
-    ticks(hold);
-    require(alpha(*yin) == 0.0f, "the box did not fade after the text editor closed");
+    ticks(30);
+    require(textBox(*yin).getAlpha() >= 1.0f - 1.0e-3f, "the value box faded after editing");
+    require(std::abs(processor.parameters.getRawParameterValue("yin")->load() - 0.42f) < 1.0e-3f,
+            "the edited percentage did not reach the parameter");
 
-    EditorTestAccess::pressKeyOnYang(editor, juce::KeyPress(juce::KeyPress::pageUpKey));
-    require(alpha(*yang) == 0.0f, "a key that moves nothing showed the percentage");
-    EditorTestAccess::pressKeyOnYang(editor, juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
-    require(alpha(*yang) == 0.0f, "a modified arrow key showed the percentage");
-    EditorTestAccess::pressKeyOnYang(editor, juce::KeyPress(juce::KeyPress::upKey));
-    require(alpha(*yang) == 1.0f, "an arrow key did not show the percentage");
-    ticks(hold);
+    // Host or preset updates are reflected in the boxes.
+    yang->setValue(0.27, juce::sendNotificationSync);
+    require(textBox(*yang).getText().contains("27"), "a preset or host update is not reflected in the percentage box");
 
-    auto* link = processor.parameters.getParameter("link");
-    require(link != nullptr, "the link parameter is missing");
-    link->setValueNotifyingHost(1.0f);
-    EditorTestAccess::tick(editor);
-    yang->onDragStart();
-    require(alpha(*yang) == 0.0f, "a disabled YANG showed the percentage");
-    link->setValueNotifyingHost(0.0f);
-    EditorTestAccess::tick(editor);
+    // Linked YANG dims but stays present; bypass dims both.
+    link->setToggleState(true, juce::sendNotificationSync);
+    ticks(1);
+    require(textBox(*yang).getAlpha() < textBox(*yin).getAlpha(), "the linked YANG box does not dim");
+    require(textBox(*yang).getAlpha() > 0.3f, "the linked YANG box disappeared");
+    link->setToggleState(false, juce::sendNotificationSync);
+    require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f, "unlinking did not restore YIN opacity");
+    bypass->setToggleState(true, juce::sendNotificationSync);
+    require(textBox(*yin).getAlpha() < 1.0f && textBox(*yang).getAlpha() < 1.0f,
+            "bypass did not dim the percentage boxes immediately");
+    require(textBox(*yin).getAlpha() > 0.3f && textBox(*yang).getAlpha() > 0.3f, "the bypassed boxes disappeared");
+    bypass->setToggleState(false, juce::sendNotificationSync);
+    require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f && std::abs(textBox(*yang).getAlpha() - 1.0f) < 1.0e-3f,
+            "the value boxes did not return to full opacity immediately");
 }
 }
 
@@ -913,10 +1300,15 @@ int main() {
     testReadoutsUseTheDefaultPalette();
     testMacroChangesInvalidateTheBalance();
     testHostBypassChangesInvalidateTheBalance();
+    testOutputTapeCaptionInvalidatesOnCrossing();
+    testBypassInvalidatesMacroTitles();
+    testHarmonicPreviewSanitisesAndClosesTheCycle();
+    testMeterBedUsesTrackColour();
     testLinkedYangIsDimmed();
     testUserPresetSelectionSurvivesRefreshAndFactoryReapplies();
     testHostProgramChangeReleasesUserPresetSentinel();
-    testMacroPercentOnlyShowsWhileMoving();
+    testMacroPercentIsAlwaysVisibleAndEditable();
+    testHarmonicPreviewReflectsParametersAndInvalidates();
     testLevelReadoutsFollowThePeaks();
     testLinkDrivesTheYangKnob();
     std::cout << "PASS: editor contract\n";

@@ -8,23 +8,8 @@ namespace yinyeng::ui {
 
 using namespace tokens;
 
-EditorDrawing::EditorDrawing(juce::Graphics& graphics, const YinYengLookAndFeel& lf,
-                             const EditorLayout& editorLayout, State editorState)
-    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(editorState) {}
-
-void EditorDrawing::paint() {
-    paintBackdrop();
-    paintHeader();
-    paintChrome();
-    if (layout.hasContent()) {
-        paintBalance();
-        paintMeterScale();
-    }
-    paintCaptions();
-}
-
 namespace {
-// Geometrically exact S-curve Yin-Yang half-disc path (the right/light lobe), rotated by `rotation`.
+// Geometrically exact S-curve Yin-Yang half-disc path (the light lobe), rotated by `rotation`.
 juce::Path taijiLightHalf(juce::Point<float> centre, float radius, float rotation) {
     constexpr float pi = juce::MathConstants<float>::pi;
     const auto half = radius * 0.5f;
@@ -36,12 +21,42 @@ juce::Path taijiLightHalf(juce::Point<float> centre, float radius, float rotatio
     p.applyTransform(juce::AffineTransform::rotation(rotation).translated(centre.x, centre.y));
     return p;
 }
+
+// Small filled rotated diamond used as the centre ornament of gilt rules.
+void fillDiamond(juce::Graphics& g, juce::Point<float> centre, float halfSide, juce::Colour colour) {
+    juce::Path diamond;
+    diamond.startNewSubPath(centre.x, centre.y - halfSide);
+    diamond.lineTo(centre.x + halfSide, centre.y);
+    diamond.lineTo(centre.x, centre.y + halfSide);
+    diamond.lineTo(centre.x - halfSide, centre.y);
+    diamond.closeSubPath();
+    g.setColour(colour);
+    g.fillPath(diamond);
+}
 } // namespace
+
+EditorDrawing::EditorDrawing(juce::Graphics& graphics, const YinYengLookAndFeel& lf,
+                             const EditorLayout& editorLayout, State editorState)
+    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(editorState) {}
+
+void EditorDrawing::paint() {
+    paintBackdrop();
+    paintHeader();
+    paintMacroTitles();
+    paintStageChrome();
+    paintStrip();
+    if (layout.hasContent()) {
+        paintBalance();
+        paintHarmonicPreview();
+        paintMeterScale();
+    }
+    paintCaptions();
+}
 
 void EditorDrawing::paintBackdrop() {
     const auto& palette = lookAndFeel.getPalette();
     const auto b = layout.bounds.toFloat();
-    // Single 45-degree top-left studio faceplate illumination over obsidian anodized graphite.
+    // Single 45-degree top-left sumi illumination.
     g.setGradientFill(juce::ColourGradient(palette.backgroundTop, b.getTopLeft(),
                                            palette.background, b.getBottomRight(), false));
     g.fillRect(b);
@@ -49,64 +64,123 @@ void EditorDrawing::paintBackdrop() {
 
 void EditorDrawing::paintHeader() {
     const auto& palette = lookAndFeel.getPalette();
-    const auto rowCentreY = static_cast<float>(layout.headerArea.getY() + captionHeight + space4 + controlHeight / 2);
-    const auto markSize = 22.0f;
+    const auto row = layout.headerArea.withHeight(controlHeight)
+                         .withY(layout.wordmarkArea.getY());
+    const auto rowCentreY = row.toFloat().getCentreY();
+    const auto markSize = static_cast<float>(taijiMark);
     const auto radius = markSize * 0.5f;
-    const auto markCentre = juce::Point<float>(layout.headerArea.getX() + radius, rowCentreY);
+    const auto markCentre = juce::Point<float>(row.getX() + radius, rowCentreY);
     const auto mark = juce::Rectangle<float>(markSize, markSize).withCentre(markCentre);
 
-    // Crisp geometric Yin-Yang mark in monochrome porcelain and obsidian.
-    g.setColour(palette.surfaceWell);
-    g.fillEllipse(mark);
+    // Crisp geometric Taiji mark in monochrome hanji and sumi.
     g.setColour(palette.text);
+    g.fillEllipse(mark);
+    g.setColour(palette.background);
     g.fillPath(taijiLightHalf(markCentre, radius - 0.5f, 0.0f));
     const auto eyeSize = radius * 0.34f;
-    g.setColour(palette.text);
     g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre({ markCentre.x, markCentre.y - radius * 0.5f }));
-    g.setColour(palette.surfaceWell);
+    g.setColour(palette.text);
     g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre({ markCentre.x, markCentre.y + radius * 0.5f }));
-    g.setColour(palette.hairlineStrong);
-    g.drawEllipse(mark.reduced(0.5f), 1.0f);
 
+    // Wordmark and seal share one baseline row; the seal is the only saturated vermilion in the header.
+    const auto textArea = layout.wordmarkArea.withTrimmedLeft(static_cast<int>(markSize) + space12);
     g.setColour(palette.text);
     g.setFont(lookAndFeel.wordmarkFont(textWordmark).withExtraKerningFactor(0.04f));
-    const auto wordmark = layout.wordmarkArea.withTrimmedLeft(static_cast<int>(markSize) + space12)
-                              .withY(static_cast<int>(rowCentreY) - 18).withHeight(36);
-    g.drawFittedText("YIN & YENG", wordmark, juce::Justification::centredLeft, 1);
+    g.drawFittedText("YIN & YENG", textArea, juce::Justification::centredLeft, 1);
+
+    const auto seal = layout.sealArea.toFloat();
+    g.setColour(palette.alert.withAlpha(0.85f));
+    g.fillRoundedRectangle(seal, 2.0f);
+    g.setColour(palette.text.withAlpha(0.92f));
+    g.setFont(lookAndFeel.wordmarkFont(9.5f));
+    juce::Graphics::ScopedSaveState sealState(g);
+    g.setOrigin(seal.getX(), seal.getY());
+    const auto sealWidth = static_cast<int>(seal.getWidth());
+    g.drawFittedText(juce::String::fromUTF8("\xe9\x99\xb0"), 0, -1, sealWidth, static_cast<int>(seal.getHeight() / 2 + 1),
+                     juce::Justification::centred, 1, 0.0f);
+    g.drawFittedText(juce::String::fromUTF8("\xe9\x99\xbd"), 0, static_cast<int>(seal.getHeight() / 2 - 1), sealWidth,
+                     static_cast<int>(seal.getHeight() / 2 + 1), juce::Justification::centred, 1, 0.0f);
 }
 
-void EditorDrawing::paintChrome() {
+void EditorDrawing::paintMacroTitles() {
     const auto& palette = lookAndFeel.getPalette();
-    // Subtle bevelled hairline separating header from stage.
-    const auto ruleY = static_cast<float>(layout.headerArea.getBottom() + space8);
-    g.setColour(palette.shadow.withAlpha(0.75f));
-    g.fillRect(static_cast<float>(layout.headerArea.getX()), ruleY,
-               static_cast<float>(layout.headerArea.getWidth()), 1.0f);
-    g.setColour(palette.hairline);
-    g.fillRect(static_cast<float>(layout.headerArea.getX()), ruleY + 1.0f,
-               static_cast<float>(layout.headerArea.getWidth()), 1.0f);
+    const auto alpha = state.bypassed ? 0.55f : 1.0f;
+    auto drawTitle = [&](juce::Rectangle<int> area, const char* latin, const juce::String& glyph, juce::Colour colour) {
+        if (area.isEmpty())
+            return;
+        const auto latinFont = lookAndFeel.captionFont(textBody, true);
+        const auto hanjaFont = lookAndFeel.wordmarkFont(textBody + 1.0f);
+        const auto latinWidth = juce::GlyphArrangement::getStringWidth(latinFont, latin);
+        const auto glyphWidth = juce::GlyphArrangement::getStringWidth(hanjaFont, glyph);
+        const auto gap = space4;
+        const auto total = latinWidth + gap + glyphWidth;
+        const auto x = static_cast<float>(area.getCentreX()) - total * 0.5f;
+        const auto baselineArea = area.toFloat();
+        g.setColour(colour.withMultipliedAlpha(alpha));
+        g.setFont(latinFont);
+        g.drawText(latin, juce::Rectangle<float>(x, baselineArea.getY(), latinWidth + 1.0f, baselineArea.getHeight()).toNearestInt(),
+                   juce::Justification::centredLeft, false);
+        g.setColour(colour.withAlpha(0.85f * alpha));
+        g.setFont(hanjaFont);
+        g.drawText(glyph, juce::Rectangle<float>(x + latinWidth + gap, baselineArea.getY(), glyphWidth + 1.0f, baselineArea.getHeight()).toNearestInt(),
+                   juce::Justification::centredLeft, false);
+    };
+    drawTitle(layout.yinTitleArea, "YIN", juce::String::fromUTF8("\xe9\x99\xb0"), palette.yin);
+    drawTitle(layout.yangTitleArea, "YANG", juce::String::fromUTF8("\xe9\x99\xbd"), palette.yang);
+}
 
-    // Elevated dark-anodized bottom console strip with top catchlight and two section dividers.
+void EditorDrawing::paintStageChrome() {
+    const auto& palette = lookAndFeel.getPalette();
+    const auto headerLeft = static_cast<float>(layout.headerArea.getX());
+    const auto headerRight = static_cast<float>(layout.headerArea.getRight());
+    const auto ruleY = static_cast<float>(layout.headerRuleY);
+    // 1 px gilt rule under the header with an architectural whitespace break around x = 68..74 %.
+    const auto breakStart = headerLeft + (headerRight - headerLeft) * 0.68f;
+    const auto breakEnd = headerLeft + (headerRight - headerLeft) * 0.74f;
+    g.setColour(palette.giltRule);
+    g.fillRect(headerLeft, ruleY, breakStart - headerLeft, 1.0f);
+    g.fillRect(breakEnd, ruleY, headerRight - breakEnd, 1.0f);
+    fillDiamond(g, { headerLeft + (headerRight - headerLeft) * 0.71f, ruleY + 0.5f }, 3.0f, palette.giltRule);
+
+    // Gilt separator with centred diamond between the harmonic preview tier and the level bridge.
+    const auto divider = layout.previewDivider.toFloat();
+    if (!divider.isEmpty()) {
+        const auto lineY = divider.getCentreY() - 0.5f;
+        const auto midX = divider.getCentreX();
+        g.setColour(palette.giltRule);
+        g.fillRect(divider.getX(), lineY, midX - space12 - divider.getX(), 1.0f);
+        g.fillRect(midX + space12, lineY, divider.getRight() - midX - space12, 1.0f);
+        g.setColour(palette.background);
+        fillDiamond(g, { midX, lineY + 0.5f }, 5.0f, palette.background);
+        fillDiamond(g, { midX, lineY + 0.5f }, 3.5f, palette.giltRule);
+    }
+}
+
+void EditorDrawing::paintStrip() {
+    const auto& palette = lookAndFeel.getPalette();
     const auto strip = layout.stripArea.toFloat();
     g.setGradientFill(juce::ColourGradient(palette.panelTop, strip.getTopLeft(),
                                            palette.panel, strip.getBottomLeft(), false));
     g.fillRoundedRectangle(strip, radiusMedium);
-    g.setColour(juce::Colour(0x18ffffff));
-    g.drawHorizontalLine(static_cast<int>(strip.getY()) + 1, strip.getX() + radiusMedium, strip.getRight() - radiusMedium);
+    g.setColour(palette.giltRule);
+    g.fillRect(strip.getX() + radiusMedium, strip.getY(), strip.getWidth() - radiusMedium * 2.0f, 1.0f);
     g.setColour(palette.hairline);
     g.drawRoundedRectangle(strip.reduced(0.5f), radiusMedium, 1.0f);
-    g.fillRect(static_cast<float>(layout.stripDividerX), strip.getY() + 14.0f, 1.0f, strip.getHeight() - 28.0f);
-    g.fillRect(static_cast<float>(layout.matchDividerX), strip.getY() + 14.0f, 1.0f, strip.getHeight() - 28.0f);
 
-    // Recessed OLED-style display well for MATCH auto-gain readout.
-    {
-        const auto well = layout.compensationReadout.toFloat();
-        g.setColour(palette.surfaceWell.brighter(0.03f));
-        g.fillRoundedRectangle(well, radiusSmall);
-        g.setGradientFill(juce::ColourGradient(palette.shadow.withAlpha(0.65f), well.getTopLeft(),
-                                               palette.hairlineStrong.withAlpha(0.45f), well.getBottomLeft(), false));
-        g.drawRoundedRectangle(well.reduced(0.5f), radiusSmall, 1.0f);
-    }
+    // Hairline dividers between TRIM, CHARACTER and LEVEL MATCH groups.
+    const auto dividerTop = strip.getY() + space16;
+    const auto dividerHeight = strip.getHeight() - space32;
+    g.setColour(palette.hairline);
+    g.fillRect(static_cast<float>(layout.stripDividerX), dividerTop, 1.0f, dividerHeight);
+    g.fillRect(static_cast<float>(layout.matchDividerX), dividerTop, 1.0f, dividerHeight);
+
+    // Recessed MATCH well, with its caption sitting directly above the level-match pair.
+    const auto well = layout.compensationReadout.toFloat();
+    g.setColour(palette.surfaceWell);
+    g.fillRoundedRectangle(well, radiusSmall);
+    g.setGradientFill(juce::ColourGradient(palette.shadow.withAlpha(0.55f), well.getTopLeft(),
+                                           palette.hairlineStrong.withAlpha(0.35f), well.getBottomLeft(), false));
+    g.drawRoundedRectangle(well.reduced(0.5f), radiusSmall, 1.0f);
 }
 
 void EditorDrawing::paintBalance() {
@@ -114,24 +188,20 @@ void EditorDrawing::paintBalance() {
     const auto balance = static_cast<float>(state.yang - state.yin);
     const auto lean = balance < 0.0f ? palette.yin : palette.yang;
     constexpr float pi = juce::MathConstants<float>::pi;
+    const auto dim = state.bypassed;
 
-    // Sculpted Yin-Yang harmonic balance core: recessed bezel with live opposing YIN/YANG perimeter arcs.
+    // Compact geometric Taiji emblem: celadon and gilt opposing arcs around a sumi/porcelain disc.
     {
         const auto area = layout.balanceEmblem.toFloat();
         const auto centre = area.getCentre();
         const auto outerR = area.getWidth() * 0.5f - 1.0f;
-        const auto arcR = outerR - 2.0f;
-        const auto arcWidth = 2.6f;
+        const auto arcR = outerR - 1.5f;
+        const auto arcWidth = 2.2f;
+        const auto gapAngle = 0.16f;
+        const auto sweepSpan = pi - 2.0f * gapAngle;
+        const auto yinVal = dim ? 0.0f : juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yin));
+        const auto yangVal = dim ? 0.0f : juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yang));
 
-        // Recessed outer housing.
-        g.setColour(palette.surfaceWell);
-        g.fillEllipse(area);
-        g.setGradientFill(juce::ColourGradient(palette.shadow, area.getTopLeft(),
-                                               palette.hairlineStrong.withAlpha(0.30f), area.getBottomRight(), false));
-        g.drawEllipse(area.reduced(0.5f), 1.0f);
-
-        // Opposing semicircle tracks (left = YIN, right = YANG), starting from bottom (pi) toward top (0/2pi).
-        const auto gapAngle = 0.08f;
         juce::Path yinTrack, yangTrack;
         yinTrack.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f, pi + gapAngle, 2.0f * pi - gapAngle, true);
         yangTrack.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f, gapAngle, pi - gapAngle, true);
@@ -140,128 +210,126 @@ void EditorDrawing::paintBalance() {
         g.setColour(palette.yangTrack);
         g.strokePath(yangTrack, juce::PathStrokeType(arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        const auto sweepSpan = pi - 2.0f * gapAngle;
-        const auto yinVal = juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yin));
-        const auto yangVal = juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yang));
-        const auto yinCol = state.bypassed ? palette.textMuted.withAlpha(0.45f) : palette.yin;
-        const auto yangCol = state.bypassed ? palette.textMuted.withAlpha(0.45f) : palette.yang;
-        const auto drawStateArc = [&](float from, float to, juce::Colour colour) {
+        const auto drawArc = [&](float from, float to, juce::Colour colour) {
             juce::Path arc;
             arc.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f, from, to, true);
-            if (!state.bypassed) {
-                g.setColour(colour.withAlpha(0.20f));
-                g.strokePath(arc, juce::PathStrokeType(arcWidth + 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            }
             g.setColour(colour);
             g.strokePath(arc, juce::PathStrokeType(arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         };
         if (yinVal > 0.005f)
-            drawStateArc(pi + gapAngle, pi + gapAngle + yinVal * sweepSpan, yinCol);
+            drawArc(pi + gapAngle, pi + gapAngle + yinVal * sweepSpan, palette.yin);
         if (yangVal > 0.005f)
-            drawStateArc(pi - gapAngle - yangVal * sweepSpan, pi - gapAngle, yangCol);
+            drawArc(pi - gapAngle - yangVal * sweepSpan, pi - gapAngle, palette.yang);
 
-        // Minimal dark-anodized geometric Yin-Yang core disc, subtly tilted by balance lean.
-        const auto coreR = arcR - 5.5f;
+        const auto coreR = arcR - 4.0f;
         const auto coreBounds = juce::Rectangle<float>(coreR * 2.0f, coreR * 2.0f).withCentre(centre);
-        const auto tilt = state.bypassed ? 0.0f : balance * 0.42f;
-        const auto darkLobe = palette.panel.darker(0.08f);
-        const auto lightLobe = palette.controlTop.brighter(0.04f);
-
-        g.setColour(darkLobe);
+        const auto tilt = dim ? 0.0f : balance * 0.55f;
+        g.setColour(palette.sumiCapTop);
         g.fillEllipse(coreBounds);
-        g.setGradientFill(juce::ColourGradient(lightLobe, coreBounds.getTopLeft(),
-                                               palette.control, coreBounds.getBottomRight(), false));
+        g.setColour(palette.porcelainCapBottom);
         g.fillPath(taijiLightHalf(centre, coreR, tilt));
-
-        // Subtle cool/warm eyes inside the opposing lobes.
         const auto eyeOffset = coreR * 0.5f;
-        const auto eyeSize = coreR * 0.24f;
-        const auto topEye = centre + juce::Point<float>(std::sin(tilt), -std::cos(tilt)) * eyeOffset;
-        const auto bottomEye = centre + juce::Point<float>(-std::sin(tilt), std::cos(tilt)) * eyeOffset;
-        g.setColour(state.bypassed ? palette.textMuted.withAlpha(0.45f) : palette.yin.withAlpha(0.70f + 0.30f * yinVal));
-        g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre(topEye));
-        g.setColour(state.bypassed ? palette.textMuted.withAlpha(0.35f) : palette.yang.withAlpha(0.70f + 0.30f * yangVal));
-        g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre(bottomEye));
-
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0x30ffffff), coreBounds.getTopLeft(),
-                                               palette.shadow.withAlpha(0.5f), coreBounds.getBottomRight(), false));
-        g.drawEllipse(coreBounds.reduced(0.5f), 1.0f);
+        const auto eyeSize = coreR * 0.26f;
+        const auto dir = juce::Point<float>(std::sin(tilt), -std::cos(tilt));
+        g.setColour(palette.porcelainCapTop);
+        g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre(centre + dir * eyeOffset));
+        g.setColour(palette.sumiCapBottom);
+        g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre(centre - dir * eyeOffset));
     }
 
-    // Precision split centre-zero balance bar.
-    const auto bar = layout.balanceBar.toFloat();
-    const auto corner = bar.getHeight() * 0.5f;
+    // Live balance text beside the emblem.
+    const auto textColour = dim ? palette.textMuted
+                                : (std::abs(balance) < 0.005f ? palette.text : lean);
+    g.setColour(textColour);
+    g.setFont(lookAndFeel.captionFont(textLabel, true));
+    g.drawFittedText(state.balanceText, layout.balanceValueArea, juce::Justification::centredLeft, 1, 0.8f);
+}
 
-    g.setColour(palette.surfaceWell);
-    g.fillRoundedRectangle(bar.expanded(1.0f), corner + 1.0f);
-    g.setColour(palette.yinTrack);
-    g.fillRoundedRectangle(bar, corner);
-    {
-        juce::Graphics::ScopedSaveState clip(g);
-        g.reduceClipRegion(juce::Rectangle<int>(static_cast<int>(bar.getCentreX()),
-                                                static_cast<int>(bar.getY()),
-                                                static_cast<int>(bar.getWidth() * 0.5f + 1.0f),
-                                                static_cast<int>(bar.getHeight())));
-        g.setColour(palette.yangTrack);
-        g.fillRoundedRectangle(bar, corner);
-    }
-
-    const auto halfWidth = bar.getWidth() * 0.5f;
-    if (!state.bypassed && std::abs(balance) > 0.005f) {
-        const auto span = juce::jlimit(0.0f, halfWidth, std::abs(balance) * halfWidth);
-        const auto fill = balance < 0.0f
-            ? juce::Rectangle<float>(bar.getCentreX() - span, bar.getY(), span, bar.getHeight())
-            : juce::Rectangle<float>(bar.getCentreX(), bar.getY(), span, bar.getHeight());
-        g.setColour(lean.withAlpha(0.24f));
-        g.fillRoundedRectangle(fill.expanded(1.5f), corner + 1.5f);
-        g.setColour(lean);
-        g.fillRoundedRectangle(fill, corner);
-    }
-
-    // Crisp centre reference hairline.
-    g.setColour(palette.textMuted.withAlpha(0.8f));
-    g.fillRect(bar.getCentreX() - 0.5f, bar.getY() - 3.0f, 1.0f, bar.getHeight() + 6.0f);
-
-    g.setColour(state.bypassed || std::abs(balance) < 0.005f ? palette.text : lean);
-    g.setFont(lookAndFeel.captionFont(textValue, true));
-    g.drawFittedText(state.balanceText, layout.balanceValueArea, juce::Justification::centred, 1);
+void EditorDrawing::paintHarmonicPreview() {
+    HarmonicPreview::Params params;
+    params.yin = state.yin;
+    params.yang = state.yang;
+    params.inputDb = state.inputDb;
+    params.mix = state.mix;
+    params.outputDb = state.outputDb;
+    params.punish = state.punish;
+    params.analogFinish = state.analogFinish;
+    params.bypassed = state.bypassed;
+    HarmonicPreview::paint(g, layout.previewWell, lookAndFeel, state.preview, params);
 }
 
 void EditorDrawing::paintMeterScale() {
     const auto& palette = lookAndFeel.getPalette();
-    // Each meter carries its dB scale and fine graduation ticks on the outer side only.
-    g.setFont(lookAndFeel.captionFont(textCaption, false));
-    for (const auto db : { 0, -12, -24, -36, -48, -60 }) {
-        const auto y = static_cast<float>(layout.inputMeter.getY())
-                     + YinYengMeter::yForDb(static_cast<float>(db), layout.inputMeter.getHeight());
-        const auto isZero = db == 0;
-        g.setColour(isZero ? palette.hairlineStrong : palette.hairline);
-        g.drawHorizontalLine(static_cast<int>(std::round(y)),
-                             static_cast<float>(layout.inputMeter.getX()) - 4.0f,
-                             static_cast<float>(layout.inputMeter.getX()) - 1.0f);
-        g.drawHorizontalLine(static_cast<int>(std::round(y)),
-                             static_cast<float>(layout.outputMeter.getRight()) + 1.0f,
-                             static_cast<float>(layout.outputMeter.getRight()) + 4.0f);
-        g.setColour(isZero ? palette.text.withAlpha(0.85f) : palette.textMuted);
-        const auto row = juce::Rectangle<float>(0.0f, y - 7.0f, static_cast<float>(meterScaleWidth), 14.0f);
-        g.drawText(juce::String(db), row.withRightX(static_cast<float>(layout.inputMeter.getX()) - 6.0f),
-                   juce::Justification::centredRight, false);
-        g.drawText(juce::String(db), row.withX(static_cast<float>(layout.outputMeter.getRight()) + 6.0f),
-                   juce::Justification::centredLeft, false);
+    const auto& inBounds = layout.inputMeter;
+    const auto& outBounds = layout.outputMeter;
+    const auto height = inBounds.getHeight();
+    const auto scale = layout.meterScale;
+    const auto lineLeft = static_cast<float>(inBounds.getX());
+    const auto lineRight = static_cast<float>(outBounds.getRight());
+    const auto yFor = [&](int db) {
+        return std::round(static_cast<float>(inBounds.getY()) + YinYengMeter::yForDb(static_cast<float>(db), height));
+    };
+    const auto font = lookAndFeel.captionFont(textCaption, false);
+    const auto labelHeight = static_cast<float>(textCaption) + 2.0f;
+    const auto tickInset = 10.0f;
+
+    // Ticks on the shared scale column edges; the 0 dBFS line is drawn across the whole bridge after.
+    for (int db = -60; db <= 12; db += 12) {
+        const auto y = yFor(db);
+        g.setColour(db == 0 ? palette.giltRule : palette.hairlineStrong);
+        g.drawHorizontalLine(static_cast<int>(y), scale.getX(), scale.getX() + 4.0f);
+        g.drawHorizontalLine(static_cast<int>(y), scale.getRight() - 4.0f, scale.getRight());
     }
+
+    // One continuous 0 dBFS gilt reference line from the left meter in to the right meter out.
+    const auto zeroLineY = static_cast<float>(inBounds.getY()) + YinYengMeter::yForDb(0.0f, height);
+    g.setColour(palette.giltRule);
+    g.fillRect(lineLeft, zeroLineY - 0.5f, lineRight - lineLeft, 1.0f);
+
+    const auto labelFor = [](int db) { return db > 0 ? "+" + juce::String(db) : juce::String(db); };
+    const auto drawLabel = [&](int db, bool emphasised) {
+        const auto centred = yFor(db);
+        const auto midY = juce::jlimit(static_cast<float>(scale.getY()) + labelHeight * 0.5f - 1.0f,
+                                       static_cast<float>(scale.getBottom()) - labelHeight * 0.5f + 1.0f, centred);
+        const auto box = juce::Rectangle<int>(static_cast<int>(scale.getX() + tickInset),
+                                               static_cast<int>(std::round(midY - labelHeight * 0.5f)),
+                                               static_cast<int>(scale.getWidth() - tickInset * 2.0f),
+                                               static_cast<int>(labelHeight));
+        if (emphasised) {
+            // Small background pill so the 0 dBFS line cleanly meets the label without striking through it.
+            g.setColour(palette.background);
+            g.fillRoundedRectangle(box.toFloat().reduced(2.0f, 1.0f).expanded(3.0f, 0.0f), 3.0f);
+            g.setColour(palette.text);
+            g.setFont(font);
+        } else {
+            g.setColour(palette.textMuted);
+            g.setFont(font);
+        }
+        g.drawText(labelFor(db), box, juce::Justification::centred, false);
+    };
+    if (height < 150) {
+        for (const int db : { 12, -12, -36, -60 })
+            drawLabel(db, false);
+    } else {
+        for (const int db : { 12, -12, -24, -36, -48, -60 })
+            drawLabel(db, false);
+    }
+    drawLabel(0, true);
 }
 
 void EditorDrawing::paintCaptions() {
     const auto& palette = lookAndFeel.getPalette();
     for (const auto& caption : layout.captions) {
         auto colour = palette.textMuted;
-        if (caption.role == EditorLayout::Caption::Role::yin)
-            colour = palette.yin;
-        else if (caption.role == EditorLayout::Caption::Role::yang)
+        auto text = caption.text;
+        // OUTPUT above 0 dB drives the tape stage: the strip caption joins the gilt cue.
+        if (text == "OUTPUT" && state.outputDb > 0.05) {
             colour = palette.yang;
+            text = juce::String::fromUTF8("OUT \xc2\xb7 TAPE");
+        }
         g.setColour(colour);
         g.setFont(lookAndFeel.captionFont(caption.size, true));
-        g.drawFittedText(caption.text, caption.area,
+        g.drawFittedText(text, caption.area,
                          caption.centred ? juce::Justification::centred : juce::Justification::centredLeft, 1);
     }
 }
