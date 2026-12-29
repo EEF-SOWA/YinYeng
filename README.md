@@ -19,7 +19,7 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 
 ## 주요 특징
 
-- YIN은 다항식 셰이퍼와 푸시풀 트라이오드 스테이지로 홀수 배음(3차, 5차)을 추가합니다.
+- YIN은 소프트 셰이퍼와 푸시풀 트라이오드 스테이지로 홀수 배음(3차, 5차)을 추가합니다.
 - YANG은 다항식 셰이퍼와 WDF 다이오드 캐스케이드로 짝수 배음(2차, 4차)을 추가합니다.
 - 3단계 오버샘플링을 지원하는 안티에일리어싱(ADAA) 드라이브
 - Auto Gain으로 처리된 출력 레벨을 입력 레벨에 자동으로 맞춥니다.
@@ -77,7 +77,7 @@ ctest --test-dir build --output-on-failure
 
 2026-12-27 로컬 arm64 Release 빌드 기준 확인:
 
-- CTest: 에디터 레이아웃 컨트랙트 포함 16개 중 16개 통과 (16 of 16 tests)
+- CTest: 에디터 레이아웃 컨트랙트 포함 15개 중 15개 통과 (기본 빌드). `-DYINYENG_DSP_RUST=ON` 빌드는 Rust 패리티 테스트가 추가되어 16개 중 16개 통과
 - `pluginval` strictness 10: VST3 및 AU 통과
 - `auval`: AU 통과
 

@@ -21,7 +21,7 @@ See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed
 
 ## Highlights
 
-- YIN adds odd harmonics (3rd, 5th) from a polynomial and push-pull triode stage
+- YIN adds odd harmonics (3rd, 5th) from a soft shaper and push-pull triode stage
 - YANG adds even harmonics (2nd, 4th) from a polynomial and WDF diode cascade
 - Antialiased (ADAA) drive with three oversampling tiers
 - Auto Gain matches the processed level to the input
@@ -81,7 +81,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the signal flow and module layout.
 
 Checked on 2026-12-27 with a local arm64 Release build:
 
-- CTest: 16 of 16 tests, including the editor layout contract
+- CTest: 15 of 15 tests in the default build, including the editor layout contract; with `-DYINYENG_DSP_RUST=ON` the Rust parity test is added and all 16 of 16 pass
 - `pluginval` strictness 10: VST3 and AU
 - `auval`: AU
 

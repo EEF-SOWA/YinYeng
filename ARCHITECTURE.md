@@ -11,10 +11,10 @@ flowchart LR
     O --> I[Input trim + 10 ms parameter smoothing]
     I --> B[Low-band protection: driven minus 200 Hz LP x0.72]
     B --> T[Fast/slow envelope transient control]
-    T --> D[Butterworth drive lowpass, fixed 12 kHz]
-    D --> E[HarmonicEngine: shared ADAA tanh drive]
-    E --> YIN[YIN: x^3/x^5 odd poly + push-pull triode]
-    E --> YANG[YANG: x^2/x^4 even poly + WDF diode cascade]
+    T --> D[Butterworth drive lowpass, fixed 9 kHz]
+    D --> E[HarmonicEngine: ADAA tanh drive + ADAA-2 odd/even residuals]
+    E --> YIN[YIN: atan odd shaper + push-pull triode]
+    E --> YANG[YANG: x^2/x^4 even poly + soft-rect knee + WDF diode cascade]
     YIN --> R[Residual = wet minus input]
     YANG --> R
     R --> F[Flux integrator low band, yin-gated]
@@ -22,7 +22,7 @@ flowchart LR
     AF --> PL[Plate/output-stage residual lowpass]
     PL --> S[Stereo power-sag attenuation]
     S --> L[Power-linked Auto Gain]
-    L --> TP[Output gain; above 0 dB a tape stage: ADAA 0.8 tanh + level-tracked HF loss]
+    L --> TP[Output gain; above 0 dB a Jiles-Atherton tape stage + level-tracked HF damping]
     TP --> M[Soft ceiling + wet/dry mix + 0.98 safety]
     M --> H
 ```
@@ -30,13 +30,15 @@ flowchart LR
 ## Module boundaries
 
 - `Source/DSP/HarmonicEngine.*`: per-channel bounded odd/even residual
-  generation on a shared ADAA-1 antialiased tanh drive, program envelope,
-  level-tracking density, stereo drift, and DC blocking. YIN = odd residual
-  (x^3/x^5 polynomial + biased push-pull triode) with describing-function
-  fundamental compensation so the macro changes colour, not loudness.
-  YANG = even residual (x^2/x^4 polynomial blended 65:35 with the WDF
-  circuit cascade), normalised by kEvenNormalisation = 0.187 so both
-  macros carry equal authority.
+  generation on a shared ADAA-1 antialiased tanh drive, with ADAA-2 on the
+  analytic polynomial residuals, program envelope, level-tracking density,
+  stereo drift, and DC blocking. YIN = odd residual (`atan(g*x)/g` odd
+  shaper + biased push-pull triode) with describing-function fundamental
+  compensation so the macro changes colour, not loudness. YANG = even
+  residual (x^2/x^4 polynomial plus a soft-rectified upper knee blended
+  65:35 with the WDF circuit cascade; the hot-knee residual is lowpassed at
+  6 kHz to tilt the upper even series), normalised by
+  kEvenNormalisation = 0.187 so both macros carry equal authority.
 - `Source/DSP/AnalogEvenStage.*`: allocation-free chowdsp_wdf
   single-diode circuit. Evaluates both input polarities and projects the
   transfer onto its even-symmetric component so YANG cannot leak an odd
@@ -45,7 +47,9 @@ flowchart LR
 - `Source/DSP/YinYengDSP.*`: input safety, low-band protection,
   normalised fast/slow transient control, drive Butterworth, the
   yin-gated flux integrator, optional analog finish, output-stage
-  residual lowpass, stereo sag, wet/dry, ceilings, and the level matcher.
+  residual lowpass, stereo sag, wet/dry, the Jiles-Atherton tape stage
+  and level-tracked HF damping above 0 dB output, ceilings, and the level
+  matcher.
 - `Source/DSP/LevelMatcher.*`: stereo-power-linked auto-gain analysis.
 - `Source/PluginProcessor.*`: JUCE host adapter. Holds one QualityPath
   per quality tier, each with its own eon::Oversampler pair and
@@ -60,7 +64,7 @@ flowchart LR
 ## Oversampling and quality tiers
 
 Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
-stages from the pinned eon-platform eon::Oversampler (v0.1.7, folded 4-accumulator
+stages from the pinned eon-platform eon::Oversampler (v0.1.8, folded 4-accumulator
 half-band FIR;
 eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
 QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
@@ -93,7 +97,7 @@ parameter-level reroute that leaves stored values intact.
 
 ## Dependency contract
 
-- eon-platform is fetched at pinned tag v0.1.7 (cmake/Platform.cmake,
+- eon-platform is fetched at pinned tag v0.1.8 (cmake/Platform.cmake,
   EON_PLATFORM_REF) and supplies Dsp/Oversampling.h plus the shared DSP
   primitives under Dsp/.
 - chowdsp_wdf is fetched at pinned commit
