@@ -1,12 +1,11 @@
 #include "DSP/OddOrderShaper.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
-#include <iostream>
 #include <vector>
 
 namespace {
@@ -16,13 +15,6 @@ constexpr int kMaxOrder = 11;
 constexpr int kShorterOrder = 47;
 // Float output resolves about -140 dBc; harmonics below it are noise, not shape.
 constexpr double kFloor = 1.0e-7;
-
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
 
 double dB(double ratio) {
     return 20.0 * std::log10(std::max(ratio, 1.0e-30));

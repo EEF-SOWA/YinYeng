@@ -44,7 +44,7 @@ public:
 
     // House face for every skin: the bundled Shippori Mincho, tracked for captions.
     juce::Font captionFont(float size, bool bold = false) const;
-    juce::Font titleFont(float size, bool bold = false) const;
+    juce::Font titleFont(float size) const;
 
     static constexpr int macroNone = 0;
     static constexpr int macroYin = 1;

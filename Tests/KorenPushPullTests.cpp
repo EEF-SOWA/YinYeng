@@ -1,4 +1,5 @@
 #include "DSP/KorenPushPull.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <chrono>
@@ -11,13 +12,6 @@
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
 
 double db(double v) { return 20.0 * std::log10(std::max(v, 1.0e-30)); }
 
@@ -89,10 +83,9 @@ yinyeng::KorenPushPull& preparedStage() {
     return stage;
 }
 
-float processBlock(yinyeng::KorenPushPull& stage, const float* x, const float* b, float* y, int n) {
+void processBlock(yinyeng::KorenPushPull& stage, const float* x, const float* b, float* y, int n) {
     for (int i = 0; i < n; ++i)
         y[i] = stage.process(x[i], b[i]);
-    return n > 0 ? y[n - 1] : 0.0f;
 }
 
 void randomSignal(std::vector<float>& x, std::vector<float>& b, std::size_t n, unsigned seed) {

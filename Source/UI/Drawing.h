@@ -23,7 +23,7 @@ juce::Path buildYinComma(float r);
 // brighten each eye so the glyph visibly answers to the live macro values,
 // not just a static rotation snapshot.
 void drawTaiji(juce::Graphics& g, juce::Rectangle<float> area, float rotation,
-               const YinYengPalette& palette, float yinLevel = 0.0f, float yangLevel = 0.0f);
+               const YinYengPalette& palette, float yinLevel, float yangLevel);
 
 // A very large, low-contrast taiji field sits behind the controls.  It is
 // deliberately stretched in the horizontal direction inside this helper:

@@ -1,10 +1,10 @@
 #include "DSP/YangCompressor.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -13,13 +13,6 @@
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 const double kRates[] = { 44100.0, 48000.0, 96000.0, 192000.0, 384000.0 };
-
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
 
 double toDb(double gain) { return 20.0 * std::log10(std::max(gain, 1.0e-30)); }
 float dbToPeak(double db) { return static_cast<float>(std::pow(10.0, db / 20.0)); }
@@ -59,16 +52,15 @@ std::vector<float> program(double rate, double seconds) {
     return signal;
 }
 
-std::vector<float> run(yinyeng::YangCompressor& compressor, const std::vector<float>& input) {
-    std::vector<float> gains(input.size());
-    for (std::size_t n = 0; n < input.size(); ++n)
-        gains[n] = compressor.nextGain(input[n]);
-    return gains;
-}
-
 void processBlock(yinyeng::YangCompressor& compressor, const float* input, float* gains, std::size_t count) {
     for (std::size_t n = 0; n < count; ++n)
         gains[n] = compressor.nextGain(input[n]);
+}
+
+std::vector<float> run(yinyeng::YangCompressor& compressor, const std::vector<float>& input) {
+    std::vector<float> gains(input.size());
+    processBlock(compressor, input.data(), gains.data(), input.size());
+    return gains;
 }
 
 struct Settled {
@@ -76,8 +68,8 @@ struct Settled {
     double rippleDb;
 };
 
-// Gain after settleSeconds of a steady sine, measured over the next measureSeconds.
-Settled settle(double rate, double frequency, double peak, double settleSeconds = 8.0, double measureSeconds = 1.0) {
+Settled settle(double rate, double frequency, double peak) {
+    constexpr double settleSeconds = 8.0, measureSeconds = 1.0;
     yinyeng::YangCompressor compressor;
     compressor.prepare(rate);
     const auto settleCount = samples(rate, settleSeconds);

@@ -737,7 +737,7 @@ void YinYengAudioProcessorEditor::paintHeader(juce::Graphics& g) {
         drawTaiji(g, stamp, juce::MathConstants<float>::halfPi, palette,
                   static_cast<float>(yinMacro.getValue()), static_cast<float>(audibleYang()));
 
-    const auto wordmarkFont = lookAndFeel.titleFont(textWordmark, true);
+    const auto wordmarkFont = lookAndFeel.titleFont(textWordmark);
     g.setColour(palette.porcelain);
     g.setFont(wordmarkFont);
     g.drawFittedText("YIN & YENG", header.withTrimmedLeft(48).withY(juce::roundToInt(headerMidY - 19.0f)).withHeight(38),
@@ -750,7 +750,7 @@ void YinYengAudioProcessorEditor::paintHeader(juce::Graphics& g) {
     g.setColour(palette.vermilion.withAlpha(0.92f));
     g.fillRoundedRectangle(seal, radiusSmall);
     g.setColour(palette.yangPaper);
-    g.setFont(lookAndFeel.titleFont(textBody, true));
+    g.setFont(lookAndFeel.titleFont(textBody));
     drawVerticalText(g, juce::String::fromUTF8("陰陽"), seal.getCentre(), 15.0f);
 
     // A ruled line under the header with a deliberate break, as on a mounted scroll.
@@ -827,10 +827,10 @@ void YinYengAudioProcessorEditor::paintStageFrame(juce::Graphics& g) {
         for (const auto& pillar : { Pillar { corners[0].x, "陰", "奇", palette.yinTint },
                                     Pillar { corners[1].x, "陽", "偶", palette.yangTint } }) {
             g.setColour(pillar.tint.withAlpha(0.90f));
-            g.setFont(lookAndFeel.titleFont(big, true));
+            g.setFont(lookAndFeel.titleFont(big));
             drawVerticalText(g, juce::String::fromUTF8(pillar.family), { pillar.x, centreY }, big);
             g.setColour(palette.muted);
-            g.setFont(lookAndFeel.titleFont(small, true));
+            g.setFont(lookAndFeel.titleFont(small));
             drawVerticalText(g, juce::String::fromUTF8(pillar.order),
                              { pillar.x, centreY + big * 0.5f + 6.0f + small * 0.5f }, small);
             g.setColour(palette.antiqueGold.withAlpha(0.45f));

@@ -375,6 +375,6 @@ juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
         .withExtraKerningFactor(0.05f);
 }
 
-juce::Font YinYengLookAndFeel::titleFont(float size, bool bold) const {
-    return houseFont(bold ? semiBoldFace : regularFace, size);
+juce::Font YinYengLookAndFeel::titleFont(float size) const {
+    return houseFont(semiBoldFace, size);
 }

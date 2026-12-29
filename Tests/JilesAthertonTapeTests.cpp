@@ -1,10 +1,10 @@
 #include "DSP/JilesAthertonTape.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -13,13 +13,6 @@
 namespace {
 using yinyeng::JilesAthertonTape;
 using Solver = JilesAthertonTape::Solver;
-
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
 
 double dB(double ratio) {
     return 20.0 * std::log10(std::max(ratio, 1.0e-30));
