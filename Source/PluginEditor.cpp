@@ -221,7 +221,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
                 // program) so the refresh timer sees no mismatch and leaves the
                 // user selection alone, and so a later factory pick is not
                 // skipped as "already selected".
-                sentinelFactoryProgram = processor.getCurrentProgram();
+                sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
                 lastProgram = userPresetSentinel;
             }
             return;
@@ -435,15 +435,15 @@ void YinYengAudioProcessorEditor::applySkinFromSelector() {
 }
 
 void YinYengAudioProcessorEditor::refreshPresetSelection() {
-    const auto program = processor.getCurrentProgram();
     // While a user preset owns the browser, stay put — unless the host changed
     // the factory program, in which case the new program wins and the sentinel
     // must be released so later ticks can track further changes.
     if (lastProgram == userPresetSentinel) {
-        if (program == sentinelFactoryProgram)
+        if (processor.getFactoryPresetGeneration() == sentinelFactoryGeneration)
             return;
         lastProgram = -1;
     }
+    const auto program = processor.getCurrentProgram();
     // Nothing factory-applied yet: show no selection so the first pick applies.
     if (!processor.isFactoryPresetApplied()) {
         lastProgram = -1;
@@ -476,7 +476,7 @@ void YinYengAudioProcessorEditor::saveUserPresetAs(const juce::String& name) {
     // The new save becomes the browser's current entry, exactly like the
     // onChange path: park the factory index on the sentinel so the
     // refresh timer does not snap back to the stale factory entry.
-    sentinelFactoryProgram = processor.getCurrentProgram();
+    sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
     lastProgram = userPresetSentinel;
     const auto userIndex = userPresetNames.indexOf(name);
     if (userIndex >= 0)

@@ -26,7 +26,7 @@ def parser() -> argparse.ArgumentParser:
 
     run_parser = commands.add_parser("run", help="render, analyze, gate, and report")
     _project_args(run_parser, suite=True)
-    run_parser.add_argument("--report-dir", required=True)
+    run_parser.add_argument("--report-dir", required=True, help="new directory for this run")
 
     report_parser = commands.add_parser("report", help="project a canonical report")
     report_parser.add_argument("--input", required=True)

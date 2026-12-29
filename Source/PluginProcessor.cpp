@@ -83,6 +83,7 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
         silent = range.getStart() == 0.0f && range.getEnd() == 0.0f;
     }
     if (silent && silentInputSamples > silenceTailSamples) {
+        dsp.setParameters(values);
         dsp.skipSilence(static_cast<std::size_t>(numSamples) << activeStages);
         for (int channel = 0; channel < channels; ++channel)
             output.clear(channel, 0, numSamples);
@@ -192,7 +193,6 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     transitionScratch.setSize(channels, blockSize, false, false, true);
     qualityWarmupScratch.setSize(channels, blockSize, false, false, true);
     primingScratch.setSize(channels, blockSize, false, false, true);
-    bypassScratch.setSize(channels, blockSize, false, false, true);
     bypassDelay.prepare(channels, maximumLatency);
     inputHistoryCapacity = blockSize; // primeQualityPath reads only the newest block
     inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
@@ -348,11 +348,10 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         const auto bypassGain = bypassDryMix;
         for (int channel = 0; channel < channels; ++channel) {
             const auto* input = inputScratch.getReadPointer(channel);
-            auto* dry = bypassScratch.getWritePointer(channel);
             auto* output = outputScratch.getWritePointer(channel);
             for (int sample = 0; sample < samples; ++sample) {
-                dry[sample] = bypassDelay.process(channel, input[sample]);
-                output[sample] = output[sample] * processedGain + dry[sample] * bypassGain;
+                const auto dry = bypassDelay.process(channel, input[sample]);
+                output[sample] = output[sample] * processedGain + dry * bypassGain;
             }
         }
     } else {
@@ -364,9 +363,9 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
             const auto processedGain = 1.0f - bypassDryMix;
             const auto bypassGain = bypassDryMix;
             for (int channel = 0; channel < channels; ++channel) {
-                bypassScratch.setSample(channel, sample, bypassDelay.process(channel, inputScratch.getSample(channel, sample)));
+                const auto dry = bypassDelay.process(channel, inputScratch.getSample(channel, sample));
                 outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
-                                                    + bypassScratch.getSample(channel, sample) * bypassGain);
+                                                    + dry * bypassGain);
             }
         }
     }
@@ -522,7 +521,6 @@ void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& p
     setParameterValue(yinyeng::params::kQuality, static_cast<float>(preset.quality));
     setParameterValue(yinyeng::params::kAnalogFinish, 0.0f);
     setParameterValue(yinyeng::params::kPunish, 0.0f);
-    setParameterValue(yinyeng::params::kBypass, 0.0f);
     // Factory presets store independent yin/yang values. An engaged link
     // reroutes yin onto the yang path and would silently replace the preset's
     // yang setting, so loading a preset releases the link.
@@ -536,6 +534,7 @@ void YinYengAudioProcessor::setCurrentProgram(int index) {
     currentProgram.store(index, std::memory_order_relaxed);
     factoryPresetApplied.store(true, std::memory_order_relaxed);
     applyPreset(presets[static_cast<std::size_t>(index)]);
+    factoryPresetGeneration.fetch_add(1, std::memory_order_release);
 }
 
 void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
@@ -694,12 +693,14 @@ void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInByte
                 const juce::ScopedLock lock(presetStateLock);
                 parameters.replaceState(sanitized);
             }
+            const auto program = juce::jlimit(0, getNumPrograms() - 1,
+                                              static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0)));
+            const auto previousProgram = currentProgram.exchange(program, std::memory_order_relaxed);
+            const auto applied = static_cast<bool>(sanitized.getProperty("factoryPresetApplied", false));
+            const auto previousApplied = factoryPresetApplied.exchange(applied, std::memory_order_relaxed);
+            if (program != previousProgram || (applied && !previousApplied))
+                factoryPresetGeneration.fetch_add(1, std::memory_order_release);
             userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
-            currentProgram.store(juce::jlimit(0, getNumPrograms() - 1,
-                                              static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0))),
-                                 std::memory_order_relaxed);
-            factoryPresetApplied.store(static_cast<bool>(sanitized.getProperty("factoryPresetApplied", false)),
-                                       std::memory_order_relaxed);
         }
     }
 }

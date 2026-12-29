@@ -854,6 +854,9 @@ void testHostProgramChangeReleasesUserPresetSentinel() {
     auto& yinParameter = *processor.parameters.getParameter("yin");
     yinParameter.setValueNotifyingHost(yinParameter.convertTo0to1(0.9f));
     processor.saveUserPreset("Mine");
+    processor.setCurrentProgram(processor.getCurrentProgram());
+    juce::MemoryBlock factoryState;
+    processor.getStateInformation(factoryState);
 
     YinYengAudioProcessorEditor editor(processor);
     editor.setSize(980, 640);
@@ -864,11 +867,28 @@ void testHostProgramChangeReleasesUserPresetSentinel() {
     EditorTestAccess::tick(editor);
     require(browser->getSelectedId() == 1000, "setup: user preset was not selected");
 
-    const auto hostProgram = (processor.getCurrentProgram() + 1) % processor.getNumPrograms();
-    processor.setCurrentProgram(hostProgram);
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     EditorTestAccess::tick(editor);
-    require(browser->getSelectedId() == hostProgram + 1,
-            "host program change left the browser stuck on the user preset");
+    require(browser->getSelectedId() == 1000, "same-program state restore lost the user selection");
+
+    const auto hostProgram = processor.getCurrentProgram();
+    processor.setStateInformation(factoryState.getData(), static_cast<int>(factoryState.getSize()));
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == hostProgram + 1, "same-index factory state did not reclaim the browser");
+    browser->setSelectedId(1000, juce::sendNotificationSync);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == 1000, "user preset could not be selected after factory state recall");
+    for (const auto program : { hostProgram, (hostProgram + 1) % processor.getNumPrograms() }) {
+        processor.setCurrentProgram(program);
+        EditorTestAccess::tick(editor);
+        require(browser->getSelectedId() == program + 1,
+                "host program change left the browser stuck on the user preset");
+        browser->setSelectedId(1000, juce::sendNotificationSync);
+        EditorTestAccess::tick(editor);
+        require(browser->getSelectedId() == 1000, "user preset could not be selected again");
+    }
 }
 
 void testMacroPercentOnlyShowsWhileMoving() {

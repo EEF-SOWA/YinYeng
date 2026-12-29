@@ -741,7 +741,7 @@ def _write_manifest(output_dir: Path) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build a repeatable YinYeng sound-review evidence pack")
     parser.add_argument("--renderer", required=True, type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path, help="new directory for this run")
     parser.add_argument("--configuration", default="unspecified local build")
     parser.add_argument("--aqg-report", type=Path)
     parser.add_argument(
@@ -757,18 +757,22 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     renderer = args.renderer.expanduser().resolve()
-    output_dir = args.output_dir.expanduser().resolve()
+    output_dir = args.output_dir.expanduser()
     if not renderer.is_file():
         print(f"sound-review: renderer is missing: {renderer}", file=sys.stderr)
         return 2
-    output_dir.mkdir(parents=True, exist_ok=True)
     try:
-        listening = _create_listening_pack(renderer, output_dir)
-        tones = _measure_tones(renderer, output_dir)
-        imd = _measure_imd(renderer, output_dir)
         real_sources = [parse_real_source_spec(value) for value in args.real_source]
         if real_sources and not args.ffmpeg:
             raise RuntimeError("ffmpeg is required for real-source excerpts")
+        aqg_report = args.aqg_report.expanduser().resolve() if args.aqg_report is not None else None
+        if aqg_report is not None and not aqg_report.is_file():
+            raise RuntimeError(f"AQG report is missing: {aqg_report}")
+        output_dir.mkdir(parents=True, exist_ok=False)
+        output_dir = output_dir.resolve()
+        listening = _create_listening_pack(renderer, output_dir)
+        tones = _measure_tones(renderer, output_dir)
+        imd = _measure_imd(renderer, output_dir)
         real_listening = (
             _create_real_listening_pack(renderer, output_dir, real_sources, args.ffmpeg)
             if real_sources else []
@@ -778,10 +782,7 @@ def main() -> int:
         _write_csv(output_dir / "imd.csv", imd)
         if real_listening:
             _write_csv(output_dir / "real-listening-match.csv", real_listening)
-        if args.aqg_report is not None:
-            aqg_report = args.aqg_report.expanduser().resolve()
-            if not aqg_report.is_file():
-                raise RuntimeError(f"AQG report is missing: {aqg_report}")
+        if aqg_report is not None:
             shutil.copyfile(aqg_report, output_dir / "AQG-report.md")
         _write_report(
             output_dir,

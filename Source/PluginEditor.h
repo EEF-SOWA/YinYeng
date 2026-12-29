@@ -133,10 +133,8 @@ private:
     int lastProgram = -1;
     // Lets the timer notice a state restore or save that changed the user list.
     std::uint32_t seenUserPresetGeneration = 0;
-    // Factory index captured when a user preset took over the browser. If the
-    // host changes program afterwards, the sentinel must be released so the
-    // browser follows the new selection instead of staying on the user entry.
-    int sentinelFactoryProgram = -1;
+    // Factory recall generation captured when a user preset took over the browser.
+    std::uint32_t sentinelFactoryGeneration = 0;
     std::array<int, 2> macroReadoutFrames { 0, 0 };
     static constexpr int readoutHoldFrames = 18;
     static constexpr int readoutFadeFrames = 8;

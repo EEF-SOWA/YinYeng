@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 MODULE_PATH = Path(__file__).parents[1] / "sound_review.py"
@@ -15,6 +16,31 @@ SPEC.loader.exec_module(sound_review)
 
 
 class SoundReviewTests(unittest.TestCase):
+    def test_existing_output_is_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            old = root / "real-listening-match.csv"
+            old.write_text("previous run")
+            with patch("sys.argv", ["sound-review", "--renderer", str(MODULE_PATH),
+                                    "--output-dir", str(root)]):
+                self.assertEqual(sound_review.main(), 3)
+            self.assertEqual(old.read_text(), "previous run")
+            dangling = root / "dangling"
+            missing = root / "missing-target"
+            dangling.symlink_to(missing, target_is_directory=True)
+            with patch("sys.argv", ["sound-review", "--renderer", str(MODULE_PATH),
+                                    "--output-dir", str(dangling)]):
+                self.assertEqual(sound_review.main(), 3)
+            self.assertFalse(missing.exists())
+
+    def test_invalid_input_does_not_create_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "new"
+            with patch("sys.argv", ["sound-review", "--renderer", str(MODULE_PATH),
+                                    "--output-dir", str(output), "--real-source", "invalid"]):
+                self.assertEqual(sound_review.main(), 3)
+            self.assertFalse(output.exists())
+
     def test_loudness_match_reaches_dry_rms(self) -> None:
         dry = [0.5, -0.5] * 256
         wet = [0.25, -0.25] * 256

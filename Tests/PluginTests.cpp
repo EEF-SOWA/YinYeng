@@ -46,6 +46,9 @@ struct PluginTestAccess {
     static std::size_t processCalls(const YinYengAudioProcessor& processor, int quality) {
         return processor.qualityPaths[static_cast<std::size_t>(quality)]->processCalls;
     }
+    static float pathOutputDb(const YinYengAudioProcessor& processor, int quality) {
+        return processor.qualityPaths[static_cast<std::size_t>(quality)]->dsp.getParameters().outputDb;
+    }
     static bool isSkippingSilence(const YinYengAudioProcessor& processor, int quality) {
         const auto& path = *processor.qualityPaths[static_cast<std::size_t>(quality)];
         return path.silentInputSamples > path.silenceTailSamples;
@@ -239,6 +242,9 @@ void testUserPresetRecallDoesNotRestoreBypass() {
     setParameter(processor, "bypass", 0.0f);
     require(processor.loadUserPreset("Bypassed"), "bypassed user preset did not load");
     require(parameterWithId(processor, "bypass").getValue() < 0.5f, "user preset recall restored bypass");
+    setParameter(processor, "bypass", 1.0f);
+    processor.setCurrentProgram(1);
+    require(parameterWithId(processor, "bypass").getValue() >= 0.5f, "factory preset recall cleared bypass");
 }
 
 void testFactoryPresetAppliedFlagFollowsRecallAndState() {
@@ -1242,6 +1248,13 @@ void testLongSilenceSkipsDspAndResumes() {
     require(PluginTestAccess::isSkippingSilence(concrete, 1), "long silence did not skip the DSP");
     require(peakBeforeSkip < 1.0e-5f, "silence skip cut a tail above -100 dBFS");
     require(peakWhileSkipping == 0.0f, "skipped silence produced non-zero output");
+    const auto originalOutput = parameterWithId(*processor, "output").getValue();
+    setParameter(*processor, "output", -6.0f);
+    PluginTestAccess::renderQualityPathSilence(concrete, 1, 1024);
+    require(std::abs(PluginTestAccess::pathOutputDb(concrete, 1) + 6.0f) < 1.0e-4f,
+            "skipped path did not receive output automation");
+    parameterWithId(*processor, "output").setValueNotifyingHost(originalOutput);
+    PluginTestAccess::renderQualityPathSilence(concrete, 1, 1024);
     require(largestTailStep < 1.0e-5f, "the silent tail contains a step");
 
     for (int blockIndex = 0; blockIndex < toneBlocks; ++blockIndex) {

@@ -373,6 +373,19 @@ void Processor::setParameters(const Parameters& newParameters) {
     }
 }
 
+void Processor::skipSilence(std::size_t numSamples) noexcept {
+    if (!smoothersInitialized)
+        initializeSmoothers();
+    for (auto* smoother : { &yinSmoother, &yangSmoother, &inputGainSmoother,
+                           &mixSmoother, &outputGainSmoother, &punishSmoother }) {
+        const auto count = std::min(numSamples, smoother->remaining);
+        for (std::size_t i = 0; i < count; ++i)
+            smoother->next();
+    }
+    for (auto& engine : harmonicEngines)
+        engine.skipDrift(numSamples);
+}
+
 float Processor::dbToGain(float db) noexcept {
     return std::pow(10.0f, db / 20.0f);
 }
