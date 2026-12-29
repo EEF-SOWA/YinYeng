@@ -249,8 +249,8 @@ void testHarmonicRatioBounds() {
     const double h8 = yang[8] - yang[2];
     const double h10 = yang[10] - yang[2];
     std::cout << "[ratios] yang h8/h2 " << h8 << " dB, h10/h2 " << h10 << " dB\n";
-    require(h8 <= -40.0, "YANG H8/H2 upper series is not tilted enough");
-    require(h10 <= -45.0, "YANG H10/H2 upper series is not tilted enough");
+    require(h8 <= -44.0, "YANG H8/H2 upper series is not tilted enough");
+    require(h10 <= -50.0, "YANG H10/H2 upper series is not tilted enough");
 
     auto tilt = [](float yin, float yangMacro) {
         const auto db = harmonicsDb(makeParams(yin, yangMacro), 0.4f, kOneKilohertzBin);

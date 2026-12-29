@@ -27,7 +27,7 @@ constexpr float kPeakPower2Ms = 8.0f;
 constexpr float kEnvPowerMs = 2.5f;
 constexpr float kSlowPeakMs = 40.0f;
 constexpr float kTransientPeakReleaseMs = 25.0f;
-// Upper even series tilt: one-pole lowpass on the hot-knee residual.
+// Upper even series tilt: two-pole lowpass on the hot-knee and circuit residuals.
 constexpr float kEvenHotLowpassHz = 6000.0f;
 
 // Thermal drift periods (seconds): incommensurate and deterministic.

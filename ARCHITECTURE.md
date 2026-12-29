@@ -36,9 +36,9 @@ flowchart LR
   shaper + biased push-pull triode) with describing-function fundamental
   compensation so the macro changes colour, not loudness. YANG = even
   residual (x^2/x^4 polynomial plus a soft-rectified upper knee blended
-  65:35 with the WDF circuit cascade; the hot-knee residual is lowpassed at
-  6 kHz to tilt the upper even series), normalised by
-  kEvenNormalisation = 0.187 so both macros carry equal authority.
+  65:35 with the WDF circuit cascade; a shared two-pole 6 kHz lowpass tilts
+  the hot-knee and circuit residuals to roll off the upper even series),
+  normalised by kEvenNormalisation = 0.187 so both macros carry equal authority.
 - `Source/DSP/AnalogEvenStage.*`: allocation-free chowdsp_wdf
   single-diode circuit. Evaluates both input polarities and projects the
   transfer onto its even-symmetric component so YANG cannot leak an odd

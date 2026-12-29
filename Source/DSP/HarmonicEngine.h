@@ -112,6 +112,9 @@ private:
         float envPower2 = 0.0f;
         float oddPowerEnv = 0.0f;
         float evenHotLowpass = 0.0f;
+        float evenHotLowpass2 = 0.0f;
+        float circuitEvenLowpass = 0.0f;
+        float circuitEvenLowpass2 = 0.0f;
         float oddFundCal = 1.0f;
         float in1 = 0.0f;
         float in2 = 0.0f;
@@ -636,23 +639,36 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
                 hotResidual = evenHotDirect();
             }
         }
-        // Tilt the hot-knee residual so the upper even series rolls off instead of
-        // shelving out to H22; the smoother base knee stays untouched.
+        // Tilt the hot-knee and WDF circuit residuals so the upper even series
+        // rolls off instead of shelving out to H22; the smoother base knee stays
+        // untouched. Two poles keep H2-H6 nearly intact while steepening the tail.
         state.evenHotLowpass = hotResidual
             + evenHotLowpassCoefficient * (state.evenHotLowpass - hotResidual);
-        const auto evenResidual = evenBase + hotKnee * (state.evenHotLowpass - evenBase);
+        state.evenHotLowpass2 = state.evenHotLowpass
+            + evenHotLowpassCoefficient * (state.evenHotLowpass2 - state.evenHotLowpass);
+        const auto evenResidual = evenBase + hotKnee * (state.evenHotLowpass2 - evenBase);
+        const auto loadedCircuitEven = state.circuitPlateLoad;
+        const auto circuitEnergy = loadedCircuitEven * loadedCircuitEven;
+        const auto transformerDensity = circuitEnergy * (1.0f - 0.5f * circuitEnergy);
+        const auto circuitResidual = yangOn ? circuitEven + 0.8f * transformerDensity : 0.0f;
+        state.circuitEvenLowpass = circuitResidual
+            + evenHotLowpassCoefficient * (state.circuitEvenLowpass - circuitResidual);
+        state.circuitEvenLowpass2 = state.circuitEvenLowpass
+            + evenHotLowpassCoefficient * (state.circuitEvenLowpass2 - state.circuitEvenLowpass);
         if (yangOn) [[likely]] {
-            const auto loadedCircuitEven = state.circuitPlateLoad;
-            const auto circuitEnergy = loadedCircuitEven * loadedCircuitEven;
-            const auto transformerDensity = circuitEnergy * (1.0f - 0.5f * circuitEnergy);
             evenDelta = evenResidualGain * yangMacro * programWeight * kEvenNormalisation
                 * ((1.0f - kCircuitBlend) * evenResidual
-                   + kCircuitBlend * (circuitEven + 0.8f * transformerDensity));
+                   + kCircuitBlend * state.circuitEvenLowpass2);
         }
     } else {
         skipResidual(adaa.even, xEven);
         skipResidual(adaa.evenHot, xEven);
         state.evenHotLowpass *= evenHotLowpassCoefficient;
+        state.evenHotLowpass2 = state.evenHotLowpass
+            + evenHotLowpassCoefficient * (state.evenHotLowpass2 - state.evenHotLowpass);
+        state.circuitEvenLowpass *= evenHotLowpassCoefficient;
+        state.circuitEvenLowpass2 = state.circuitEvenLowpass
+            + evenHotLowpassCoefficient * (state.circuitEvenLowpass2 - state.circuitEvenLowpass);
     }
 
     // DC-block each path independently.
