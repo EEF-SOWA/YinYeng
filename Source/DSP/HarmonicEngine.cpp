@@ -406,7 +406,7 @@ float HarmonicEngine::antialiasAdaa(AdaaState& state, float x1, Fallback fallbac
     state.lastAntiderivative = f1;
     state.antiderivativeValid = true;
     const auto value = (f1 - f0) / (static_cast<double>(x1) - static_cast<double>(x0));
-    return std::isfinite(value) ? static_cast<float>(value) : fallback();
+    return static_cast<float>(value);
 }
 
 template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
@@ -453,7 +453,7 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback f
                 const auto quotient = 2.0 * (newest.first * da
                                            - newest.second
                                            + secondAntiderivative(b)) / (da * da);
-                if (std::isfinite(quotient) && std::abs(quotient) <= kAdaa2OutputBound)
+                if (std::abs(quotient) <= kAdaa2OutputBound)
                     value = static_cast<float>(quotient);
             }
         }
@@ -480,30 +480,52 @@ float HarmonicEngine::antialiasResidual(Adaa2State& state, float x2f, Fallback f
     const auto f2x0 = state.antiderivativesValid
         ? state.f2x0
         : secondAntiderivative(x0);
-    const auto forward = std::abs(step) < kAdaa2ZeroSpan
-        ? antiderivatives(0.5 * (x1 + x2)).first
-        : (f2x2 - f2x1) / step;
-    const auto backward = std::abs(inner) < kAdaa2ZeroSpan
-        ? antiderivatives(0.5 * (x0 + x1)).first
-        : (f2x1 - f2x0) / inner;
-    const auto candidate = 2.0 * (forward - backward) / span;
+    const auto stepTiny = std::abs(step) < kAdaa2ZeroSpan;
+    const auto innerTiny = std::abs(inner) < kAdaa2ZeroSpan;
+    double candidate = 0.0;
+    if (!stepTiny && !innerTiny) {
+        // One division instead of three: (df/step - db/inner) / span.
+        const auto deltaForward = f2x2 - f2x1;
+        const auto deltaBackward = f2x1 - f2x0;
+        candidate = 2.0 * (deltaForward * inner - deltaBackward * step)
+                  / (step * inner * span);
+    } else {
+        const auto forward = stepTiny
+            ? antiderivatives(0.5 * (x1 + x2)).first
+            : (f2x2 - f2x1) / step;
+        const auto backward = innerTiny
+            ? antiderivatives(0.5 * (x0 + x1)).first
+            : (f2x1 - f2x0) / inner;
+        candidate = 2.0 * (forward - backward) / span;
+    }
     // Keep the newest endpoint's antiderivatives for the next sample: its
     // x1/x0 history is exactly the pair this call just advanced.
     state.f2x0 = f2x1;
     state.f2x1 = f2x2;
     state.antiderivativesValid = true;
-    if (std::isfinite(candidate) && std::abs(candidate) <= kAdaa2OutputBound)
+    if (std::abs(candidate) <= kAdaa2OutputBound)
         return static_cast<float>(candidate);
 
-    if (hasAdaa1) {
-        const auto value = adaa1();
-        if (std::isfinite(value))
-            return static_cast<float>(value);
-    }
+    if (hasAdaa1)
+        return static_cast<float>(adaa1());
     return fallback();
 }
 
+namespace {
+// Direct engine callers get the same bounded-input contract as the processor:
+// finite extremes are clamped below the float overflow range and non-finite
+// samples become digital silence.
+float sanitizedEngineInput(float input) noexcept {
+    constexpr float kMax = 256.0f;
+    return std::abs(input) <= kMax
+        ? input
+        : (std::isfinite(input) ? std::copysign(kMax, input) : 0.0f);
+}
+} // namespace
+
 float HarmonicEngine::process(float input, float evenInput) noexcept {
+    input = sanitizedEngineInput(input);
+    evenInput = sanitizedEngineInput(evenInput);
     advanceDrift();
 
     // Program-dependent drive: louder input drives the waveshaper harder,
@@ -613,10 +635,10 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         if (!enabled) {
             adaaState.lastInput = t;
             adaaState.antiderivativeValid = false;
-            return std::tanh(t);
+            return fastTanh(t);
         }
         // The direct tanh is only the fallback, so it is evaluated on demand.
-        return antialiasAdaa(adaaState, t, [t] { return std::tanh(t); }, adaaLogCosh);
+        return antialiasAdaa(adaaState, t, [t] { return fastTanh(t); }, adaaLogCosh);
     };
     // The YANG branch is driven separately so the odd-side experiment can be
     // swept without deepening the even stage. 0 applies the density gain to
@@ -652,8 +674,6 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     state.inputPeakSmooth = state.inputPeakEnv >= state.inputPeakSmooth
         ? state.inputPeakEnv
         : peakSmoothCoefficient * state.inputPeakSmooth + (1.0f - peakSmoothCoefficient) * state.inputPeakEnv;
-    state.oddDriveEnv = std::max(std::abs(xOdd),
-                                 state.oddDriveEnv * envelopeReleaseCoefficient);
     // Mean-square follower for xOdd's fundamental amplitude estimate. A peak
     // follower reads |xOdd|max, but once the drive tanh clips, the
     // fundamental exceeds the peak by up to 4/pi and a peak-based estimate
@@ -767,7 +787,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         // history valid. Bounded to +-1 for any finite input.
         const auto s = static_cast<double>(tOdd);
         const auto s3 = s * s * s;
-        oddResidual = static_cast<float>(std::tanh(0.75 * s3 + 0.25 * s3 * s * s));
+        oddResidual = fastTanh(static_cast<float>(0.75 * s3 + 0.25 * s3 * s * s));
     }
 #endif
     // ---- Wave 3 push-pull triode grid-conduction stage ----
@@ -784,8 +804,6 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         : gridReleaseCoefficient;
     state.gridBias = gridCoefficient * state.gridBias
                    + (1.0f - gridCoefficient) * rectified;
-    if (!std::isfinite(state.gridBias))
-        state.gridBias = 0.0f;
     const auto triodeBias = kGridBiasDepth * std::min(state.gridBias, 2.0f);
 
     // Push-pull odd projection of a biased soft-saturation curve:
@@ -794,7 +812,7 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // contracts hold by construction, not by trimming. The bias also lowers
     // the small-signal gain F'(b), giving program-dependent compression.
     const auto triodeSat = [](float v) noexcept {
-        return std::tanh(v * kTriodeSatDrive);
+        return fastTanh(v * kTriodeSatDrive);
     };
     // The stage is driven by the YIN branch's own band-limited drive signal
     // xOdd, so its bias ripple cannot amplitude-modulate the YANG even path
@@ -831,11 +849,9 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
             const auto value = (triodeLogCoshHalf(k * x1, biasShift) - triodeLogCoshHalf(k * x0, biasShift))
                              / (static_cast<double>(kTriodeAdaaDrive)
                                 * (static_cast<double>(x1) - static_cast<double>(x0)));
-            if (std::isfinite(value)) {
-                triodeResidual = static_cast<float>(value);
-                triodeAntialiased = true;
-                adaa.triode.lastInput = x1;
-            }
+            triodeResidual = static_cast<float>(value);
+            triodeAntialiased = true;
+            adaa.triode.lastInput = x1;
         }
     } else {
         adaa.triode.lastInput = triodeIn;
@@ -1009,8 +1025,6 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // circuit state rather than two competing histories.
     state.circuitCoupling = circuitCouplingCoefficient * state.circuitCoupling
                           + (1.0f - circuitCouplingCoefficient) * circuitDrive;
-    if (!std::isfinite(state.circuitCoupling))
-        state.circuitCoupling = 0.0f;
     const auto coupledCircuitDrive = circuitDrive - state.circuitCoupling;
 
     // Grid-charge capacitor: rectified excess drive charges quickly and
@@ -1024,8 +1038,6 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
         : circuitGridReleaseCoefficient;
     state.circuitGridCharge = circuitGridFollow * state.circuitGridCharge
                             + (1.0f - circuitGridFollow) * gridExcursion;
-    if (!std::isfinite(state.circuitGridCharge))
-        state.circuitGridCharge = 0.0f;
     const auto circuitGridGain = 1.0f
                                - kCircuitGridDepth
                                    * std::min(state.circuitGridCharge, 1.0f);
@@ -1040,8 +1052,6 @@ float HarmonicEngine::process(float input, float evenInput) noexcept {
     // safety pole, so it models the circuit probe rather than the output cap.
     state.circuitPlateLoad = circuitPlateLoadCoefficient * state.circuitPlateLoad
                            + (1.0f - circuitPlateLoadCoefficient) * circuitEven;
-    if (!std::isfinite(state.circuitPlateLoad))
-        state.circuitPlateLoad = 0.0f;
     const auto loadedCircuitEven = state.circuitPlateLoad;
 
     // 3. Squaring the circuit residual yields a purely even rectification

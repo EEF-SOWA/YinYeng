@@ -98,6 +98,7 @@ private:
         void setCurrentAndTarget(float value) noexcept;
         void setTarget(float value, std::size_t rampSamples) noexcept;
         float next() noexcept;
+        bool settled() const noexcept { return remaining == 0; }
 
         float current = 0.0f;
         float target = 0.0f;

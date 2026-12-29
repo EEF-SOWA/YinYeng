@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/AnalogEvenStage.h"
+#include "DSP/FastMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,7 +65,7 @@ public:
     // Mean of tanh over an interval of width span centred on mid: the midpoint
     // value plus its second-order term, tanh'' = -2 tanh (1 - tanh^2), times span^2 / 24.
     static float tanhIntervalMean(float mid, float span) noexcept {
-        const auto value = std::tanh(mid);
+        const auto value = fastTanh(mid);
         return value - value * (1.0f - value * value) * span * span / 12.0f;
     }
 
@@ -117,12 +118,10 @@ private:
         float circuitPlateLoad = 0.0f;
         // Peak envelopes for the YIN fundamental-compensation estimate and
         // the odd shaper's curvature: inputPeakEnv tracks the input's fundamental amplitude and
-        // oddDriveEnv tracks the post-ADAA xOdd amplitude, so their ratio is
-        // the drive path's true gain at the program frequency. in1/in2 are
+        // oddPowerEnv tracks the post-ADAA xOdd amplitude. in1/in2 are
         // the input delay line feeding the lag-matched subtraction basis.
         float inputPeakEnv = 0.0f;
         float inputPeakSmooth = 0.0f;
-        float oddDriveEnv = 0.0f;
         float oddPowerEnv = 0.0f;
         // Calibration for the analytic fundamental predictor: slowly tracks
         // measured/analytic so the fast analytic estimate only leads while
