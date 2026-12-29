@@ -452,7 +452,7 @@ void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
                                        audibleYang(),
                                        bypass.getToggleState(),
                                        balanceText() };
-    EditorDrawing(g, lookAndFeel, layout, getLocalBounds(), state).paint();
+    EditorDrawing(g, lookAndFeel, layout, state).paint();
 }
 
 juce::AudioProcessorEditor* YinYengAudioProcessor::createEditor() {

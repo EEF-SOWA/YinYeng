@@ -16,10 +16,8 @@ public:
         juce::String balanceText;
     };
 
-    EditorDrawing(juce::Graphics&, const YinYengLookAndFeel&, const EditorLayout&,
-                  juce::Rectangle<int> editorBounds, State state);
+    EditorDrawing(juce::Graphics&, const YinYengLookAndFeel&, const EditorLayout&, State state);
     void paint();
-    static juce::Font captionFontFor(const YinYengLookAndFeel&, const EditorLayout::Caption&);
 
 private:
     void paintBackdrop();
@@ -33,7 +31,6 @@ private:
     juce::Graphics& g;
     const YinYengLookAndFeel& lookAndFeel;
     const EditorLayout& layout;
-    juce::Rectangle<int> bounds;
     State state;
 };
 

@@ -10,13 +10,8 @@ namespace yinyeng::ui {
 using namespace tokens;
 
 EditorDrawing::EditorDrawing(juce::Graphics& graphics, const YinYengLookAndFeel& lf,
-                             const EditorLayout& editorLayout, juce::Rectangle<int> editorBounds,
-                             State editorState)
-    : g(graphics), lookAndFeel(lf), layout(editorLayout), bounds(editorBounds), state(editorState) {}
-
-juce::Font EditorDrawing::captionFontFor(const YinYengLookAndFeel& lookAndFeelIn, const EditorLayout::Caption& caption) {
-    return lookAndFeelIn.captionFont(caption.size, true);
-}
+                             const EditorLayout& editorLayout, State editorState)
+    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(editorState) {}
 
 void EditorDrawing::paint() {
     paintBackdrop();
@@ -32,7 +27,7 @@ void EditorDrawing::paint() {
 
 void EditorDrawing::paintBackdrop() {
     const auto& palette = lookAndFeel.getPalette();
-    const auto canvas = bounds.toFloat();
+    const auto canvas = layout.bounds.toFloat();
 
     juce::ColourGradient backdrop(palette.slate.brighter(0.04f), canvas.getCentreX(), canvas.getY(),
                                   palette.backdropBottom, canvas.getCentreX(), canvas.getBottom(), false);
@@ -134,9 +129,9 @@ void EditorDrawing::paintStageFrame() {
     struct Gwae { const char* bits; float angle; }; // angle in turns of pi, clockwise from up
     static const Gwae gwae[4] = { { "111", -0.25f }, { "010", 0.25f },
                                   { "000", 0.75f }, { "101", -0.75f } };
+    const auto glyphHalf = layout.gwaeHalf();
+    const auto corners = layout.gwaeCorners();
     {
-        const auto glyphHalf = layout.gwaeHalf();
-        const auto corners = layout.gwaeCorners();
         // Raised gilt bars: drop shadow, lit upper edge, then a metal face lit from the top left.
         for (std::size_t i = 0; i < corners.size(); ++i) {
             const auto corner = corners[i];
@@ -159,8 +154,6 @@ void EditorDrawing::paintStageFrame() {
     // Pillar couplets down the stage edges, between the corner gwae: the
     // family in its own tint, its harmonic order (odd / even) beneath.
     {
-        const auto glyphHalf = layout.gwaeHalf();
-        const auto corners = layout.gwaeCorners();
         const auto big = glyphHalf * 1.25f;
         const auto small = juce::jmax(11.0f, glyphHalf * 0.62f);
         const auto centreY = static_cast<float>(layout.stageArea.getCentreY());
@@ -263,7 +256,7 @@ void EditorDrawing::paintCaptions() {
             case EditorLayout::Caption::Role::yangHarmonics: captionColour = palette.yangTint.withAlpha(0.84f); break;
         }
         g.setColour(captionColour);
-        g.setFont(captionFontFor(lookAndFeel, caption));
+        g.setFont(lookAndFeel.captionFont(caption.size, true));
         g.drawFittedText(caption.text, caption.area,
                          caption.centred ? juce::Justification::centred : juce::Justification::centredLeft, 1);
     }

@@ -7,6 +7,7 @@ using namespace tokens;
 
 EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
     EditorLayout layout;
+    layout.bounds = localBounds;
     auto content = localBounds.reduced(space24);
 
     layout.headerArea = content.removeFromTop(headerHeight);

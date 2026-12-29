@@ -34,6 +34,7 @@ struct EditorLayout {
     std::array<juce::Point<float>, 4> gwaeCorners() const;
     juce::Rectangle<float> taijiField() const;
 
+    juce::Rectangle<int> bounds;
     juce::Rectangle<int> headerArea;
     juce::Rectangle<int> stageArea;
     juce::Rectangle<int> stripArea;

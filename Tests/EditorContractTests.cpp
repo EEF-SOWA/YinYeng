@@ -31,7 +31,7 @@ struct EditorTestAccess {
     static const auto& stripModules(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripModules; }
     template <typename Caption>
     static juce::Font drawnFont(const YinYengAudioProcessorEditor& editor, const Caption& caption) {
-        return yinyeng::ui::EditorDrawing::captionFontFor(editor.lookAndFeel, caption);
+        return editor.lookAndFeel.captionFont(caption.size, true);
     }
     static auto gwaeCorners(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeCorners(); }
     static float gwaeHalf(const YinYengAudioProcessorEditor& editor) { return editor.layout.gwaeHalf(); }
