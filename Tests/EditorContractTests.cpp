@@ -4,6 +4,7 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/UI/EditorDrawing.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,13 +41,6 @@ struct EditorTestAccess {
 };
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 // Records the areas the editor asks its peer to redraw, so we can assert that a
 // macro value change actually invalidates the editor-painted balance gauge.
 struct InvalidationRecorder final : juce::CachedComponentImage {

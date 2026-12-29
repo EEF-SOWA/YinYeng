@@ -1,5 +1,6 @@
 #include "DSP/YinYengDSP.h"
 #include "Presets/FactoryPresets.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,13 +15,6 @@
 namespace {
 constexpr float kSampleRate = 48000.0f;
 constexpr std::size_t kBlock = 256;
-
-void require(bool condition, const std::string& message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
 
 float sineAt(float frequencyHz, std::size_t index) {
     return std::sin(2.0f * static_cast<float>(M_PI) * frequencyHz

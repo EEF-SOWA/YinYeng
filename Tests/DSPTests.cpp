@@ -1,5 +1,6 @@
 #include "DSP/YinYengDSP.h"
 #include "DSP/AnalogEvenStage.h"
+#include "support/Require.h"
 
 #include <array>
 #include <cmath>
@@ -9,13 +10,6 @@
 #include <vector>
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 bool finiteAndClose(float value, float expected) {
     return std::isfinite(value) && std::abs(value - expected) <= 1.0e-6f;
 }
@@ -2357,10 +2351,39 @@ void testYangKneeRampKeepsAdaaSmooth() {
     require(withAdaa < 1.1f * direct, "YANG ADAA spiked while the knee moved");
 }
 
+// The peak follower that sets YIN's curvature and compensation gain must not
+// carry a 2f0 sawtooth into the residual: with a 0.3 ms smoother a 10 kHz
+// drive at 192 kHz folded about -77 dB into 6 kHz and 14 kHz.
+void testYinPeakSmoothingKeepsFoldedAliasesLow() {
+    constexpr float sampleRateHz = 192000.0f;
+    constexpr float toneHz = 10000.0f;
+    constexpr std::size_t numSamples = 288000;
+    constexpr std::size_t warmup = 96000;
+    constexpr std::size_t analysis = numSamples - warmup;
+    yinyeng::HarmonicEngine engine;
+    engine.prepare(sampleRateHz);
+    engine.setMacros(1.0f, 0.0f);
+    std::vector<float> output(numSamples);
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto input = 0.4f * std::sin(2.0f * static_cast<float>(M_PI) * toneHz
+                                           * static_cast<float>(index) / sampleRateHz);
+        output[index] = engine.process(input, input);
+    }
+    const auto fundamental = toneMagnitudeHann(output, warmup, analysis, toneHz, sampleRateHz);
+    for (const float aliasHz : { 6000.0f, 14000.0f }) {
+        const auto alias = toneMagnitudeHann(output, warmup, analysis, aliasHz, sampleRateHz);
+        std::cout << "  yin folded alias at " << aliasHz << " Hz = "
+                  << 20.0f * std::log10(alias / fundamental) << " dBc\n";
+        require(alias < fundamental * 1.122e-4f,
+                "YIN peak-envelope ripple folded a high tone above -79 dB");
+    }
+}
+
 int main() {
     testThermalDriftIsDeterministicAndSilenceSafe();
     testAdaaReducesHarmonicAliasFold();
     testAdaa2LowersInharmonicFloor();
+    testYinPeakSmoothingKeepsFoldedAliasesLow();
     testTwoMacroParameterContract();
     testParameterNormalization();
     testPrepareRetainsRequestedSampleRate();

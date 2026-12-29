@@ -231,11 +231,9 @@ private:
     std::uint64_t driftOverrideIndex = 0;
     float driftOverrideValue = 1.0f;
 
-    // Shared ADAA evaluation: falls back to the direct residual (computed
-    // only then) when the input step is too small to divide by safely.
-    template <typename Fallback, typename Antiderivative>
-    float antialiasAdaa(AdaaState& state, float x1, Fallback fallback,
-                        Antiderivative antiderivative) noexcept;
+    // Interval-averaged tanh in the drive domain, with the closed series for
+    // small steps and ln cosh for larger ones.
+    static float antialiasTanh(AdaaState& state, float x1) noexcept;
 
     // ADAA-2 evaluation for the polynomial residuals: the second
     // antiderivative's three-point divided difference, computed in double.

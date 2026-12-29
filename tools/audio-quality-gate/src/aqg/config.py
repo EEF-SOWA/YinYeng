@@ -87,6 +87,12 @@ def validate_references(config: ProjectConfig) -> None:
         for field in ("fixture", "sample_rate", "duration_samples", "block_pattern"):
             if field not in case:
                 raise ConfigError(f"case {case['id']!r} is missing {field!r}")
+        duration = case["duration_samples"]
+        warmup = case.get("warmup_samples", 0)
+        if not isinstance(duration, int) or isinstance(duration, bool) or duration <= 0:
+            raise ConfigError(f"case {case['id']!r} duration_samples must be a positive integer")
+        if not isinstance(warmup, int) or isinstance(warmup, bool) or not 0 <= warmup < duration:
+            raise ConfigError(f"case {case['id']!r} warmup_samples must be in [0, duration_samples)")
     for suite in data.get("suites", []):
         parent = suite.get("extends")
         if parent is not None and parent not in suite_ids:

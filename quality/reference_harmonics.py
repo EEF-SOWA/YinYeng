@@ -8,15 +8,17 @@ input. This script reads one or more soundcraft run directories, takes every
 part of the render.
 
 The analysis window is trimmed to an integer number of fundamental cycles, so
-the DFT is coherent and no window function is needed. The first samples are
-skipped because filters, saturation and compression settle after the tone
-starts.
+the DFT is coherent and no window function is needed. THD sums every in-band
+harmonic up to H64, not only the H1-H9 columns carried for compatibility. The
+first samples are skipped because filters, saturation and compression settle
+after the tone starts.
 
 Run it with the quality package on the path:
 
     PYTHONPATH=quality python3 quality/reference_harmonics.py \
         --label 610-B=/path/to/runs/uaudio-610-b-... \
         --label YinYeng=/path/to/runs/yinyeng-... \
+        --frequency-hz 1000 \
         --output out.csv
 
 This reports a spectrum, not a listening verdict, and not a match to the
@@ -35,6 +37,7 @@ import numpy as np
 from sound_review import _read_audio
 
 HARMONIC_COUNT = 9
+MAX_THD_ORDER = 64
 
 
 def settled_window(samples: np.ndarray, rate: int, frequency: float,
@@ -55,24 +58,34 @@ def settled_window(samples: np.ndarray, rate: int, frequency: float,
     return samples[skip_samples:skip_samples + length], whole
 
 
-def spectrum_db(window: np.ndarray, rate: int, frequency: float,
-                cycles: int) -> list[float]:
+def harmonic_amplitudes(window: np.ndarray, rate: int, frequency: float,
+                        cycles: int, count: int) -> list[float]:
     spectrum = np.fft.rfft(window)
     scale = 2.0 / window.size
-    bins = np.arange(1, HARMONIC_COUNT + 1) * cycles
+    bins = np.arange(1, count + 1) * cycles
     if bins[-1] >= spectrum.size:
         raise ValueError("harmonic bin is beyond Nyquist for this window")
-    return (20.0 * np.log10(np.maximum(np.abs(spectrum[bins]) * scale, 1e-15))).tolist()
+    return (np.abs(spectrum[bins]) * scale).tolist()
 
 
 def measure(path: Path, frequency: float, skip_samples: int) -> dict:
     rate, channels = _read_audio(path)
     mono = np.mean(np.asarray(channels, dtype=np.float64), axis=0)
     window, cycles = settled_window(mono, rate, frequency, skip_samples)
-    magnitudes = spectrum_db(window, rate, frequency, cycles)
+    in_band = int(math.floor((rate * 0.5 - 1.0e-9) / frequency))
+    count = max(1, min(MAX_THD_ORDER, in_band))
+    amplitudes = harmonic_amplitudes(window, rate, frequency, cycles, count)
+    fundamental_lin = max(amplitudes[0], 1e-15)
+    if len(amplitudes) < HARMONIC_COUNT:
+        amplitudes = amplitudes + [1.0e-15] * (HARMONIC_COUNT - len(amplitudes))
+    magnitudes = [20.0 * math.log10(max(value, 1e-15)) for value in amplitudes[:HARMONIC_COUNT]]
     fundamental = magnitudes[0]
     harmonics = magnitudes[1:]
-    residual = math.sqrt(sum(10.0 ** (value / 10.0) for value in harmonics))
+    residual = math.sqrt(sum(value * value for value in amplitudes[1:count]) / (fundamental_lin * fundamental_lin))
+    shorter = math.sqrt(sum(
+        (order * order / 4.0) * (value * value)
+        for order, value in enumerate(amplitudes[1:count], 2)
+    ) / (fundamental_lin * fundamental_lin))
     row = {
         "sample_rate": rate,
         "analysis_samples": int(window.size),
@@ -82,7 +95,8 @@ def measure(path: Path, frequency: float, skip_samples: int) -> dict:
         "crest_db": 20.0 * math.log10(max(float(np.max(np.abs(window))), 1e-15))
                     - 20.0 * math.log10(max(float(np.sqrt(np.mean(window ** 2))), 1e-15)),
         "h1_dbfs": fundamental,
-        "thd_percent_fft": 100.0 * residual / max(10.0 ** (fundamental / 20.0), 1e-15),
+        "thd_percent_fft": 100.0 * residual,
+        "shorter_thd_percent": 100.0 * shorter,
     }
     for index, value in enumerate(magnitudes, 1):
         row[f"h{index}_dbfs"] = value
@@ -108,7 +122,8 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--label", action="append", required=True, metavar="NAME=DIR",
                         help="device label and soundcraft run directory; repeatable")
-    parser.add_argument("--frequency-hz", type=float, default=1000.0)
+    parser.add_argument("--frequency-hz", type=float, required=True,
+                        help="input sine frequency of these renders; must match the manifest")
     parser.add_argument("--settle-samples", type=int, default=12000)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()

@@ -433,11 +433,15 @@ void YinYengAudioProcessor::appendInputHistory(int numSamples, int channels) {
     if (inputHistoryCapacity <= 0)
         return;
 
-    for (int sample = 0; sample < numSamples; ++sample) {
+    auto position = inputHistoryWritePosition;
+    for (int copied = 0; copied < numSamples;) {
+        const auto count = juce::jmin(numSamples - copied, inputHistoryCapacity - position);
         for (int channel = 0; channel < channels; ++channel)
-            inputHistory.setSample(channel, inputHistoryWritePosition, inputScratch.getSample(channel, sample));
-        inputHistoryWritePosition = inputHistoryWritePosition + 1 == inputHistoryCapacity ? 0 : inputHistoryWritePosition + 1;
+            inputHistory.copyFrom(channel, position, inputScratch, channel, copied, count);
+        position = position + count == inputHistoryCapacity ? 0 : position + count;
+        copied += count;
     }
+    inputHistoryWritePosition = position;
     inputHistorySize = juce::jmin(inputHistorySize + numSamples, inputHistoryCapacity);
 }
 
@@ -648,6 +652,40 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
             }
         }
     }
+    const auto sanitizedInt = [](const juce::var& value, int fallback) {
+        double number = 0.0;
+        if (value.isInt() || value.isInt64() || value.isDouble())
+            number = static_cast<double>(value);
+        else if (value.isString())
+            number = value.toString().getDoubleValue();
+        else
+            return fallback;
+        return std::isfinite(number)
+            ? static_cast<int>(juce::jlimit(-1.0e6, 1.0e6, number))
+            : fallback;
+    };
+    const auto sanitizedBool = [](const juce::var& value) {
+        if (value.isBool())
+            return static_cast<bool>(value);
+        if (value.isInt() || value.isInt64())
+            return static_cast<juce::int64>(value) != 0;
+        if (value.isDouble()) {
+            const auto number = static_cast<double>(value);
+            return std::isfinite(number) && number != 0.0;
+        }
+        if (value.isString()) {
+            const auto text = value.toString();
+            return text == "1" || text.equalsIgnoreCase("true");
+        }
+        return false;
+    };
+    const auto programCount = static_cast<int>(yinyeng::presets::all().size());
+    sanitized.setProperty("selectedFactoryPreset",
+                          juce::jlimit(0, juce::jmax(0, programCount - 1),
+                                       sanitizedInt(sanitized.getProperty("selectedFactoryPreset", 0), 0)),
+                          nullptr);
+    sanitized.setProperty("factoryPresetApplied",
+                          sanitizedBool(sanitized.getProperty("factoryPresetApplied", false)), nullptr);
     return sanitized;
 }
 

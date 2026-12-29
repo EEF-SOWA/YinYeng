@@ -18,6 +18,7 @@
 #include "Dsp/RtGuard.h"
 #include "Dsp/Solvers.h"
 #include "Dsp/Stages.h"
+#include "support/Require.h"
 #include "Dsp/Transformer.h"
 #include "Dsp/Triode.h"
 #include "Dsp/Wdf.h"
@@ -30,13 +31,6 @@
 #include <vector>
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 // A turning point crossed inside one sample interval: the newest input has
 // returned to the value it held two samples back, so the outer span of the
 // ADAA-2 window is essentially zero. Answering this with the raw direct

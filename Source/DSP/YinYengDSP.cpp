@@ -420,14 +420,12 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
                                                  int channel,
                                                  const SmoothedParameters& smoothed,
                                                  float sagGain) noexcept {
-    // The processor boundary already sanitized and clamped this sample.
-    const auto safeInput = input;
     // Input is a drive trim, not a second output fader. Keep the dry branch
     // at the host level so Mix < 1 can blend colour without feeding the dry
     // signal through the output ceiling merely because the drive is high.
     // The driven copy below still receives the full input trim.
-    const auto dry = safeInput;
-    const auto driven = safeInput * smoothed.inputGain * smoothed.punishGain;
+    const auto dry = input;
+    const auto driven = input * smoothed.inputGain * smoothed.punishGain;
     float wet = dry;
     // When the harmonic path is disengaged the engine has no drive signal, so
     // the program tracker keeps running on the driven magnitude instead of
@@ -464,18 +462,15 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
         shaping.driveLpZ1 = driveLpB1 * presenceInput
                           - driveLpA1 * driveFiltered + shaping.driveLpZ2;
         shaping.driveLpZ2 = driveLpB2 * presenceInput - driveLpA2 * driveFiltered;
-        const auto safeFiltered = driveFiltered;
-        const auto shapedInput = safeFiltered
+        const auto shapedInput = driveFiltered
                                * (1.0f - kAttackAttenuation * normalizedAttack);
         // Report the magnitude this engine actually sees, so the stereo-linked
         // value the processor shares back is the same quantity the engine
         // would have derived from its own input.
-        // Guarded because the value is shared with the other channel: one
-        // non-finite sample here must not poison both engines.
         driveMagnitude = std::abs(shapedInput);
         // YANG skips the low cut and attack hold: with them its 100% setting moved a kick by only -54 dB.
         // The low band sits far below the drive lowpass, so it is restored after that filter.
-        const auto evenInput = safeFiltered + kLowBandGain * shaping.lowpass;
+        const auto evenInput = driveFiltered + kLowBandGain * shaping.lowpass;
         const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, evenInput);
         auto residual = shapedWet - shapedInput;
 
@@ -543,7 +538,9 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
         shaping.silenceGain = shaping.silentSamples >= silenceHoldSamples
             ? shaping.silenceGain * silenceFadeCoefficient
             : std::min(1.0f, shaping.silenceGain + silenceRiseStep);
-        const auto saggedResidual = sagGain * shaping.silenceGain * residual / smoothed.punishGain;
+        const auto saggedResidual = smoothed.punishGain == 1.0f
+            ? sagGain * shaping.silenceGain * residual
+            : sagGain * shaping.silenceGain * residual / smoothed.punishGain;
         wet = dry + saggedResidual;
     }
     return ShapedSample{ dry, wet, driveMagnitude };
@@ -675,7 +672,9 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             const auto outputWet = dampTape(
                 tapeStages[channel][1].process(compensatedWet * smoothed.outputGain, wetTapeAmount),
                 state.tapeWetLowpass);
-            const auto limitedWet = outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
+            const auto limitedWet = ceilingAmount == 0.0f
+                ? outputWet
+                : outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
             // Only an actually overloaded blend reaches this high-headroom
             // guard. At Mix=1 it is transparent once the wet colour ceiling is

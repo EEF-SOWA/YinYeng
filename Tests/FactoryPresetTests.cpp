@@ -1,4 +1,5 @@
 #include "Presets/FactoryPresets.h"
+#include "support/Require.h"
 
 #include <array>
 #include <cmath>
@@ -8,13 +9,6 @@
 #include <string>
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 void testFactoryBankContract() {
     const auto presets = yinyeng::presets::all();
     require(presets.size() == 24, "factory bank must contain 24 presets");

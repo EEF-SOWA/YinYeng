@@ -8,6 +8,7 @@
 #include "DSP/LevelMatcher.h"
 #include "DSP/OddOrderShaper.h"
 #include "DSP/YangCompressor.h"
+#include "support/Require.h"
 
 #include <yinyeng_dsp_ffi.h>
 
@@ -22,13 +23,6 @@
 #include <vector>
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 bool sameBits(float a, float b) noexcept {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
 }

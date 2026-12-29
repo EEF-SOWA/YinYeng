@@ -67,6 +67,7 @@ void YinYengAudioProcessorEditor::configureControls() {
     configureRotary(mix, yinyeng::params::kMix, "Dry wet mix",
                     "Parallel blend between the dry signal and the harmonically enhanced signal.",
                     YinYengLookAndFeel::macroNone);
+    mix.setDoubleClickReturnValue(true, 1.0);
     configureRotary(outputTrim, yinyeng::params::kOutput, "Output trim in decibels",
                     "Final output trim applied after auto gain compensation. Above 0 dB it drives a tape stage: "
                     "loud material rounds off and compresses, quiet material passes at full gain.",

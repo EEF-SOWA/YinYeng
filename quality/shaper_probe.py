@@ -7,7 +7,8 @@ other:
 
   alias10   folded alias of a 10 kHz drive, the ordering-gate proxy
   alias19   folded alias of a 19 kHz drive, near-Nyquist antialias conditioning
-  yang_thd  in-band THD of a 1 kHz YANG drive, the harmonic-density proxy
+  yang_thd  in-band THD (to Nyquist or H64) of a 1 kHz YANG drive
+  shorter   Shorter-weighted THD (n^2/4) of the same drive, harshness proxy
   imd       60 Hz + 7 kHz intermodulation products, the two-tone proxy
 
 Every value is a median over the macro cases below, at 48 kHz, so two builds
@@ -74,12 +75,15 @@ def probe(renderer: Path, quality: int) -> dict[str, float]:
                 into.append(analyse_alias(signal, sample_rate, drive)["alias_db"])
 
         thd: list[float] = []
+        shorter: list[float] = []
         imd: list[float] = []
         for label, yin, yang in MACRO_CASES:
             sample_rate, signal = _one(
                 root, renderer, quality, f"thd-{label}", "sine",
                 frequency_hz=TONE_HZ, amplitude=TONE_AMPLITUDE, yin=yin, yang=yang)
-            thd.append(analyse_tone(signal, sample_rate, TONE_HZ)["thd_db"])
+            tone = analyse_tone(signal, sample_rate, TONE_HZ)
+            thd.append(tone["thd_db"])
+            shorter.append(tone["shorter_thd_db"])
 
             sample_rate, signal = _one(
                 root, renderer, quality, f"imd-{label}", "two_tone",
@@ -92,6 +96,7 @@ def probe(renderer: Path, quality: int) -> dict[str, float]:
             "alias10": statistics.median(alias10),
             "alias19": statistics.median(alias19),
             "yang_thd": statistics.median(thd),
+            "shorter": statistics.median(shorter),
             "imd": statistics.median(imd),
         }
 
@@ -112,7 +117,7 @@ def main() -> int:
     labels = args.label or []
     qualities = args.quality if args.quality is not None else [0, 1, 2]
 
-    print(f"{'label':<16}{'q':>2}  {'alias10':>9}{'alias19':>9}{'yang_thd':>10}{'imd':>9}")
+    print(f"{'label':<16}{'q':>2}  {'alias10':>9}{'alias19':>9}{'yang_thd':>10}{'shorter':>9}{'imd':>9}")
     for index, renderer in enumerate(args.renderer):
         resolved = renderer.expanduser().resolve()
         if not resolved.is_file():
@@ -123,7 +128,7 @@ def main() -> int:
             print(
                 f"{label:<16}{quality:>2}  "
                 f"{metrics['alias10']:>9.2f}{metrics['alias19']:>9.2f}"
-                f"{metrics['yang_thd']:>10.2f}{metrics['imd']:>9.2f}"
+                f"{metrics['yang_thd']:>10.2f}{metrics['shorter']:>9.2f}{metrics['imd']:>9.2f}"
             )
     print("\nAll values in dB. alias/THD/IMD are medians over the macro cases "
           "listed in the module docstring.")

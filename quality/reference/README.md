@@ -59,6 +59,7 @@ hosted parameter IDs in the error text.
     PYTHONPATH=quality python3 quality/reference_harmonics.py \
         --label 610-B=/path/to/runs/uaudio-610-b-... \
         --label YinYeng=/path/to/runs/yinyeng-... \
+        --frequency-hz 1000 \
         --output /tmp/reference-harmonics.csv
 
 The script reports the coherent H1-H9 spectrum of the settled part of each

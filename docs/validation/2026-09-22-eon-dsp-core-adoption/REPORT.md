@@ -1,5 +1,8 @@
 # eon_dsp core adoption review and revised sound-quality plan
 
+> Superseded 2026-12-29: the tuning knobs below were removed; the shipped
+> defaults are now hardcoded in `Source/DSP/HarmonicEngine.cpp`.
+
 - Date: 2026-09-22
 - Predecessor: `docs/validation/2026-09-22-fir-oversampling/REPORT.md` (FIR oversampling + YANG WDF blend candidate)
 - Scope: review the updated shared DSP core, adopt the parts that apply to Yin&Yeng, and re-prioritise the sound-quality plan against measurement.

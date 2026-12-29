@@ -3,6 +3,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/Presets/FactoryPresets.h"
 #include "support/AllocationGuard.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -78,13 +79,6 @@ struct PluginTestAccess {
 };
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 void testExactPublicHostParameterIds() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     const std::vector<juce::String> expected {
@@ -614,6 +608,8 @@ void testCorruptStateValuesAreSanitized() {
     YinYengAudioProcessor probe;
     auto poisoned = probe.parameters.copyState();
     require(poisoned.getNumChildren() > 0, "APVTS state has no PARAM children to poison");
+    poisoned.setProperty("selectedFactoryPreset", 1.0e300, nullptr);
+    poisoned.setProperty("factoryPresetApplied", std::numeric_limits<double>::quiet_NaN(), nullptr);
 
     int poisonedParams = 0;
     for (auto child : poisoned) {
@@ -650,6 +646,11 @@ void testCorruptStateValuesAreSanitized() {
     presetTree.addChild(poisonedPreset, -1, nullptr);
 
     const auto sanitized = PluginTestAccess::validatedState(probe, poisoned);
+    const auto sanitizedProgram = static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0));
+    require(sanitizedProgram >= 0 && sanitizedProgram < probe.getNumPrograms(),
+            "sanitized state kept an out-of-range factory preset index");
+    require(!static_cast<bool>(sanitized.getProperty("factoryPresetApplied", false)),
+            "sanitized state kept a non-finite factoryPresetApplied flag");
     for (auto child : sanitized) {
         if (child.getType() != juce::Identifier("PARAM"))
             continue;
