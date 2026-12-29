@@ -15,12 +15,9 @@ constexpr float kAnalysisTimeMs = 400.0f;
 // glides rather than pumps; still converges within a few seconds.
 constexpr float kGainTimeMs = 500.0f;
 
-constexpr float kMinGain = 0.25f; // -12 dB
-constexpr float kMaxGain = 4.0f;  // +12 dB
 // The energies move over 400 ms, so the sqrt and divide need not run every oversampled
 // sample. Holding longer lags the gain during level changes: 0.33 ms moved output by -74 dBFS.
 constexpr double kTargetHoldSeconds = 40.0e-6;
-constexpr float kSilenceEnergyThreshold = 1.0e-7f;
 
 float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
     const auto timeSeconds = std::max(timeMs, 0.001f) * 0.001;
@@ -45,37 +42,11 @@ void LevelMatcher::reset() noexcept {
 }
 
 void LevelMatcher::observeEnergy(double drySquared, double wetSquared) noexcept {
-    if (!std::isfinite(drySquared) || !std::isfinite(wetSquared)
-        || drySquared < 0.0 || wetSquared < 0.0)
-        return;
-
-    dryEnergy = analysisCoefficient * dryEnergy + (1.0f - analysisCoefficient) * drySquared;
-    wetEnergy = analysisCoefficient * wetEnergy + (1.0f - analysisCoefficient) * wetSquared;
+    observeEnergyInline(drySquared, wetSquared);
 }
 
 float LevelMatcher::processGain(bool enabled) noexcept {
-    if (--targetHold <= 0) {
-        targetHold = targetHoldSamples;
-        heldTarget = 1.0f;
-        if (enabled) {
-            const auto isSilent = dryEnergy < kSilenceEnergyThreshold && wetEnergy < kSilenceEnergyThreshold;
-            if (!isSilent) {
-                const auto ratio = dryEnergy / std::max(wetEnergy, 1.0e-12);
-                const auto rawTarget = std::sqrt(std::max(ratio, 0.0));
-                heldTarget = std::isfinite(rawTarget)
-                               ? static_cast<float>(std::clamp(rawTarget,
-                                                               static_cast<double>(kMinGain),
-                                                               static_cast<double>(kMaxGain)))
-                               : 1.0f;
-            }
-        }
-    }
-
-    gain = gainCoefficient * gain + (1.0f - gainCoefficient) * heldTarget;
-    if (!std::isfinite(gain))
-        gain = 1.0;
-    gain = std::clamp(gain, static_cast<double>(kMinGain), static_cast<double>(kMaxGain));
-    return static_cast<float>(gain);
+    return processGainInline(enabled);
 }
 
 float LevelMatcher::compensationDb() const noexcept {

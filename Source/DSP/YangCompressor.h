@@ -16,6 +16,35 @@ public:
 
     // Gain to multiply into the even residual this sample.
     float nextGain(float detectorInput) noexcept;
+    // Inlined hot path preserving identical layout and bit-exact math for RustParityTests.
+    inline float nextGainInline(float detectorInput) noexcept {
+        constexpr double kThresholdMeanSquare = 0.125;
+        constexpr double kDepth = 0.36904265551980675;
+        constexpr double kDetectorCeiling = 1000.0 * kThresholdMeanSquare;
+        constexpr double kMeanSquareFloor = 1.0e-15;
+        constexpr double kReductionFloor = 1.0e-9;
+
+        const auto x = static_cast<double>(detectorInput);
+        // Written so a NaN square takes the ceiling instead of poisoning the state.
+        const auto squared = x * x < kDetectorCeiling ? x * x : kDetectorCeiling;
+        meanSquare = detectorCoefficient * meanSquare + (1.0 - detectorCoefficient) * squared;
+        if (meanSquare < kMeanSquareFloor)
+            meanSquare = 0.0;
+
+        const auto target = kDepth * meanSquare / (meanSquare + kThresholdMeanSquare);
+        const auto fastCoefficient = target > fastReduction ? attackCoefficient : fastReleaseCoefficient;
+        fastReduction = target + fastCoefficient * (fastReduction - target);
+        if (fastReduction < kReductionFloor)
+            fastReduction = 0.0;
+
+        const auto slowCoefficient = fastReduction > slowReduction ? slowChargeCoefficient
+                                                                   : slowReleaseCoefficient;
+        slowReduction = fastReduction + slowCoefficient * (slowReduction - fastReduction);
+        if (slowReduction < kReductionFloor)
+            slowReduction = 0.0;
+
+        return currentGain();
+    }
 
     float currentGain() const noexcept {
         return static_cast<float>(1.0 - (fastReduction > slowReduction ? fastReduction : slowReduction));

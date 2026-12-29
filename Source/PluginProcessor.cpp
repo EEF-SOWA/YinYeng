@@ -205,6 +205,7 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     transitionPosition = 0;
     pendingQuality = -1;
     crossfadingQuality = false;
+    wetSuspendedByBypass = false;
     bypassDryMix = getParam(parameters, yinyeng::params::kBypass) >= 0.5f ? 1.0f : 0.0f;
     bypassMixStep = 1.0f / static_cast<float>(juce::jmax(1, juce::roundToInt(sampleRate * kBypassRampSeconds)));
     meterDecay = std::exp(-1.0f / static_cast<float>(sampleRate * kMeterDecaySeconds));
@@ -233,6 +234,7 @@ void YinYengAudioProcessor::reset() {
     transitionPosition = 0;
     pendingQuality = -1;
     crossfadingQuality = false;
+    wetSuspendedByBypass = false;
     bypassDryMix = getParam(parameters, yinyeng::params::kBypass) >= 0.5f ? 1.0f : 0.0f;
     inputPeak.store(0.0f, std::memory_order_relaxed);
     outputPeak.store(0.0f, std::memory_order_relaxed);
@@ -284,6 +286,17 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     auto processedValues = values;
     processedValues.bypass = false;
     const auto requestedQuality = qualityIndex(getParam(parameters, yinyeng::params::kQuality));
+    const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
+    if (wetSuspendedByBypass) {
+        const auto staysSettledBypass = targetBypassMix == 1.0f && bypassDryMix == 1.0f
+            && requestedQuality == activeQuality && !crossfadingQuality && pendingQuality < 0;
+        if (!staysSettledBypass) {
+            // The wet chain stopped while bypassed; refill it from the newest
+            // input block before it becomes audible again.
+            primeQualityPath(activeQuality, channels, processedValues);
+            wetSuspendedByBypass = false;
+        }
+    }
     if (!crossfadingQuality && requestedQuality != activeQuality)
         startQualityTransition(requestedQuality, channels, processedValues);
     else if (crossfadingQuality) {
@@ -301,71 +314,84 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
         }
     }
 
-    const auto fromQuality = crossfadingQuality ? transitionFrom : activeQuality;
-    const auto toQuality = crossfadingQuality ? transitionTo : activeQuality;
-
-    qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, outputScratch, samples, channels, processedValues);
-    if (crossfadingQuality) {
-        qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, processedValues);
-        auto transitionEndedAt = samples;
-        for (int sample = 0; sample < samples; ++sample) {
-            const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
-            const auto [fromGain, toGain] = crossfadeGains(fraction);
-            for (int channel = 0; channel < channels; ++channel)
-                outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
-                                                    + transitionScratch.getSample(channel, sample) * toGain);
-            if (++transitionPosition >= transitionSamples) {
-                activeQuality = transitionTo;
-                crossfadingQuality = false;
-                if (pendingQuality == activeQuality)
-                    pendingQuality = -1;
-                transitionEndedAt = sample + 1;
-                break;
-            }
-        }
-        if (!crossfadingQuality) {
-            for (int sample = transitionEndedAt; sample < samples; ++sample) {
-                for (int channel = 0; channel < channels; ++channel)
-                    outputScratch.setSample(channel, sample, transitionScratch.getSample(channel, sample));
-            }
-        }
-    }
-
-    // The quality path's downsampler is outside the core DSP ceiling and can
-    // reconstruct a narrow peak a few percent above the bounded 2x signal.
-    // Catch that interpolation overshoot before the bypass blend; a true
-    // bypass therefore remains a unity dry path, while processed output keeps
-    // the same wet-branch ceiling as the standalone DSP.
-    for (int channel = 0; channel < channels; ++channel)
-        for (int sample = 0; sample < samples; ++sample)
-            outputScratch.setSample(channel, sample,
-                                    yinyeng::applyOutputCeiling(outputScratch.getSample(channel, sample)));
-
-    const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
-    if (bypassDryMix == targetBypassMix) {
-        // Settled ramp: the per-sample step is exactly zero, so the gains are constant for the block.
-        const auto processedGain = 1.0f - bypassDryMix;
-        const auto bypassGain = bypassDryMix;
+    // Settled full bypass: only the latency-aligned dry path is audible, so
+    // skip the oversampled wet chain entirely (like a host-level bypass).
+    const auto settledBypass = targetBypassMix == 1.0f && bypassDryMix == 1.0f
+        && !crossfadingQuality && pendingQuality < 0;
+    if (settledBypass) {
+        wetSuspendedByBypass = true;
         for (int channel = 0; channel < channels; ++channel) {
             const auto* input = inputScratch.getReadPointer(channel);
             auto* output = outputScratch.getWritePointer(channel);
-            for (int sample = 0; sample < samples; ++sample) {
-                const auto dry = bypassDelay.process(channel, input[sample]);
-                output[sample] = output[sample] * processedGain + dry * bypassGain;
-            }
+            for (int sample = 0; sample < samples; ++sample)
+                output[sample] = bypassDelay.process(channel, input[sample]);
         }
     } else {
-        for (int sample = 0; sample < samples; ++sample) {
-            bypassDryMix += std::copysign(juce::jmin(bypassMixStep, std::abs(targetBypassMix - bypassDryMix)),
-                                          targetBypassMix - bypassDryMix);
-            if (std::abs(targetBypassMix - bypassDryMix) < 1.0e-5f)
-                bypassDryMix = targetBypassMix;
+        const auto fromQuality = crossfadingQuality ? transitionFrom : activeQuality;
+        const auto toQuality = crossfadingQuality ? transitionTo : activeQuality;
+
+        qualityPaths[static_cast<std::size_t>(fromQuality)]->process(inputScratch, outputScratch, samples, channels, processedValues);
+        if (crossfadingQuality) {
+            qualityPaths[static_cast<std::size_t>(toQuality)]->process(inputScratch, transitionScratch, samples, channels, processedValues);
+            auto transitionEndedAt = samples;
+            for (int sample = 0; sample < samples; ++sample) {
+                const auto fraction = static_cast<float>(transitionPosition) / static_cast<float>(transitionSamples);
+                const auto [fromGain, toGain] = crossfadeGains(fraction);
+                for (int channel = 0; channel < channels; ++channel)
+                    outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * fromGain
+                                                        + transitionScratch.getSample(channel, sample) * toGain);
+                if (++transitionPosition >= transitionSamples) {
+                    activeQuality = transitionTo;
+                    crossfadingQuality = false;
+                    if (pendingQuality == activeQuality)
+                        pendingQuality = -1;
+                    transitionEndedAt = sample + 1;
+                    break;
+                }
+            }
+            if (!crossfadingQuality) {
+                for (int sample = transitionEndedAt; sample < samples; ++sample) {
+                    for (int channel = 0; channel < channels; ++channel)
+                        outputScratch.setSample(channel, sample, transitionScratch.getSample(channel, sample));
+                }
+            }
+        }
+
+        // The quality path's downsampler is outside the core DSP ceiling and can
+        // reconstruct a narrow peak a few percent above the bounded 2x signal.
+        // Catch that interpolation overshoot before the bypass blend; a true
+        // bypass therefore remains a unity dry path, while processed output keeps
+        // the same wet-branch ceiling as the standalone DSP.
+        for (int channel = 0; channel < channels; ++channel)
+            for (int sample = 0; sample < samples; ++sample)
+                outputScratch.setSample(channel, sample,
+                                        yinyeng::applyOutputCeiling(outputScratch.getSample(channel, sample)));
+
+        if (bypassDryMix == targetBypassMix) {
+            // Settled ramp: the per-sample step is exactly zero, so the gains are constant for the block.
             const auto processedGain = 1.0f - bypassDryMix;
             const auto bypassGain = bypassDryMix;
             for (int channel = 0; channel < channels; ++channel) {
-                const auto dry = bypassDelay.process(channel, inputScratch.getSample(channel, sample));
-                outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
-                                                    + dry * bypassGain);
+                const auto* input = inputScratch.getReadPointer(channel);
+                auto* output = outputScratch.getWritePointer(channel);
+                for (int sample = 0; sample < samples; ++sample) {
+                    const auto dry = bypassDelay.process(channel, input[sample]);
+                    output[sample] = output[sample] * processedGain + dry * bypassGain;
+                }
+            }
+        } else {
+            for (int sample = 0; sample < samples; ++sample) {
+                bypassDryMix += std::copysign(juce::jmin(bypassMixStep, std::abs(targetBypassMix - bypassDryMix)),
+                                              targetBypassMix - bypassDryMix);
+                if (std::abs(targetBypassMix - bypassDryMix) < 1.0e-5f)
+                    bypassDryMix = targetBypassMix;
+                const auto processedGain = 1.0f - bypassDryMix;
+                const auto bypassGain = bypassDryMix;
+                for (int channel = 0; channel < channels; ++channel) {
+                    const auto dry = bypassDelay.process(channel, inputScratch.getSample(channel, sample));
+                    outputScratch.setSample(channel, sample, outputScratch.getSample(channel, sample) * processedGain
+                                                        + dry * bypassGain);
+                }
             }
         }
     }

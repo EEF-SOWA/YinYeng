@@ -1,11 +1,19 @@
 #pragma once
 
+#include "DSP/AdaaTables.h"
 #include "DSP/AnalogEvenStage.h"
 #include "DSP/FastMath.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+
+#if defined(_MSC_VER)
+    #define YINYENG_NOINLINE __declspec(noinline)
+#else
+    #define YINYENG_NOINLINE __attribute__((noinline))
+#endif
 
 namespace yinyeng {
 
@@ -21,8 +29,6 @@ public:
     void reset() noexcept;
 
     // macros are expected to already be normalized to [0, 1].
-    // Inlined: the processor calls this once per engine per sample while the
-    // parameter smoothers are running.
     void setMacros(float yin, float yang) noexcept {
         yinMacro = std::clamp(yin, 0.0f, 1.0f);
         yangMacro = std::clamp(yang, 0.0f, 1.0f);
@@ -31,6 +37,11 @@ public:
     float process(float input) noexcept { return process(input, input); }
     // evenInput drives the YANG path only, so it can keep low end and attack the YIN path gives up.
     float process(float input, float evenInput) noexcept;
+
+    // Hot-path inlined entry point for Processor::processStereo. Specialising on
+    // YinActive / YangActive eliminates dead branch work when a macro is settled at zero.
+    template <bool YinActive, bool YangActive>
+    inline float processInline(float input, float evenInput) noexcept;
 
     // Circuit-tolerance detune for this engine's YANG path. The processor
     // applies it to the right-channel engine only, so channel 0 keeps the
@@ -47,13 +58,7 @@ public:
     void setAdaa2Enabled(bool enable) noexcept;
     void copyStateFrom(const HarmonicEngine& other) noexcept { state = other.state; }
 
-    // Stereo program linkage. The processor computes ONE program magnitude
-    // from both channels and feeds the same value to both engines, so a level
-    // difference between left and right cannot split the harmonic density
-    // across the pair. The value replaces the magnitude derived from this
-    // engine's own input; a negative value restores that per-channel
-    // behaviour, which is the standalone/one-channel default.
-    // Inlined: the processor calls this once per engine per sample.
+    // Stereo program linkage. A negative value restores per-channel behaviour.
     void setLinkedEnvelopeMagnitude(float magnitude) noexcept {
         linkedEnvelopeMagnitude = std::isfinite(magnitude) && magnitude >= 0.0f
             ? magnitude
@@ -62,11 +67,12 @@ public:
 
     // Program-dependent YANG compression gain, computed stereo-linked by the processor.
     void setEvenResidualGain(float gain) noexcept { evenResidualGain = gain; }
+
     // Mean of tanh over an interval of width span centred on mid: the midpoint
     // value plus its second-order term, tanh'' = -2 tanh (1 - tanh^2), times span^2 / 24.
-    static float tanhIntervalMean(float mid, float span) noexcept {
+    static inline float tanhIntervalMean(float mid, float span) noexcept {
         const auto value = fastTanh(mid);
-        return value - value * (1.0f - value * value) * span * span / 12.0f;
+        return value - value * (1.0f - value * value) * span * span * (1.0f / 12.0f);
     }
 
     // The drift index process() will use on its next call (advanceDrift
@@ -76,21 +82,12 @@ public:
     void skipDrift(std::uint64_t samples) noexcept { driftSampleIndex += samples; }
 
     // Deterministic thermal-drift value for one sample index at sampleRate.
-    // The periods are physical times, so the value is a function of elapsed
-    // time, not of the sample count: a quality path that runs at 4x/8x the
-    // host rate must not drift 4-8x faster. The one-argument form keeps the
-    // 48 kHz reference used by pre-fix renders. The processor evaluates it
-    // once per sample and shares it with both engines because stereo channels
-    // count from the same reset point.
     static float evaluateDrift(std::uint64_t index, double sampleRate) noexcept;
     static float evaluateDrift(std::uint64_t index) noexcept {
         return evaluateDrift(index, 48000.0);
     }
 
-    // Supply the shared drift value for a specific index. process() trusts it
-    // only when it matches this engine's own next index, so a channel whose
-    // counter diverged (e.g. skipped during mono processing) still evaluates
-    // its own drift exactly as before.
+    // Supply the shared drift value for a specific index.
     void supplyDrift(std::uint64_t index, float value) noexcept {
         driftOverrideIndex = index;
         driftOverrideValue = value;
@@ -101,38 +98,18 @@ private:
         float dcOdd = 0.0f;
         float dcEven = 0.0f;
         float envelope = 0.0f;
-        // YANG circuit state: slow program follower into the "valve" bias
-        // and its glide smoother.
         float yangBias = 0.0f;
         float biasFollower = 0.0f;
-        // Wave 3 grid-conduction bias memory: one-sided grid current charges
-        // this like the cathode/grid capacitor of a real triode stage.
         float gridBias = 0.0f;
-        // YANG circuit-network state. The WDF diode is fed through a
-        // coupling-capacitor high-pass, then a rectified grid-charge memory
-        // compresses the drive. The circuit residual finally sees a plate/load
-        // pole. These states are advanced once per input sample, outside the
-        // even-symmetry probe inside AnalogEvenStage.
         float circuitCoupling = 0.0f;
         float circuitGridCharge = 0.0f;
         float circuitPlateLoad = 0.0f;
-        // Peak envelopes for the YIN fundamental-compensation estimate and
-        // the odd shaper's curvature: inputPeakEnv tracks the input's fundamental amplitude and
-        // oddPowerEnv tracks the post-ADAA xOdd amplitude. in1/in2 are
-        // the input delay line feeding the lag-matched subtraction basis.
         float inputPeakEnv = 0.0f;
         float inputPeakSmooth = 0.0f;
         float oddPowerEnv = 0.0f;
-        // Calibration for the analytic fundamental predictor: slowly tracks
-        // measured/analytic so the fast analytic estimate only leads while
-        // the measured power envelope is still catching up (attacks). At
-        // steady state it converges to the ratio and the estimate falls back
-        // to the measured value, absorbing the drive ADAA window's
-        // frequency-dependent attenuation exactly.
         float oddFundCal = 1.0f;
         float in1 = 0.0f;
         float in2 = 0.0f;
-        // The odd shaper's curvature one and two samples back: its ADAA-2 window divides by their mean with the current one.
         float oddCurvature1 = 1.5707964f;
         float oddCurvature2 = 1.5707964f;
     };
@@ -143,64 +120,51 @@ private:
     float yinMacro = 0.0f;
     float yangMacro = 0.0f;
     float dcBlockCoefficient = 0.0f;
+    float dcBlockOneMinus = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
+    float envelopeAttackOneMinus = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
-    // YANG bias smoothing coefficients, precomputed in prepare().
+    float envelopeReleaseOneMinus = 0.0f;
     float biasAttackCoefficient = 0.0f;
+    float biasAttackOneMinus = 0.0f;
     float biasReleaseCoefficient = 0.0f;
+    float biasReleaseOneMinus = 0.0f;
     float biasGlideCoefficient = 0.0f;
-    // Calibration tracker pole for the analytic fundamental estimate,
-    // precomputed in prepare().
+    float biasGlideOneMinus = 0.0f;
     float oddFundCalCoefficient = 0.0f;
+    float oddFundCalOneMinus = 0.0f;
     float peakSmoothCoefficient = 0.0f;
-    // Wave 3 triode grid-conduction coefficients, precomputed in prepare().
+    float peakSmoothOneMinus = 0.0f;
     float gridAttackCoefficient = 0.0f;
+    float gridAttackOneMinus = 0.0f;
     float gridReleaseCoefficient = 0.0f;
-    // YANG circuit-network coefficients, precomputed in prepare().
+    float gridReleaseOneMinus = 0.0f;
     float circuitCouplingCoefficient = 0.0f;
+    float circuitCouplingOneMinus = 0.0f;
     float circuitPlateLoadCoefficient = 0.0f;
+    float circuitPlateLoadOneMinus = 0.0f;
     float circuitGridAttackCoefficient = 0.0f;
+    float circuitGridAttackOneMinus = 0.0f;
     float circuitGridReleaseCoefficient = 0.0f;
+    float circuitGridReleaseOneMinus = 0.0f;
 
-    // First-order antiderivative antialiasing (ADAA) state for the odd and
-    // even polynomial residuals. Zero on reset keeps renders deterministic
-    // regardless of host block size.
     struct AdaaState {
         float lastInput = 0.0f;
-        // The antiderivative evaluated at lastInput on the previous accepted
-        // call: each sample only needs the newest endpoint evaluated, the
-        // older one is reused verbatim. Cleared whenever lastInput changes
-        // without an antiderivative evaluation (rejected step, AA disabled).
         double lastAntiderivative = 0.0;
         bool antiderivativeValid = false;
     };
-    // The polynomial residuals run second-order ADAA: the three-point
-    // divided difference amplifies rounding error, so the two input
-    // history samples are kept in double (conditioning, not luxury).
     struct Adaa2State {
         double x0 = 0.0;
         double x1 = 0.0;
-        // Second antiderivatives evaluated at the stored history on the previous
-        // main-path call. The next sample needs F2(x1) and F2(x0) again, so
-        // only the newest endpoint is evaluated fresh. Cleared on every path
-        // that skips an antiderivative evaluation so a stale value is never
-        // accepted into the divided difference.
         double f2x0 = 0.0;
         double f2x1 = 0.0;
         bool antiderivativesValid = false;
     };
     struct AdaaPair {
-        // YIN arctan shaper (OddOrderShaper's curve), ADAA-2 like the polynomial residuals.
         Adaa2State odd;
         Adaa2State even;
-        // The even residual with the hot knee; its own history because its curve is fixed.
         Adaa2State evenHot;
-        // Wave 3 triode push-pull saturation residual shares the same
-        // first-order antialiasing treatment.
         AdaaState triode;
-        // Drive-domain ADAA-1 for the tanh saturation feeding each shaper:
-        // the tanh itself is a nonlinearity and folds harmonics when evaluated
-        // directly, so its output is interval-averaged like the residuals.
         AdaaState driveOdd;
         AdaaState driveEven;
         AdaaState driveCircuit;
@@ -209,57 +173,473 @@ private:
     bool antialias = true;
     bool adaa2Enabled = true;
 
-    // Program magnitude supplied by the processor for stereo linkage, or
-    // negative when this engine derives the magnitude from its own input.
     float linkedEnvelopeMagnitude = -1.0f;
     float evenResidualGain = 1.0f;
 
-    // Deterministic thermal drift of the YANG operating point. Real valve
-    // stages wander slowly with temperature; UAD-class emulations reproduce
-    // this per the literature. Two incommensurate slow sinusoids keep every
-    // render reproducible (no RNG) while avoiding an audible periodicity.
-    // The drift scales the drive factor only, so digital silence stays
-    // bit-silent (tanh(0 * drive) == 0). Each engine instance owns its
-    // counter; the processor advances every engine exactly once per sample
-    // from the same reset point, so the drift stays common-mode across
-    // channels and the per-channel difference stays owned by the
-    // component-tolerance detune.
     std::uint64_t driftSampleIndex = 0;
-    void advanceDrift() noexcept;
-    // Shared drift supplied by the processor, keyed to the index it was
-    // evaluated for; used only when it matches this engine's own counter.
+    inline void advanceDrift() noexcept { ++driftSampleIndex; }
     std::uint64_t driftOverrideIndex = 0;
     float driftOverrideValue = 1.0f;
 
     // Interval-averaged tanh in the drive domain, with the closed series for
-    // small steps and ln cosh for larger ones.
-    static float antialiasTanh(AdaaState& state, float x1) noexcept;
+    // small steps and table-backed ln cosh for larger ones.
+    static inline float antialiasTanh(AdaaState& adaaState, float x1) noexcept {
+        constexpr float kTanhSeriesMaxSpan = 0.125f;
+        const auto x0 = adaaState.lastInput;
+        adaaState.lastInput = x1;
+        const auto span = x1 - x0;
+        if (std::abs(span) < kTanhSeriesMaxSpan) {
+            adaaState.antiderivativeValid = false;
+            return tanhIntervalMean(0.5f * (x0 + x1), span);
+        }
+        const auto f0 = adaaState.antiderivativeValid
+            ? adaaState.lastAntiderivative
+            : adaa_detail::fastLogCosh(static_cast<double>(x0));
+        const auto f1 = adaa_detail::fastLogCosh(static_cast<double>(x1));
+        adaaState.lastAntiderivative = f1;
+        adaaState.antiderivativeValid = true;
+        const auto value = (f1 - f0) / (static_cast<double>(x1) - static_cast<double>(x0));
+        return static_cast<float>(value);
+    }
 
-    // ADAA-2 evaluation for the polynomial residuals: the second
-    // antiderivative's three-point divided difference, computed in double.
-    // The three-sample window can cross a turning point, where that divided
-    // difference is ill-conditioned; such a window is answered with a
-    // centroid evaluation of the residual (the updated eon_dsp formulation,
-    // vendored under third_party/eon_dsp) instead of the raw direct residual,
-    // so alias suppression does not switch off exactly where the shaper curve
-    // is flattest. An estimate outside the residual's output bound is still
-    // rejected as numerical error by definition — the residuals are bounded
-    // by construction.
-    // Advance a residual history without evaluating it; the next evaluation recomputes its cache.
-    static float skipResidual(Adaa2State& state, float x) noexcept {
-        state.x0 = state.x1;
-        state.x1 = x;
-        state.antiderivativesValid = false;
+    static inline float skipResidual(Adaa2State& adaaState, float x) noexcept {
+        adaaState.x0 = adaaState.x1;
+        adaaState.x1 = x;
+        adaaState.antiderivativesValid = false;
         return 0.0f;
     }
 
-    // antiderivatives(t) returns F1 and F2 together, for the fallbacks; secondAntiderivative(t) only F2,
-    // for the divided differences. fallback is a callable, evaluated only when used.
+    // Cold fallback for degenerate windows, ADAA-1 mode, or out-of-bound divided differences.
+    // Out-of-line so the common ADAA-2 path stays compact in L1I cache and registers.
     template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
-    float antialiasResidual(Adaa2State& state, float x2, Fallback fallback,
-                            Residual residual,
-                            Antiderivatives antiderivatives,
-                            Second secondAntiderivative) noexcept;
+    YINYENG_NOINLINE float antialiasResidualFallback(Adaa2State& adaaState,
+                                                     double x0, double x1, double x2,
+                                                     bool checkWindow,
+                                                     Fallback fallback,
+                                                     Residual residual,
+                                                     Antiderivatives antiderivatives,
+                                                     Second secondAntiderivative) const noexcept;
+
+    template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
+    inline float antialiasResidual(Adaa2State& adaaState, float x2f, Fallback fallback,
+                                   Residual residual,
+                                   Antiderivatives antiderivatives,
+                                   Second secondAntiderivative) noexcept;
+
+    static inline float tanhDriveFundamental(float u) noexcept {
+        u = std::clamp(u, 0.0f, 8.0f);
+        return u * (1.0f + 0.8784f * u)
+                 / (1.0f + 0.6169f * u + 0.6912f * u * u);
+    }
+
+    static inline double triodeLogCoshHalf(double t, double c) noexcept {
+        return 0.5 * (adaa_detail::fastLogCosh(t + c) + adaa_detail::fastLogCosh(c - t));
+    }
 };
+
+template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
+YINYENG_NOINLINE float HarmonicEngine::antialiasResidualFallback(
+    Adaa2State& adaaState, double x0, double x1, double x2, bool checkWindow,
+    Fallback fallback, Residual residual, Antiderivatives antiderivatives,
+    Second secondAntiderivative) const noexcept {
+    constexpr float kAdaaSafetyCutoff = 1.0e-6f;
+    constexpr double kAdaa2ZeroSpan = 1.0e-9;
+    constexpr double kAdaa2OutputBound = 2.5;
+
+    const auto step = x2 - x1;
+    const auto inner = x1 - x0;
+    const auto span = x2 - x0;
+    const auto hasAdaa1 = std::abs(step) >= kAdaaSafetyCutoff;
+    const auto adaa1 = [&] { return (antiderivatives(x2).first - antiderivatives(x1).first) / step; };
+
+    if (!checkWindow) {
+        if (hasAdaa1)
+            return static_cast<float>(adaa1());
+        return fallback();
+    }
+
+    if (std::abs(span) < kAdaa2ZeroSpan) {
+        adaaState.antiderivativesValid = false;
+        auto centroid = [residual](double point) noexcept {
+            return static_cast<float>(residual(point));
+        };
+        float value;
+        if (std::abs(inner) < kAdaa2ZeroSpan) {
+            value = centroid((x0 + x1 + x2) / 3.0);
+        } else {
+            const auto a = x2;
+            const auto b = x1;
+            const auto da = a - b;
+            const auto scale = std::max(1.0, std::max(std::abs(a), std::abs(b)));
+            const auto middleEps = std::sqrt(std::numeric_limits<float>::epsilon()) * scale;
+            value = centroid(a + (b - a) / 3.0);
+            if (adaa2Enabled && std::abs(da) > middleEps) {
+                const auto newest = antiderivatives(a);
+                const auto quotient = 2.0 * (newest.first * da
+                                           - newest.second
+                                           + secondAntiderivative(b)) / (da * da);
+                if (std::abs(quotient) <= kAdaa2OutputBound)
+                    value = static_cast<float>(quotient);
+            }
+        }
+        return std::isfinite(value) ? value : fallback();
+    }
+
+    if (!adaa2Enabled) {
+        adaaState.antiderivativesValid = false;
+        if (hasAdaa1) {
+            const auto value = adaa1();
+            if (std::isfinite(value))
+                return static_cast<float>(value);
+        }
+        return fallback();
+    }
+
+    // One of the inner intervals collapsed while the outer span is non-zero.
+    const auto f2x2 = secondAntiderivative(x2);
+    const auto f2x1 = adaaState.antiderivativesValid
+        ? adaaState.f2x1
+        : secondAntiderivative(x1);
+    const auto f2x0 = adaaState.antiderivativesValid
+        ? adaaState.f2x0
+        : secondAntiderivative(x0);
+    const auto forward = std::abs(step) < kAdaa2ZeroSpan
+        ? antiderivatives(0.5 * (x1 + x2)).first
+        : (f2x2 - f2x1) / step;
+    const auto backward = std::abs(inner) < kAdaa2ZeroSpan
+        ? antiderivatives(0.5 * (x0 + x1)).first
+        : (f2x1 - f2x0) / inner;
+    const auto candidate = 2.0 * (forward - backward) / span;
+    adaaState.f2x0 = f2x1;
+    adaaState.f2x1 = f2x2;
+    adaaState.antiderivativesValid = true;
+    if (std::abs(candidate) <= kAdaa2OutputBound)
+        return static_cast<float>(candidate);
+    if (hasAdaa1)
+        return static_cast<float>(adaa1());
+    return fallback();
+}
+
+template <typename Fallback, typename Residual, typename Antiderivatives, typename Second>
+inline float HarmonicEngine::antialiasResidual(Adaa2State& adaaState, float x2f, Fallback fallback,
+                                               Residual residual,
+                                               Antiderivatives antiderivatives,
+                                               Second secondAntiderivative) noexcept {
+    constexpr double kAdaa2ZeroSpan = 1.0e-9;
+    constexpr double kAdaa2OutputBound = 2.5;
+
+    const auto x2 = static_cast<double>(x2f);
+    const auto x1 = adaaState.x1;
+    const auto x0 = adaaState.x0;
+    adaaState.x0 = x1;
+    adaaState.x1 = x2;
+
+    const auto step = x2 - x1;
+    const auto inner = x1 - x0;
+    const auto span = x2 - x0;
+
+    if (adaa2Enabled && std::abs(span) >= kAdaa2ZeroSpan
+        && std::abs(step) >= kAdaa2ZeroSpan && std::abs(inner) >= kAdaa2ZeroSpan) [[likely]] {
+        const auto f2x2 = secondAntiderivative(x2);
+        const auto f2x1 = adaaState.antiderivativesValid
+            ? adaaState.f2x1
+            : secondAntiderivative(x1);
+        const auto f2x0 = adaaState.antiderivativesValid
+            ? adaaState.f2x0
+            : secondAntiderivative(x0);
+        const auto deltaForward = f2x2 - f2x1;
+        const auto deltaBackward = f2x1 - f2x0;
+        const auto candidate = 2.0 * (deltaForward * inner - deltaBackward * step)
+                             / (step * inner * span);
+        adaaState.f2x0 = f2x1;
+        adaaState.f2x1 = f2x2;
+        adaaState.antiderivativesValid = true;
+        if (std::abs(candidate) <= kAdaa2OutputBound) [[likely]]
+            return static_cast<float>(candidate);
+        return antialiasResidualFallback(adaaState, x0, x1, x2, false, fallback, residual,
+                                         antiderivatives, secondAntiderivative);
+    }
+
+    return antialiasResidualFallback(adaaState, x0, x1, x2, true, fallback, residual,
+                                     antiderivatives, secondAntiderivative);
+}
+
+template <bool YinActive, bool YangActive>
+inline float HarmonicEngine::processInline(float input, float evenInput) noexcept {
+    constexpr float kMaxInput = 256.0f;
+    input = std::abs(input) <= kMaxInput
+        ? input
+        : (std::isfinite(input) ? std::copysign(kMaxInput, input) : 0.0f);
+    evenInput = std::abs(evenInput) <= kMaxInput
+        ? evenInput
+        : (std::isfinite(evenInput) ? std::copysign(kMaxInput, evenInput) : 0.0f);
+    advanceDrift();
+
+    const auto rectified = linkedEnvelopeMagnitude >= 0.0f
+        ? linkedEnvelopeMagnitude
+        : std::abs(input);
+    if (rectified > state.envelope)
+        state.envelope = envelopeAttackCoefficient * state.envelope + envelopeAttackOneMinus * rectified;
+    else
+        state.envelope = envelopeReleaseCoefficient * state.envelope + envelopeReleaseOneMinus * rectified;
+
+    constexpr float kDrivePerMacro = 1.0f;
+    const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
+    const auto evenDrive = 1.0f + kDrivePerMacro * yangMacro;
+
+    constexpr float kLevelDensity = 1.5f;
+    const auto scaledEnv = state.envelope * 3.0f;
+    const auto densityFloor = std::min(scaledEnv, 1.0f);
+    const auto densityOverdrive = std::max(scaledEnv - 1.0f, 0.0f);
+    const auto densityShape = densityOverdrive > 0.0f ? std::sqrt(densityOverdrive) : 0.0f;
+    const auto programWeight = 0.35f + 0.65f * (densityFloor + kLevelDensity * densityShape);
+
+    const auto driveTanh = [](float t, AdaaState& adaaState, bool enabled) noexcept {
+        if (!enabled) [[unlikely]] {
+            adaaState.lastInput = t;
+            adaaState.antiderivativeValid = false;
+            return fastTanh(t);
+        }
+        return antialiasTanh(adaaState, t);
+    };
+
+    constexpr float kOddRestCurvature = 1.5707964f;
+    constexpr float kTanhSeriesMaxSpan = 0.125f;
+    constexpr float kGridBiasDepth = 0.30f;
+    constexpr float kTriodeSatDrive = 1.2f;
+    constexpr float kTriodeSatTrim = 0.55f;
+    constexpr float kFundCompScale = 0.95f;
+    constexpr float kFundCompCalMin = 0.35f;
+    constexpr float kFundCompCalMax = 1.0f;
+    constexpr float kAnalyticDerate = 0.80f;
+    constexpr float kCompTaperKnee = 0.7f;
+    constexpr float kOddGain = 2.0f;
+
+    // Peak followers stay updated so macro ramps inherit continuous level tracking.
+    state.inputPeakEnv = std::max(std::abs(input),
+                                  state.inputPeakEnv * envelopeReleaseCoefficient);
+    state.inputPeakSmooth = state.inputPeakEnv >= state.inputPeakSmooth
+        ? state.inputPeakEnv
+        : peakSmoothCoefficient * state.inputPeakSmooth + peakSmoothOneMinus * state.inputPeakEnv;
+
+    const auto oddEnvelope = state.inputPeakSmooth * oddDrive;
+    const auto oddEnvelope2 = oddEnvelope * oddEnvelope;
+    const auto oddCurvature = kOddRestCurvature * (1.0f + oddEnvelope2 / (oddEnvelope2 + 1.0f));
+    const auto tOdd = input * oddDrive;
+    const auto uOdd = tOdd * oddCurvature;
+
+    if (rectified > state.gridBias)
+        state.gridBias = gridAttackCoefficient * state.gridBias + gridAttackOneMinus * rectified;
+    else
+        state.gridBias = gridReleaseCoefficient * state.gridBias + gridReleaseOneMinus * rectified;
+
+    // Drive ADAA history and the power/calibration followers track every sample,
+    // including while a macro is at zero, so turning it up starts continuous.
+    const auto yinOn = yinMacro > 0.0f;
+    const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
+    state.oddPowerEnv = envelopeReleaseCoefficient * state.oddPowerEnv
+                      + envelopeReleaseOneMinus * xOdd * xOdd;
+    const auto measuredOddFund = std::sqrt(2.0f * std::max(state.oddPowerEnv, 0.0f));
+    const auto analyticOddFund = kAnalyticDerate
+        * tanhDriveFundamental(oddDrive * state.inputPeakSmooth);
+    const auto calTarget = analyticOddFund > 1.0e-5f
+        ? std::clamp(measuredOddFund / analyticOddFund, kFundCompCalMin, kFundCompCalMax)
+        : kFundCompCalMax;
+    state.oddFundCal = oddFundCalCoefficient * state.oddFundCal + oddFundCalOneMinus * calTarget;
+    const auto oddFund = std::max(measuredOddFund, analyticOddFund * state.oddFundCal);
+
+    float oddDelta = 0.0f;
+    if constexpr (YinActive) {
+        const auto curvature = static_cast<double>(oddCurvature);
+        const auto oddDirect = [tOdd, curvature] { return static_cast<float>(adaa_detail::oddShape(tOdd, curvature)); };
+        auto oddShaped = 0.0f;
+        auto shaperBasis = input;
+        if (antialias && yinOn) [[likely]] {
+            const auto uDirect = [uOdd] { return static_cast<float>(adaa_detail::oddShape(uOdd, 1.0)); };
+            const auto curvatureMean = adaa2Enabled
+                ? (oddCurvature + state.oddCurvature1 + state.oddCurvature2) * (1.0f / 3.0f)
+                : 0.5f * (oddCurvature + state.oddCurvature1);
+            oddShaped = antialiasResidual(adaa.odd, uOdd, uDirect,
+                                          [](double u) noexcept { return adaa_detail::oddShape(u, 1.0); },
+                                          [](double u) noexcept { return adaa_detail::oddShapeAntiderivativesUnit(u); },
+                                          [](double u) noexcept { return adaa_detail::fastOddShapeSecond(u); })
+                      / curvatureMean;
+            shaperBasis = adaa2Enabled ? (input + state.in1 + state.in2) * (1.0f / 3.0f) : 0.5f * (input + state.in1);
+        } else {
+            skipResidual(adaa.odd, uOdd);
+            oddShaped = yinOn ? oddDirect() : 0.0f;
+        }
+        const auto oddResidual = shaperBasis * oddDrive - oddShaped;
+
+        const auto triodeBias = kGridBiasDepth * std::min(state.gridBias, 2.0f);
+        const auto triodeIn = xOdd;
+        const auto biasShift = kTriodeSatDrive * triodeBias;
+        float triodeResidual = 0.0f;
+        if (antialias && yinOn) [[likely]] {
+            const auto x1 = triodeIn;
+            const auto x0 = adaa.triode.lastInput;
+            const auto step = x1 - x0;
+            const auto span = kTriodeSatDrive * step;
+            adaa.triode.lastInput = x1;
+            if (std::abs(span) < kTanhSeriesMaxSpan) {
+                const auto mid = kTriodeSatDrive * 0.5f * (x0 + x1);
+                triodeResidual = 0.5f * (tanhIntervalMean(mid + biasShift, span)
+                                         - tanhIntervalMean(biasShift - mid, span));
+            } else {
+                const auto k = static_cast<double>(kTriodeSatDrive);
+                const auto value = (triodeLogCoshHalf(k * x1, biasShift)
+                                    - triodeLogCoshHalf(k * x0, biasShift))
+                                 / (k * (static_cast<double>(x1) - static_cast<double>(x0)));
+                triodeResidual = static_cast<float>(value);
+            }
+        } else {
+            adaa.triode.lastInput = triodeIn;
+            if (yinOn)
+                triodeResidual = 0.5f * (fastTanh((triodeIn + triodeBias) * kTriodeSatDrive)
+                                         - fastTanh((triodeBias - triodeIn) * kTriodeSatDrive));
+        }
+
+        if (yinOn) [[likely]] {
+            const auto envAmp = std::min(oddFund, 1.4f);
+            const auto envAmp2 = envAmp * envAmp;
+            const auto shaperRoot = std::sqrt(1.0f + oddCurvature * oddCurvature * oddEnvelope2);
+            const auto compShaper = oddDrive * (shaperRoot - 1.0f) / (shaperRoot + 1.0f);
+            const auto compTriode = std::min(
+                1.2f - 0.405f * envAmp2 + 0.114f * envAmp2 * envAmp2, 1.1f);
+            const auto driveRatio = state.inputPeakSmooth > 1.0e-6f
+                ? std::min(oddFund / state.inputPeakSmooth, 4.0f)
+                : oddDrive;
+            const auto triodeBasis = antialias
+                ? 0.25f * (input + 2.0f * state.in1 + state.in2)
+                : input;
+            const auto taperArg = kCompTaperKnee / std::max(state.inputPeakSmooth, kCompTaperKnee);
+            const auto compEff = taperArg >= 1.0f ? 1.0f : fastPow11Clamped(taperArg);
+            oddDelta = kOddGain * yinMacro * programWeight
+                * (oddResidual + kTriodeSatTrim * triodeResidual
+                   - compEff * (compShaper * shaperBasis
+                                + kFundCompScale * driveRatio * kTriodeSatTrim * compTriode * triodeBasis));
+        }
+    } else {
+        // Yin is settled at zero: keep history continuous without evaluating nonlinear shapers.
+        skipResidual(adaa.odd, uOdd);
+        adaa.triode.lastInput = xOdd;
+    }
+    state.oddCurvature2 = state.oddCurvature1;
+    state.oddCurvature1 = oddCurvature;
+
+    // ---- YANG branch ----
+    constexpr float kHotKneeStart = 0.0224f;
+    constexpr float kHotKneeFull = 0.0891f;
+    constexpr float kInvHotKneeSpan = 1.0f / (kHotKneeFull - kHotKneeStart);
+    constexpr float kCircuitGridThreshold = 0.12f;
+    constexpr float kCircuitGridDepth = 0.24f;
+#if YINYENG_ENABLE_WDF
+    constexpr float kCircuitBlend = 0.35f;
+#else
+    constexpr float kCircuitBlend = 0.0f;
+#endif
+    constexpr float kEvenNormalisation = 0.187f;
+
+    if (rectified > state.biasFollower)
+        state.biasFollower = biasAttackCoefficient * state.biasFollower + biasAttackOneMinus * rectified;
+    else
+        state.biasFollower = biasReleaseCoefficient * state.biasFollower + biasReleaseOneMinus * rectified;
+    const auto targetBias = 0.6f * std::min(state.biasFollower, 1.0f);
+    const auto drift = driftOverrideIndex == driftSampleIndex
+        ? driftOverrideValue
+        : evaluateDrift(driftSampleIndex, sampleRate);
+    state.yangBias = biasGlideCoefficient * state.yangBias
+                   + biasGlideOneMinus * (targetBias * drift);
+
+    const auto tEven = evenInput * evenDrive;
+    const auto tCircuit = evenInput * (evenDrive + state.yangBias * (2.0f / 3.0f));
+    const auto yangOn = yangMacro > 0.0f;
+    // Drive/tanh ADAA history and the circuit followers stay warm while YANG
+    // is at zero so turning it up starts from the same state as before.
+    const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
+    const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
+    state.circuitCoupling = circuitCouplingCoefficient * state.circuitCoupling
+                          + circuitCouplingOneMinus * circuitDrive;
+    const auto coupledCircuitDrive = circuitDrive - state.circuitCoupling;
+    const auto gridExcursion = std::max(std::abs(coupledCircuitDrive) - kCircuitGridThreshold, 0.0f);
+    if (gridExcursion > state.circuitGridCharge)
+        state.circuitGridCharge = circuitGridAttackCoefficient * state.circuitGridCharge
+                                + circuitGridAttackOneMinus * gridExcursion;
+    else
+        state.circuitGridCharge = circuitGridReleaseCoefficient * state.circuitGridCharge
+                                + circuitGridReleaseOneMinus * gridExcursion;
+    const auto circuitGridGain = 1.0f - kCircuitGridDepth * std::min(state.circuitGridCharge, 1.0f);
+    const auto biasedCircuitDrive = coupledCircuitDrive * circuitGridGain;
+    const auto circuitEven = (YangActive && yangOn) ? analogEvenStage.process(biasedCircuitDrive) : 0.0f;
+    state.circuitPlateLoad = circuitPlateLoadCoefficient * state.circuitPlateLoad
+                           + circuitPlateLoadOneMinus * circuitEven;
+
+    float evenDelta = 0.0f;
+    if constexpr (YangActive) {
+        const auto xEven2 = xEven * xEven;
+        const auto hotKnee = std::clamp((state.envelope - kHotKneeStart) * kInvHotKneeSpan, 0.0f, 1.0f);
+        const auto evenPoly = static_cast<float>(adaa_detail::kEvenPoly) * (1.5f * xEven2 + 0.5f * xEven2 * xEven2);
+        const auto evenBaseDirect = [xEven, evenPoly] {
+            return evenPoly + static_cast<float>(adaa_detail::kEvenUpper * adaa_detail::evenUpper(xEven, adaa_detail::kEvenKnee));
+        };
+        const auto evenHotDirect = [xEven, evenPoly] {
+            return evenPoly + static_cast<float>(adaa_detail::kEvenUpper * adaa_detail::evenUpper(xEven, adaa_detail::kEvenKneeHot));
+        };
+        auto evenResidual = 0.0f;
+        if (antialias) [[likely]] {
+            if (yangOn) [[likely]] {
+                const auto base = hotKnee < 1.0f
+                    ? antialiasResidual(adaa.even, xEven, evenBaseDirect, adaa_detail::adaaEvenResidual,
+                                        adaa_detail::adaaEvenAntiderivatives, adaa_detail::fastEvenBaseSecond)
+                    : skipResidual(adaa.even, xEven);
+                const auto hot = hotKnee > 0.0f
+                    ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, adaa_detail::evenHotResidual,
+                                        adaa_detail::evenHotAntiderivatives, adaa_detail::fastEvenHotSecond)
+                    : skipResidual(adaa.evenHot, xEven);
+                evenResidual = base + hotKnee * (hot - base);
+            } else {
+                skipResidual(adaa.even, xEven);
+                skipResidual(adaa.evenHot, xEven);
+            }
+        } else {
+            skipResidual(adaa.even, xEven);
+            skipResidual(adaa.evenHot, xEven);
+            if (yangOn) {
+                const auto base = evenBaseDirect();
+                evenResidual = base + hotKnee * (evenHotDirect() - base);
+            }
+        }
+        if (yangOn) [[likely]] {
+            const auto loadedCircuitEven = state.circuitPlateLoad;
+            const auto circuitEnergy = loadedCircuitEven * loadedCircuitEven;
+            const auto transformerDensity = circuitEnergy * (1.0f - 0.5f * circuitEnergy);
+            evenDelta = evenResidualGain * yangMacro * programWeight * kEvenNormalisation
+                * ((1.0f - kCircuitBlend) * evenResidual
+                   + kCircuitBlend * (circuitEven + 0.8f * transformerDensity));
+        }
+    } else {
+        skipResidual(adaa.even, xEven);
+        skipResidual(adaa.evenHot, xEven);
+    }
+
+    // DC-block each path independently.
+    if constexpr (YinActive)
+        state.dcOdd = dcBlockCoefficient * state.dcOdd + dcBlockOneMinus * oddDelta;
+    else
+        state.dcOdd *= dcBlockCoefficient;
+    if constexpr (YangActive)
+        state.dcEven = dcBlockCoefficient * state.dcEven + dcBlockOneMinus * evenDelta;
+    else
+        state.dcEven *= dcBlockCoefficient;
+
+    const auto blockedOdd = oddDelta - state.dcOdd;
+    const auto blockedEven = evenDelta - state.dcEven;
+
+    state.in2 = state.in1;
+    state.in1 = input;
+
+    constexpr float kResidualGain = 1.8f;
+    return input + kResidualGain * (blockedOdd + blockedEven);
+}
 
 } // namespace yinyeng

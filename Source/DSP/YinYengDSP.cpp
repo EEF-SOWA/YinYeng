@@ -274,6 +274,7 @@ float Processor::LinearSmoother::next() noexcept {
 void Processor::prepare(double newSampleRate, std::size_t) {
     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
+    lowpassOneMinus = 1.0f - lowpassCoefficient;
     const auto driveLp = butterworthLowpass(sampleRate, kHarmonicDriveLowpassHz);
     driveLpB0 = driveLp.b0;
     driveLpB1 = driveLp.b1;
@@ -282,14 +283,23 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     driveLpA2 = driveLp.a2;
     // The output-stage bandwidth limit trims residual hash without dulling the audible band.
     plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kPlateLowpassHz);
+    plateLowpassOneMinus = 1.0f - plateLowpassCoefficient;
     lowResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kLowResidualHz);
+    lowResidualOneMinus = 1.0f - lowResidualCoefficient;
     subResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kSubResidualHz);
+    subResidualOneMinus = 1.0f - subResidualCoefficient;
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
+    envelopeAttackOneMinus = 1.0f - envelopeAttackCoefficient;
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
+    envelopeReleaseOneMinus = 1.0f - envelopeReleaseCoefficient;
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
+    slowEnvelopeAttackOneMinus = 1.0f - slowEnvelopeAttackCoefficient;
     sagCoefficient = onePoleLowpassCoefficient(sampleRate, kSagFollowerCutoffHz);
+    sagOneMinus = 1.0f - sagCoefficient;
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
+    fluxLeakOneMinus = 1.0f - fluxLeakCoefficient;
     fluxBlockCoefficient = envelopeCoefficient(sampleRate, kFluxBlockTimeMs);
+    fluxBlockOneMinus = 1.0f - fluxBlockCoefficient;
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
@@ -308,8 +318,11 @@ void Processor::prepare(double newSampleRate, std::size_t) {
         for (auto& stage : channelStages)
             stage.prepare(sampleRate);
     tapeAttackCoefficient = envelopeCoefficient(sampleRate, kTapeAttackMs);
+    tapeAttackOneMinus = 1.0f - tapeAttackCoefficient;
     tapeReleaseCoefficient = envelopeCoefficient(sampleRate, kTapeReleaseMs);
+    tapeReleaseOneMinus = 1.0f - tapeReleaseCoefficient;
     tapeDampedCoefficient = onePoleLowpassCoefficient(sampleRate, kTapeDampedCutoffHz);
+    tapeDampedOneMinus = 1.0f - tapeDampedCoefficient;
     reset();
 }
 
@@ -416,9 +429,11 @@ Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
     };
 }
 
+template <bool YinActive, bool YangActive>
 inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(float input,
                                                  int channel,
                                                  const SmoothedParameters& smoothed,
+                                                 float invPunishGain,
                                                  float sagGain) noexcept {
     // Input is a drive trim, not a second output fader. Keep the dry branch
     // at the host level so Mix < 1 can blend colour without feeding the dry
@@ -427,120 +442,92 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
     const auto dry = input;
     const auto driven = input * smoothed.inputGain * smoothed.punishGain;
     float wet = dry;
-    // When the harmonic path is disengaged the engine has no drive signal, so
-    // the program tracker keeps running on the driven magnitude instead of
-    // dropping to zero; the linked value stays continuous through a macro ramp.
     float driveMagnitude = std::abs(driven);
-    // With both macros at zero the path is skipped only once its residual has
-    // decayed; skipping at once froze the filters and cut the tail as a step.
     const auto macrosOff = smoothed.yin == 0.0f && smoothed.yang == 0.0f;
     auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
     if (!(macrosOff && shaping.residualAtRest)) {
-
-        shaping.lowpass = lowpassCoefficient * shaping.lowpass + (1.0f - lowpassCoefficient) * driven;
+        shaping.lowpass = lowpassCoefficient * shaping.lowpass + lowpassOneMinus * driven;
         const auto presenceInput = driven - shaping.lowpass * kLowBandGain;
 
         const auto rectified = std::abs(driven);
-        shaping.fastEnvelope = rectified > shaping.fastEnvelope
-            ? envelopeAttackCoefficient * shaping.fastEnvelope + (1.0f - envelopeAttackCoefficient) * rectified
-            : envelopeReleaseCoefficient * shaping.fastEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
-        shaping.slowEnvelope = rectified > shaping.slowEnvelope
-            ? slowEnvelopeAttackCoefficient * shaping.slowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectified
-            : envelopeReleaseCoefficient * shaping.slowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectified;
+        if (rectified > shaping.fastEnvelope)
+            shaping.fastEnvelope = envelopeAttackCoefficient * shaping.fastEnvelope + envelopeAttackOneMinus * rectified;
+        else
+            shaping.fastEnvelope = envelopeReleaseCoefficient * shaping.fastEnvelope + envelopeReleaseOneMinus * rectified;
+        if (rectified > shaping.slowEnvelope)
+            shaping.slowEnvelope = slowEnvelopeAttackCoefficient * shaping.slowEnvelope + slowEnvelopeAttackOneMinus * rectified;
+        else
+            shaping.slowEnvelope = envelopeReleaseCoefficient * shaping.slowEnvelope + envelopeReleaseOneMinus * rectified;
         const auto rectifiedLow = std::abs(shaping.lowpass);
-        shaping.lowEnvelope = rectifiedLow > shaping.lowEnvelope
-            ? slowEnvelopeAttackCoefficient * shaping.lowEnvelope + (1.0f - slowEnvelopeAttackCoefficient) * rectifiedLow
-            : envelopeReleaseCoefficient * shaping.lowEnvelope + (1.0f - envelopeReleaseCoefficient) * rectifiedLow;
+        if (rectifiedLow > shaping.lowEnvelope)
+            shaping.lowEnvelope = slowEnvelopeAttackCoefficient * shaping.lowEnvelope + slowEnvelopeAttackOneMinus * rectifiedLow;
+        else
+            shaping.lowEnvelope = envelopeReleaseCoefficient * shaping.lowEnvelope + envelopeReleaseOneMinus * rectifiedLow;
+
         const auto attack = std::max(0.0f, shaping.fastEnvelope - shaping.slowEnvelope);
         const auto normalizedAttack = std::clamp(
             attack / std::max(shaping.fastEnvelope, 1.0e-4f), 0.0f, 1.0f);
 
-        // Second-order Butterworth (transposed direct-form II). Twice the
-        // stopband slope of the former one-pole keeps more near-Nyquist
-        // energy out of the shapers; the dry path is never filtered.
+        // Second-order Butterworth (transposed direct-form II).
         const auto driveFiltered = driveLpB0 * presenceInput + shaping.driveLpZ1;
         shaping.driveLpZ1 = driveLpB1 * presenceInput
                           - driveLpA1 * driveFiltered + shaping.driveLpZ2;
         shaping.driveLpZ2 = driveLpB2 * presenceInput - driveLpA2 * driveFiltered;
-        const auto shapedInput = driveFiltered
-                               * (1.0f - kAttackAttenuation * normalizedAttack);
-        // Report the magnitude this engine actually sees, so the stereo-linked
-        // value the processor shares back is the same quantity the engine
-        // would have derived from its own input.
+        const auto shapedInput = driveFiltered * (1.0f - kAttackAttenuation * normalizedAttack);
         driveMagnitude = std::abs(shapedInput);
-        // YANG skips the low cut and attack hold: with them its 100% setting moved a kick by only -54 dB.
-        // The low band sits far below the drive lowpass, so it is restored after that filter.
         const auto evenInput = driveFiltered + kLowBandGain * shaping.lowpass;
-        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)].process(shapedInput, evenInput);
+        const auto shapedWet = harmonicEngines[static_cast<std::size_t>(channel)]
+            .processInline<YinActive, YangActive>(shapedInput, evenInput);
         auto residual = shapedWet - shapedInput;
 
-        // Wave 2-b transformer-flux low band. The low band of the driven signal
-        // drives a leaky flux integrator; its saturated remainder is mixed
-        // back into the wet path only. The saturated waveform is DC-blocked
-        // first so no integration drift can reach the output, and digital
-        // silence keeps both flux states at exactly zero.
-        const auto fluxDry = fluxLeakCoefficient * shaping.flux
-                           + (1.0f - fluxLeakCoefficient) * shaping.lowpass;
+        // Wave 2-b transformer-flux low band (yin-gated).
+        const auto fluxDry = fluxLeakCoefficient * shaping.flux + fluxLeakOneMinus * shaping.lowpass;
         shaping.flux = fluxDry;
-        const auto fluxSaturated = kFluxDrive * smoothed.yin
-                                 * (fastTanh(fluxDry) - fluxDry);
-        shaping.fluxDcBlock = fluxBlockCoefficient * shaping.fluxDcBlock
-                            + (1.0f - fluxBlockCoefficient) * fluxSaturated;
-        const auto fluxResidual = fluxSaturated - shaping.fluxDcBlock;
-        if (fluxStageEnabled)
-            residual += fluxResidual;
-        shaping.residualLow = lowResidualCoefficient * shaping.residualLow
-                            + (1.0f - lowResidualCoefficient) * residual;
-        shaping.residualSub = subResidualCoefficient * shaping.residualSub
-                            + (1.0f - subResidualCoefficient) * shaping.residualLow;
+        if constexpr (YinActive) {
+            const auto fluxSaturated = kFluxDrive * smoothed.yin * (fastTanh(fluxDry) - fluxDry);
+            shaping.fluxDcBlock = fluxBlockCoefficient * shaping.fluxDcBlock
+                                + fluxBlockOneMinus * fluxSaturated;
+            if (fluxStageEnabled)
+                residual += fluxSaturated - shaping.fluxDcBlock;
+        } else {
+            shaping.fluxDcBlock *= fluxBlockCoefficient;
+            if (fluxStageEnabled)
+                residual -= shaping.fluxDcBlock;
+        }
+
+        shaping.residualLow = lowResidualCoefficient * shaping.residualLow + lowResidualOneMinus * residual;
+        shaping.residualSub = subResidualCoefficient * shaping.residualSub + subResidualOneMinus * shaping.residualLow;
+        constexpr float kInvBassShareSpan = 1.0f / (kBassShareFull - kBassShareNone);
         const auto bassShare = shaping.lowEnvelope / std::max(shaping.slowEnvelope, 1.0e-9f);
         const auto bassBoost = kLowResidualBoost
-            * std::clamp((bassShare - kBassShareNone) / (kBassShareFull - kBassShareNone), 0.0f, 1.0f);
+            * std::clamp((bassShare - kBassShareNone) * kInvBassShareSpan, 0.0f, 1.0f);
         residual += bassBoost * (shaping.residualLow - shaping.residualSub);
 
-        // Wave 4 analog finish (Parameters::analogFinish; default off skips
-        // both stages entirely, preserving bit-identical legacy
-        // behaviour). Dynamic HF damping uses the shaping envelope, which is
-        // exactly zero on digital silence, so the gated noise also lands at
-        // exactly zero there and the silence contract survives.
-        if (analogFinish) {
-            // Geometric glide of the one-pole coefficient between the open
-            // and damped cutoffs as the program envelope rises.
+        if (analogFinish) [[unlikely]] {
             const auto cutoffMix = std::min(shaping.slowEnvelope * 2.5f, 1.0f);
             const auto dampingCoefficient = finishOpenCoefficient
-                * std::exp(finishCutoffLogRatio * cutoffMix);
+                * fastExp(finishCutoffLogRatio * cutoffMix);
             shaping.finishLowpass = dampingCoefficient * shaping.finishLowpass
                                   + (1.0f - dampingCoefficient) * residual;
             auto damped = shaping.finishLowpass;
-            // Fixed-seed LCG noise, gated by the same envelope: exactly zero
-            // on digital silence, deterministic across renders and hosts.
             const auto noiseGate = std::min(shaping.slowEnvelope * 4.0f, 1.0f);
             auto& rng = shaping.noiseState;
             rng = rng * 1664525u + 1013904223u;
-            damped += (static_cast<float>(rng >> 8) / 8388608.0f - 1.0f)
+            damped += (static_cast<float>(rng >> 8) * (1.0f / 8388608.0f) - 1.0f)
                     * finishNoiseAmplitude * noiseGate;
             residual = damped;
         }
 
-        // Output-stage bandwidth limit. Real plate/transformer chains stop
-        // producing energy far above the audible band, so the generated
-        // residual is rolled off at 18 kHz;
-        // remaining folded hash lands in the same stopband. The dry signal
-        // is untouched and digital silence keeps the state at exactly zero.
         shaping.plateLowpass = plateLowpassCoefficient * shaping.plateLowpass
-                             + (1.0f - plateLowpassCoefficient) * residual;
+                             + plateLowpassOneMinus * residual;
         residual = shaping.plateLowpass;
         shaping.residualAtRest = macrosOff && std::abs(residual) < 1.0e-7f;
 
-        // Power-supply sag attenuates the generated harmonic residual only;
-        // the dry path stays bit-transparent at any level.
         shaping.silentSamples = std::abs(driven) < 1.0e-9f ? shaping.silentSamples + 1 : 0;
         shaping.silenceGain = shaping.silentSamples >= silenceHoldSamples
             ? shaping.silenceGain * silenceFadeCoefficient
             : std::min(1.0f, shaping.silenceGain + silenceRiseStep);
-        const auto saggedResidual = smoothed.punishGain == 1.0f
-            ? sagGain * shaping.silenceGain * residual
-            : sagGain * shaping.silenceGain * residual / smoothed.punishGain;
+        const auto saggedResidual = sagGain * shaping.silenceGain * residual * invPunishGain;
         wet = dry + saggedResidual;
     }
     return ShapedSample{ dry, wet, driveMagnitude };
@@ -550,119 +537,312 @@ void Processor::setStereoComponentTolerance(float factor) noexcept {
     harmonicEngines[1].setComponentTolerance(factor);
 }
 
+void Processor::processIdleSettledLoop(float* left, float* right, std::size_t numSamples,
+                                       bool mono, const SmoothedParameters& smoothed) noexcept {
+    const auto driveScale = smoothed.inputGain * smoothed.punishGain;
+    const auto invPunishGain = 1.0f / smoothed.punishGain;
+    const auto dryMix = 1.0f - smoothed.mix;
+    const auto wetMix = smoothed.mix;
+    const auto outGain = smoothed.outputGain;
+    const auto autoGainOn = parameters.autoGain;
+
+    // Tape is off when this fast path is entered; clear tape envelope and idle states once.
+    tapeEnvelope = 0.0f;
+    for (std::size_t ch = 0; ch < (mono ? 1u : 2u); ++ch) {
+        tapeStages[ch][0].process(0.0f, 0.0f);
+        tapeStages[ch][1].process(0.0f, 0.0f);
+    }
+
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto safeLeft = sanitizedInput(left[index]);
+        const auto safeRight = mono ? safeLeft : sanitizedInput(right[index]);
+        const auto absLeft = std::abs(safeLeft);
+        const auto absRight = mono ? absLeft : std::abs(safeRight);
+        const auto maxAbs = std::max(absLeft, absRight);
+
+        sagEnvelope = sagCoefficient * sagEnvelope + sagOneMinus * maxAbs;
+        (void) yangCompressor.nextGainInline(linkedDriveMagnitude * invPunishGain);
+        linkedDriveMagnitude = maxAbs * driveScale;
+
+        const auto dl = static_cast<double>(safeLeft);
+        const auto dr = static_cast<double>(safeRight);
+        const auto linkedPower = mono ? dl * dl : 0.5 * (dl * dl + dr * dr);
+        levelMatcher.observeEnergyInline(linkedPower, linkedPower);
+        const auto compensation = levelMatcher.processGainInline(autoGainOn);
+
+        // Keep the bypassed tape-damping poles warm even at zero amount.
+        const auto updateTapeLowpass = [this](std::size_t ch, float dry, float wet, float gain,
+                                              float compensationGain) noexcept {
+            auto& state = shapingStates[ch];
+            state.tapeDryLowpass = tapeDampedCoefficient * state.tapeDryLowpass
+                                 + tapeDampedOneMinus * (dry * gain);
+            state.tapeWetLowpass = tapeDampedCoefficient * state.tapeWetLowpass
+                                 + tapeDampedOneMinus * (wet * compensationGain * gain);
+        };
+        updateTapeLowpass(0, safeLeft, safeLeft, outGain, compensation);
+        if (!mono)
+            updateTapeLowpass(1, safeRight, safeRight, outGain, compensation);
+
+        const auto scale = outGain * (dryMix + wetMix * compensation);
+        left[index] = finalSafetyCeiling(safeLeft * scale);
+        if (!mono)
+            right[index] = finalSafetyCeiling(safeRight * scale);
+    }
+}
+
+template <bool YinActive, bool YangActive, bool TapeOn>
+void Processor::processSettledLoop(float* left, float* right, std::size_t numSamples,
+                                   bool mono, const SmoothedParameters& smoothed) noexcept {
+    for (auto& engine : harmonicEngines)
+        engine.setMacros(smoothed.yin, smoothed.yang);
+
+    const auto invPunishGain = 1.0f / smoothed.punishGain;
+    const auto ceilingAmount = std::min(1.0f, kCeilingMacroSlope * std::max(smoothed.yin, smoothed.yang));
+    const auto tapeAmount = TapeOn
+        ? std::clamp((smoothed.outputGain - 1.0f) / (kTapeFullGain - 1.0f), 0.0f, 1.0f)
+        : 0.0f;
+    const auto dryTapeAmount = smoothed.mix == 1.0f ? 0.0f : tapeAmount;
+    const auto wetTapeAmount = smoothed.mix == 0.0f ? 0.0f : tapeAmount;
+    const auto dryMix = 1.0f - smoothed.mix;
+    const auto wetMix = smoothed.mix;
+    const auto outGain = smoothed.outputGain;
+    const auto autoGainOn = parameters.autoGain;
+
+    if constexpr (!TapeOn) {
+        tapeEnvelope = 0.0f;
+        for (std::size_t ch = 0; ch < (mono ? 1u : 2u); ++ch) {
+            tapeStages[ch][0].process(0.0f, 0.0f);
+            tapeStages[ch][1].process(0.0f, 0.0f);
+        }
+    }
+
+    constexpr std::uint64_t kDriftBlockSamples = 64;
+    constexpr double kInvDriftBlock = 1.0 / static_cast<double>(kDriftBlockSamples);
+    const std::size_t activeChannels = mono ? 1u : 2u;
+
+    for (std::size_t index = 0; index < numSamples; ++index) {
+        const auto safeLeftInput = sanitizedInput(left[index]);
+        const auto safeRightInput = mono ? safeLeftInput : sanitizedInput(right[index]);
+        const auto safeLeft = std::abs(safeLeftInput);
+        const auto safeRight = mono ? safeLeft : std::abs(safeRightInput);
+        sagEnvelope = sagCoefficient * sagEnvelope + sagOneMinus * std::max(safeLeft, safeRight);
+        const auto sagGain = 1.0f - 0.15f * std::min(sagEnvelope, 1.0f);
+
+        const auto evenGain = yangCompressor.nextGainInline(linkedDriveMagnitude * invPunishGain);
+        for (std::size_t ch = 0; ch < activeChannels; ++ch) {
+            harmonicEngines[ch].setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
+            harmonicEngines[ch].setEvenResidualGain(evenGain);
+        }
+
+        for (std::size_t ch = 0; ch < activeChannels; ++ch) {
+            auto& engine = harmonicEngines[ch];
+            const auto driftIdx = engine.nextDriftIndex();
+            const auto block = driftIdx >> 6;
+            if (block != driftCacheBlock) [[unlikely]] {
+                const auto start = block << 6;
+                driftCacheStart = HarmonicEngine::evaluateDrift(start, sampleRate);
+                driftCacheStep = (static_cast<double>(HarmonicEngine::evaluateDrift(start + kDriftBlockSamples,
+                                                                                   sampleRate))
+                                  - driftCacheStart) * kInvDriftBlock;
+                driftCacheBlock = block;
+            }
+            const auto offset = static_cast<double>(driftIdx & (kDriftBlockSamples - 1));
+            engine.supplyDrift(driftIdx, static_cast<float>(driftCacheStart + driftCacheStep * offset));
+        }
+
+        const auto leftShaped = shapeChannel<YinActive, YangActive>(safeLeftInput, 0, smoothed, invPunishGain, sagGain);
+        const auto rightShaped = mono
+            ? leftShaped
+            : shapeChannel<YinActive, YangActive>(safeRightInput, 1, smoothed, invPunishGain, sagGain);
+        linkedDriveMagnitude = mono
+            ? leftShaped.driveMagnitude
+            : std::max(leftShaped.driveMagnitude, rightShaped.driveMagnitude);
+
+        const auto dl = static_cast<double>(leftShaped.dry);
+        const auto wl = static_cast<double>(leftShaped.wet);
+        const auto linkedDryPower = mono ? dl * dl : 0.5 * (dl * dl + static_cast<double>(rightShaped.dry) * rightShaped.dry);
+        const auto linkedWetPower = mono ? wl * wl : 0.5 * (wl * wl + static_cast<double>(rightShaped.wet) * rightShaped.wet);
+        levelMatcher.observeEnergyInline(linkedDryPower, linkedWetPower);
+        const auto compensation = levelMatcher.processGainInline(autoGainOn);
+
+        if constexpr (TapeOn) {
+            auto level = std::max(std::abs(leftShaped.dry), std::abs(compensation * leftShaped.wet));
+            if (!mono)
+                level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
+            level *= outGain;
+            if (level > tapeEnvelope)
+                tapeEnvelope = tapeAttackCoefficient * tapeEnvelope + tapeAttackOneMinus * level;
+            else
+                tapeEnvelope = tapeReleaseCoefficient * tapeEnvelope + tapeReleaseOneMinus * level;
+            constexpr float kInvTapeDampingSpan = 1.0f / kTapeDampingSpan;
+            const auto tapeDamping = tapeAmount * kTapeDampingDepth
+                * std::clamp((tapeEnvelope - kTapeDampingKnee) * kInvTapeDampingSpan, 0.0f, 1.0f);
+
+            const auto dampTape = [this, tapeDamping](float value, float& state) noexcept {
+                state = tapeDampedCoefficient * state + tapeDampedOneMinus * value;
+                return tapeDamping == 0.0f ? value : value + tapeDamping * (state - value);
+            };
+            const auto finishCh = [&](const ShapedSample& shaped, std::size_t ch) YINYENG_DSP_FORCE_INLINE noexcept {
+                auto& state = shapingStates[ch];
+                const auto outputDry = dampTape(
+                    tapeStages[ch][0].process(shaped.dry * outGain, dryTapeAmount),
+                    state.tapeDryLowpass);
+                const auto outputWet = dampTape(
+                    tapeStages[ch][1].process(shaped.wet * compensation * outGain, wetTapeAmount),
+                    state.tapeWetLowpass);
+                const auto limitedWet = ceilingAmount == 0.0f
+                    ? outputWet
+                    : outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
+                return finalSafetyCeiling(outputDry * dryMix + limitedWet * wetMix);
+            };
+            left[index] = finishCh(leftShaped, 0);
+            if (!mono)
+                right[index] = finishCh(rightShaped, 1);
+        } else {
+            const auto finishNoTape = [&](const ShapedSample& shaped, std::size_t ch) YINYENG_DSP_FORCE_INLINE noexcept {
+                const auto outputDry = shaped.dry * outGain;
+                const auto outputWet = shaped.wet * compensation * outGain;
+                auto& state = shapingStates[ch];
+                state.tapeDryLowpass = tapeDampedCoefficient * state.tapeDryLowpass
+                                     + tapeDampedOneMinus * outputDry;
+                state.tapeWetLowpass = tapeDampedCoefficient * state.tapeWetLowpass
+                                     + tapeDampedOneMinus * outputWet;
+                const auto limitedWet = ceilingAmount == 0.0f
+                    ? outputWet
+                    : outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
+                return finalSafetyCeiling(outputDry * dryMix + limitedWet * wetMix);
+            };
+            left[index] = finishNoTape(leftShaped, 0);
+            if (!mono)
+                right[index] = finishNoTape(rightShaped, 1);
+        }
+    }
+}
+
 void Processor::processStereo(float* left, float* right, std::size_t numSamples) {
-    if (left == nullptr || right == nullptr || parameters.bypass)
+    if (left == nullptr || right == nullptr || parameters.bypass || numSamples == 0)
         return;
 
     const ScopedFlushDenormals flushDenormals;
 
     const auto mono = left == right;
-    // Once every smoother has settled, the per-sample values are constant for
-    // the whole block; avoid six branchy next() calls on every sample.
     const auto settled = smoothersInitialized && yinSmoother.settled() && yangSmoother.settled()
         && inputGainSmoother.settled() && mixSmoother.settled()
         && outputGainSmoother.settled() && punishSmoother.settled();
-    const auto settledSmoothed = settled ? nextSmoothedParameters() : SmoothedParameters {};
+
+    if (settled) [[likely]] {
+        const auto smoothed = nextSmoothedParameters();
+        const auto yinOn = smoothed.yin > 0.0f;
+        const auto yangOn = smoothed.yang > 0.0f;
+        const auto tapeOn = smoothed.outputGain > 1.0f;
+
+        if (!yinOn && !yangOn) {
+            if (!tapeOn && shapingStates[0].residualAtRest && (mono || shapingStates[1].residualAtRest)) {
+                processIdleSettledLoop(left, right, numSamples, mono, smoothed);
+                return;
+            }
+            if (tapeOn)
+                processSettledLoop<false, false, true>(left, right, numSamples, mono, smoothed);
+            else
+                processSettledLoop<false, false, false>(left, right, numSamples, mono, smoothed);
+            return;
+        }
+        if (tapeOn) {
+            if (yinOn && yangOn)
+                processSettledLoop<true, true, true>(left, right, numSamples, mono, smoothed);
+            else if (yinOn)
+                processSettledLoop<true, false, true>(left, right, numSamples, mono, smoothed);
+            else
+                processSettledLoop<false, true, true>(left, right, numSamples, mono, smoothed);
+        } else {
+            if (yinOn && yangOn)
+                processSettledLoop<true, true, false>(left, right, numSamples, mono, smoothed);
+            else if (yinOn)
+                processSettledLoop<true, false, false>(left, right, numSamples, mono, smoothed);
+            else
+                processSettledLoop<false, true, false>(left, right, numSamples, mono, smoothed);
+        }
+        return;
+    }
+
+    // Ramping block: smoothers change per sample.
+    constexpr std::uint64_t kDriftBlockSamples = 64;
+    constexpr double kInvDriftBlock = 1.0 / static_cast<double>(kDriftBlockSamples);
+    const std::size_t activeChannels = mono ? 1u : 2u;
+
     for (std::size_t index = 0; index < numSamples; ++index) {
-        const auto smoothed = settled ? settledSmoothed : nextSmoothedParameters();
+        const auto smoothed = nextSmoothedParameters();
+        const auto invPunishGain = 1.0f / smoothed.punishGain;
         for (auto& engine : harmonicEngines)
             engine.setMacros(smoothed.yin, smoothed.yang);
 
-        // Stereo-linked power-supply sag envelope. A 120 Hz one-pole follower
-        // (time constant about 1.3 ms) of the input magnitude gently attenuates
-        // the generated harmonic residual at hot levels, reproducing
-        // valve-rectifier compression.
         const auto safeLeftInput = sanitizedInput(left[index]);
         const auto safeRightInput = mono ? safeLeftInput : sanitizedInput(right[index]);
         const auto safeLeft = std::abs(safeLeftInput);
         const auto safeRight = mono ? safeLeft : std::abs(safeRightInput);
-        sagEnvelope = sagCoefficient * sagEnvelope
-                    + (1.0f - sagCoefficient) * std::max(safeLeft, safeRight);
+        sagEnvelope = sagCoefficient * sagEnvelope + sagOneMinus * std::max(safeLeft, safeRight);
         const auto sagGain = 1.0f - 0.15f * std::min(sagEnvelope, 1.0f);
 
-        // Stereo program linkage: both engines receive the same program
-        // magnitude so a level difference between the channels cannot split the
-        // harmonic density between them. The value is the previous sample's
-        // maximum because the drive signal only exists after the shaping
-        // filters have run; one sample of delay is negligible against the
-        // 2-80 ms program envelopes it feeds.
-        // Punish is a fixed colour push, not program level, so the compressor reads the level before it.
-        const auto evenGain = yangCompressor.nextGain(linkedDriveMagnitude / smoothed.punishGain);
-        for (auto& engine : harmonicEngines) {
-            engine.setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
-            engine.setEvenResidualGain(evenGain);
+        const auto evenGain = yangCompressor.nextGainInline(linkedDriveMagnitude * invPunishGain);
+        for (std::size_t ch = 0; ch < activeChannels; ++ch) {
+            harmonicEngines[ch].setLinkedEnvelopeMagnitude(linkedDriveMagnitude);
+            harmonicEngines[ch].setEvenResidualGain(evenGain);
         }
 
-        // Shared thermal-drift evaluation: in stereo both engines count from
-        // the same reset point, so one evaluation feeds both. The 7-19 s
-        // drift is linear to float precision across 64 samples, so the sin
-        // pairs run at the block edges and the samples between interpolate.
-        // Mono runs only engine 0, so the idle engine is not supplied (its
-        // stale index would otherwise evict the cache every sample).
-        constexpr std::uint64_t kDriftBlockSamples = 64;
-        for (std::size_t channel = 0; channel < (mono ? 1u : 2u); ++channel) {
-            auto& engine = harmonicEngines[channel];
-            const auto index = engine.nextDriftIndex();
-            const auto block = index / kDriftBlockSamples;
-            if (block != driftCacheBlock) {
-                const auto start = block * kDriftBlockSamples;
+        for (std::size_t ch = 0; ch < activeChannels; ++ch) {
+            auto& engine = harmonicEngines[ch];
+            const auto driftIdx = engine.nextDriftIndex();
+            const auto block = driftIdx >> 6;
+            if (block != driftCacheBlock) [[unlikely]] {
+                const auto start = block << 6;
                 driftCacheStart = HarmonicEngine::evaluateDrift(start, sampleRate);
                 driftCacheStep = (static_cast<double>(HarmonicEngine::evaluateDrift(start + kDriftBlockSamples,
                                                                                    sampleRate))
-                                  - driftCacheStart)
-                               / static_cast<double>(kDriftBlockSamples);
+                                  - driftCacheStart) * kInvDriftBlock;
                 driftCacheBlock = block;
             }
-            const auto offset = static_cast<double>(index - block * kDriftBlockSamples);
-            engine.supplyDrift(index, static_cast<float>(driftCacheStart + driftCacheStep * offset));
+            const auto offset = static_cast<double>(driftIdx & (kDriftBlockSamples - 1));
+            engine.supplyDrift(driftIdx, static_cast<float>(driftCacheStart + driftCacheStep * offset));
         }
 
-        const auto leftShaped = shapeChannel(safeLeftInput, 0, smoothed, sagGain);
-        const auto rightShaped = mono ? leftShaped : shapeChannel(safeRightInput, 1, smoothed, sagGain);
+        const auto leftShaped = shapeChannel<true, true>(safeLeftInput, 0, smoothed, invPunishGain, sagGain);
+        const auto rightShaped = mono
+            ? leftShaped
+            : shapeChannel<true, true>(safeRightInput, 1, smoothed, invPunishGain, sagGain);
         linkedDriveMagnitude = mono
             ? leftShaped.driveMagnitude
             : std::max(leftShaped.driveMagnitude, rightShaped.driveMagnitude);
 
-        // Link channels by power, not by their summed waveform. Summing first
-        // makes the estimate depend on stereo phase and collapses for an
-        // antiphase signal even though its acoustic energy is unchanged.
-        const auto square = [](float value) noexcept {
-            const auto sample = static_cast<double>(value);
-            return sample * sample;
-        };
-        const auto linkedDryPower = mono
-            ? square(leftShaped.dry)
-            : 0.5 * (square(leftShaped.dry) + square(rightShaped.dry));
-        const auto linkedWetPower = mono
-            ? square(leftShaped.wet)
-            : 0.5 * (square(leftShaped.wet) + square(rightShaped.wet));
-        levelMatcher.observeEnergy(linkedDryPower, linkedWetPower);
-        const auto compensation = levelMatcher.processGain(parameters.autoGain);
+        const auto dl = static_cast<double>(leftShaped.dry);
+        const auto wl = static_cast<double>(leftShaped.wet);
+        const auto linkedDryPower = mono ? dl * dl : 0.5 * (dl * dl + static_cast<double>(rightShaped.dry) * rightShaped.dry);
+        const auto linkedWetPower = mono ? wl * wl : 0.5 * (wl * wl + static_cast<double>(rightShaped.wet) * rightShaped.wet);
+        levelMatcher.observeEnergyInline(linkedDryPower, linkedWetPower);
+        const auto compensation = levelMatcher.processGainInline(parameters.autoGain);
 
         const auto ceilingAmount = std::min(1.0f, kCeilingMacroSlope * std::max(smoothed.yin, smoothed.yang));
         const auto tapeAmount = std::clamp((smoothed.outputGain - 1.0f) / (kTapeFullGain - 1.0f), 0.0f, 1.0f);
         auto tapeDamping = 0.0f;
         if (tapeAmount > 0.0f) {
-            // Linked across channels so the damping cannot shift the stereo image.
             auto level = std::max(std::abs(leftShaped.dry), std::abs(compensation * leftShaped.wet));
             if (!mono)
                 level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
-            level = level * smoothed.outputGain;
-            const auto coefficient = level > tapeEnvelope ? tapeAttackCoefficient : tapeReleaseCoefficient;
-            tapeEnvelope = coefficient * tapeEnvelope + (1.0f - coefficient) * level;
+            level *= smoothed.outputGain;
+            if (level > tapeEnvelope)
+                tapeEnvelope = tapeAttackCoefficient * tapeEnvelope + tapeAttackOneMinus * level;
+            else
+                tapeEnvelope = tapeReleaseCoefficient * tapeEnvelope + tapeReleaseOneMinus * level;
             tapeDamping = tapeAmount * kTapeDampingDepth * std::clamp((tapeEnvelope - kTapeDampingKnee) / kTapeDampingSpan, 0.0f, 1.0f);
         } else {
             tapeEnvelope = 0.0f;
         }
-        // Linear, so it adds HF loss without new aliasing; zero damping returns the tape output exactly.
         const auto dampTape = [this, tapeDamping](float value, float& state) noexcept {
-            state = tapeDampedCoefficient * state + (1.0f - tapeDampedCoefficient) * value;
+            state = tapeDampedCoefficient * state + tapeDampedOneMinus * value;
             return tapeDamping == 0.0f ? value : value + tapeDamping * (state - value);
         };
         const auto finishChannel = [this, smoothed, compensation, ceilingAmount, tapeAmount, &dampTape](
                                        const ShapedSample& shaped, std::size_t channel) YINYENG_DSP_FORCE_INLINE noexcept {
             auto& state = shapingStates[channel];
-            // A branch the mix weights by exactly zero skips its tape; amount 0 also resets it, so it restarts clean.
             const auto dryTapeAmount = smoothed.mix == 1.0f ? 0.0f : tapeAmount;
             const auto wetTapeAmount = smoothed.mix == 0.0f ? 0.0f : tapeAmount;
             const auto compensatedWet = shaped.wet * compensation;
@@ -676,9 +856,6 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
                 ? outputWet
                 : outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
             const auto mixed = outputDry * (1.0f - smoothed.mix) + limitedWet * smoothed.mix;
-            // Only an actually overloaded blend reaches this high-headroom
-            // guard. At Mix=1 it is transparent once the wet colour ceiling is
-            // fully in; at Mix<1 it avoids making dry+wet interaction the main colour.
             return finalSafetyCeiling(mixed);
         };
 
@@ -690,6 +867,11 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
 
 float applyOutputCeiling(float value) noexcept {
     return ceilingWithKnee(value, kBoundaryKneeTop, kBoundaryRange);
+}
+
+void applyOutputCeilingBlock(float* samples, std::size_t numSamples) noexcept {
+    for (std::size_t i = 0; i < numSamples; ++i)
+        samples[i] = ceilingWithKnee(samples[i], kBoundaryKneeTop, kBoundaryRange);
 }
 
 } // namespace yinyeng

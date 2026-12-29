@@ -22,13 +22,6 @@ constexpr double kSlowReleaseMs = 1600.0;
 constexpr double kThresholdMeanSquare = 0.125;
 // 1 - 10^(-4/20): bounded 4 dB depth; 8 dB undid the stereo density link and Eco alias ordering.
 constexpr double kDepth = 0.36904265551980675;
-// 30 dB above threshold the law is saturated; clamping there bounds the hold
-// after a huge spike and keeps x^2 finite.
-constexpr double kDetectorCeiling = 1000.0 * kThresholdMeanSquare;
-// Below these the gain already rounds to exactly 1.0f; flushing keeps the
-// decaying states out of the denormal range.
-constexpr double kMeanSquareFloor = 1.0e-15;
-constexpr double kReductionFloor = 1.0e-9;
 
 double onePoleCoefficient(double sampleRate, double timeMs) noexcept {
     return std::exp(-1.0 / (sampleRate * timeMs * 0.001));
@@ -56,26 +49,7 @@ void YangCompressor::reset() noexcept {
 }
 
 float YangCompressor::nextGain(float detectorInput) noexcept {
-    const auto x = static_cast<double>(detectorInput);
-    // Written so a NaN square takes the ceiling instead of poisoning the state.
-    const auto squared = x * x < kDetectorCeiling ? x * x : kDetectorCeiling;
-    meanSquare = detectorCoefficient * meanSquare + (1.0 - detectorCoefficient) * squared;
-    if (meanSquare < kMeanSquareFloor)
-        meanSquare = 0.0;
-
-    const auto target = targetReduction(meanSquare);
-    const auto fastCoefficient = target > fastReduction ? attackCoefficient : fastReleaseCoefficient;
-    fastReduction = target + fastCoefficient * (fastReduction - target);
-    if (fastReduction < kReductionFloor)
-        fastReduction = 0.0;
-
-    const auto slowCoefficient = fastReduction > slowReduction ? slowChargeCoefficient
-                                                               : slowReleaseCoefficient;
-    slowReduction = fastReduction + slowCoefficient * (slowReduction - fastReduction);
-    if (slowReduction < kReductionFloor)
-        slowReduction = 0.0;
-
-    return currentGain();
+    return nextGainInline(detectorInput);
 }
 
 float YangCompressor::staticGain(float sinePeak) noexcept {

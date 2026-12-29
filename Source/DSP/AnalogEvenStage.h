@@ -11,6 +11,9 @@
 #define YINYENG_ENABLE_WDF 0
 #endif
 
+#include <algorithm>
+#include <cmath>
+
 #if YINYENG_ENABLE_WDF
 #include <chowdsp_wdf/chowdsp_wdf.h>
 #endif
@@ -22,7 +25,7 @@ namespace yinyeng {
 // exp/divide refinement sat on the circuit's sample-to-sample chain (~7% of default CPU) and moved the
 // output by only -66 to -81 dB re signal, harmonic levels within 0.2 dB.
 struct BranchedOmega {
-    static float omega(float x) noexcept {
+    static inline float omega(float x) noexcept {
         using namespace chowdsp::Omega;
         constexpr auto x1 = -3.341459552768620f;
         if (x < x1)
@@ -43,7 +46,37 @@ class AnalogEvenStage {
 public:
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
-    float process(float input) noexcept;
+    inline float process(float input) noexcept {
+#if YINYENG_ENABLE_WDF
+        const auto safeInput = std::abs(input) <= 1.0f
+            ? input
+            : (std::isfinite(input) ? std::copysign(1.0f, input) : 0.0f);
+        // Digital silence must stay bit-silent. The WDF diode's Newton solver
+        // floors at ~1e-9 residual even with a zero-voltage source, so a circuit
+        // at rest short-circuits exact zero instead of leaking a constant
+        // yang-scaled offset into the wet path (measured -2.8e-11 at the output).
+        // After a signal the coupling capacitor still holds ~2.6e-3 of residual
+        // (220k x 10 uF, ~2.2 s), so the circuit keeps running until that charge
+        // is gone; cutting it earlier dropped the offset as an audible step.
+        if (safeInput == 0.0f && atRest)
+            return 0.0f;
+        // A physical single diode is asymmetric, but YANG's public contract is
+        // even-symmetric. Feed the magnitude once: the circuit state advances
+        // once per sample and the transfer stays mathematically even.
+        const auto magnitude = std::abs(safeInput);
+        source.setVoltage(magnitude);
+        diode.incident(inverter.reflected());
+        inverter.incident(diode.reflected());
+        const auto evenResidual = chowdsp::wdft::voltage<float>(diode) - magnitude;
+        atRest = safeInput == 0.0f && std::abs(evenResidual) < 1.0e-7f;
+        if (atRest)
+            return 0.0f;
+        return std::clamp(evenResidual, -1.0f, 1.0f);
+#else
+        static_cast<void>(input);
+        return 0.0f;
+#endif
+    }
 
     // Per-channel circuit-tolerance detune for the YANG path. factor scales
     // the diode saturation current and compensates the source resistance so

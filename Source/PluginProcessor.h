@@ -201,6 +201,7 @@ private:
     int transitionPosition = 0;
     int pendingQuality = -1;
     bool crossfadingQuality = false;
+    bool wetSuspendedByBypass = false;
     std::atomic<int> currentProgram { 0 };
     std::atomic<std::uint64_t> pendingPresetGeneration { 0 };
     std::uint64_t syncedPresetGeneration = 0; // message thread only
