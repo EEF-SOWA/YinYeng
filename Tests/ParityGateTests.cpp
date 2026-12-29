@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -190,12 +191,13 @@ void testSignFlip() {
 
 constexpr int kFundamentalBin = 256; // 375 Hz
 
-std::array<double, 11> harmonicsDb(const yinyeng::Parameters& parameters, float amplitude) {
-    const auto y = render(parameters, sine(kFundamentalBin, amplitude, kWarmup + kWindow));
+std::array<double, 11> harmonicsDb(const yinyeng::Parameters& parameters, float amplitude,
+                                   int fundamentalBin = kFundamentalBin) {
+    const auto y = render(parameters, sine(fundamentalBin, amplitude, kWarmup + kWindow));
     std::array<double, 11> db{}; // index n = harmonic n, dB re h1 (index 0 unused)
-    const double fundamental = binMagnitude(y, kFundamentalBin);
+    const double fundamental = binMagnitude(y, fundamentalBin);
     for (int n = 2; n <= 10; ++n)
-        db[static_cast<std::size_t>(n)] = toDb(binMagnitude(y, n * kFundamentalBin) / fundamental);
+        db[static_cast<std::size_t>(n)] = toDb(binMagnitude(y, n * fundamentalBin) / fundamental);
     db[1] = toDb(fundamental);
     return db;
 }
@@ -210,24 +212,64 @@ int firstViolation(const std::array<double, 11>& db, const std::vector<int>& cha
 
 void testHarmonicDecayOrder() {
     for (const float macro : { 0.25f, 0.5f, 1.0f })
-        for (const float amplitude : { 0.1f, 0.3f, 0.8f }) {
+        for (const float amplitude : { 0.05f, 0.1f, 0.3f, 0.8f }) {
             const auto yin = harmonicsDb(makeParams(macro, 0.0f), amplitude);
             const auto yang = harmonicsDb(makeParams(0.0f, macro), amplitude);
             const int yinBad = firstViolation(yin, { 3, 5, 7, 9 });
-            const int yangBad = firstViolation(yang, { 2, 4, 6 });
+            const int yangBad = firstViolation(yang, { 2, 4, 6, 8, 10 });
             std::cout << "[decay] macro " << macro << " amp " << amplitude << " yin h3/h5/h7/h9 dBc "
                       << yin[3] << " " << yin[5] << " " << yin[7] << " " << yin[9]
                       << (yinBad ? " VIOLATION at h" : " ok") << (yinBad ? std::to_string(yinBad) : "")
-                      << " | yang h2/h4/h6/h8 dBc " << yang[2] << " " << yang[4] << " " << yang[6] << " "
-                      << yang[8] << (yangBad ? " VIOLATION at h" : " ok")
+                      << " | yang h2/h4/h6/h8/h10 dBc " << yang[2] << " " << yang[4] << " " << yang[6] << " "
+                      << yang[8] << " " << yang[10]
+                      << (yangBad ? " VIOLATION at h" : " ok")
                       << (yangBad ? std::to_string(yangBad) : "") << '\n';
             // Every case now: the polynomial residual let h5 pass h3 at amp 0.8, macro >= 0.5 (h3 -29.3 / -22.4,
             // h5 -27.1 / -19.6 dBc); the arctan shaper measures -19.0 / -13.9 against -27.5 / -16.8 there.
             require(yinBad == 0, "YIN harmonics do not decay h3 > h5 > h7 > h9");
-            require(yangBad == 0, "YANG harmonics do not decay h2 > h4 > h6");
+            require(yangBad == 0, "YANG harmonics do not decay h2 > h4 > h6 > h8 > h10");
             if (macro == 0.25f && amplitude == 0.1f)
                 require(yin[3] - yin[5] >= 15.0, "quiet YIN odd rolloff is too shallow");
         }
+}
+
+void testHarmonicRatioBounds() {
+    // YIN odd order mix opens with drive: quiet stays H3-pure, hot brings H5 in.
+    const auto yinNominal = harmonicsDb(makeParams(1.0f, 0.0f), 0.3f);
+    const auto yinHot = harmonicsDb(makeParams(1.0f, 0.0f), 0.8f);
+    const double nominalH5 = yinNominal[5] - yinNominal[3];
+    const double hotH5 = yinHot[5] - yinHot[3];
+    std::cout << "[ratios] yin h5/h3 nominal " << nominalH5 << " dB, hot " << hotH5 << " dB\n";
+    require(nominalH5 <= -20.0, "nominal YIN H5/H3 is too dense");
+    require(hotH5 <= -9.0 && hotH5 >= -14.0, "hot YIN H5/H3 left the target window");
+
+    // YANG upper series tilt at 1 kHz: H8/H2 and H10/H2 fall well below the old shelf.
+    constexpr int kOneKilohertzBin = 683; // 1000.5 Hz
+    const auto yang = harmonicsDb(makeParams(0.0f, 1.0f), 0.4f, kOneKilohertzBin);
+    const double h8 = yang[8] - yang[2];
+    const double h10 = yang[10] - yang[2];
+    std::cout << "[ratios] yang h8/h2 " << h8 << " dB, h10/h2 " << h10 << " dB\n";
+    require(h8 <= -40.0, "YANG H8/H2 upper series is not tilted enough");
+    require(h10 <= -45.0, "YANG H10/H2 upper series is not tilted enough");
+
+    auto tilt = [](float yin, float yangMacro) {
+        const auto db = harmonicsDb(makeParams(yin, yangMacro), 0.4f, kOneKilohertzBin);
+        auto energy = [&](std::initializer_list<int> orders) {
+            double sum = 0.0;
+            for (int order : orders) {
+                const double amplitude = std::pow(10.0, db[static_cast<std::size_t>(order)] / 20.0);
+                sum += amplitude * amplitude;
+            }
+            return 10.0 * std::log10(sum);
+        };
+        return energy({ 3, 5, 7, 9 }) - energy({ 2, 4, 6, 8, 10 });
+    };
+    const double centerTilt = tilt(0.5f, 0.5f);
+    const double leanTilt = tilt(0.7f, 0.5f);
+    std::cout << "[ratios] both 0.5/0.5 odd-even " << centerTilt << " dB, 0.7/0.5 "
+              << leanTilt << " dB\n";
+    require(std::abs(centerTilt) <= 3.0, "center YIN/YANG balance left the 3 dB window");
+    require(leanTilt - centerTilt >= 3.0, "YIN/YANG balance tilt is not monotonic with the macros");
 }
 
 // ---- 4) weighted distortion metrics (printed, finite-checked only) ---------
@@ -294,6 +336,7 @@ int main() {
     testTwoToneParity();
     testSignFlip();
     testHarmonicDecayOrder();
+    testHarmonicRatioBounds();
     testWeightedMetrics();
     std::cout << "ParityGateTests passed\n";
     return EXIT_SUCCESS;

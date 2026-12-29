@@ -111,6 +111,7 @@ private:
         float envPower1 = 0.0f;
         float envPower2 = 0.0f;
         float oddPowerEnv = 0.0f;
+        float evenHotLowpass = 0.0f;
         float oddFundCal = 1.0f;
         float in1 = 0.0f;
         float in2 = 0.0f;
@@ -141,6 +142,7 @@ private:
     float circuitPlateLoadCoefficient = 0.0f;
     float circuitGridAttackCoefficient = 0.0f;
     float circuitGridReleaseCoefficient = 0.0f;
+    float evenHotLowpassCoefficient = 0.0f;
 
     struct AdaaState {
         float lastInput = 0.0f;
@@ -598,7 +600,8 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
         const auto evenHotDirect = [xEven, evenPoly] {
             return evenPoly + static_cast<float>(adaa_detail::kEvenUpper * adaa_detail::evenUpper(xEven, adaa_detail::kEvenKneeHot));
         };
-        auto evenResidual = 0.0f;
+        auto evenBase = 0.0f;
+        auto hotResidual = 0.0f;
         if (antialias) [[likely]] {
             if (yangOn) [[likely]] {
                 const auto evenResidualFn = [](double t) noexcept {
@@ -613,15 +616,14 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
                 const auto evenHotAntiderivativesFn = [](double t) noexcept {
                     return adaa_detail::adaaEvenAntiderivatives(t, adaa_detail::kEvenKneeHot);
                 };
-                const auto base = hotKnee < 1.0f
+                evenBase = hotKnee < 1.0f
                     ? antialiasResidual(adaa.even, xEven, evenBaseDirect, evenResidualFn,
                                         evenAntiderivativesFn, adaa_detail::fastEvenBaseSecond)
                     : skipResidual(adaa.even, xEven);
-                const auto hot = hotKnee > 0.0f
+                hotResidual = hotKnee > 0.0f
                     ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, evenHotResidualFn,
                                         evenHotAntiderivativesFn, adaa_detail::fastEvenHotSecond)
                     : skipResidual(adaa.evenHot, xEven);
-                evenResidual = base + hotKnee * (hot - base);
             } else {
                 skipResidual(adaa.even, xEven);
                 skipResidual(adaa.evenHot, xEven);
@@ -630,10 +632,15 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
             skipResidual(adaa.even, xEven);
             skipResidual(adaa.evenHot, xEven);
             if (yangOn) {
-                const auto base = evenBaseDirect();
-                evenResidual = base + hotKnee * (evenHotDirect() - base);
+                evenBase = evenBaseDirect();
+                hotResidual = evenHotDirect();
             }
         }
+        // Tilt the hot-knee residual so the upper even series rolls off instead of
+        // shelving out to H22; the smoother base knee stays untouched.
+        state.evenHotLowpass = hotResidual
+            + evenHotLowpassCoefficient * (state.evenHotLowpass - hotResidual);
+        const auto evenResidual = evenBase + hotKnee * (state.evenHotLowpass - evenBase);
         if (yangOn) [[likely]] {
             const auto loadedCircuitEven = state.circuitPlateLoad;
             const auto circuitEnergy = loadedCircuitEven * loadedCircuitEven;
@@ -645,6 +652,7 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     } else {
         skipResidual(adaa.even, xEven);
         skipResidual(adaa.evenHot, xEven);
+        state.evenHotLowpass *= evenHotLowpassCoefficient;
     }
 
     // DC-block each path independently.

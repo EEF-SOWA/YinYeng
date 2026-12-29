@@ -10,7 +10,7 @@ namespace yinyeng::adaa_detail {
 inline constexpr double kEvenUpper = 0.25;
 inline constexpr double kEvenPoly = 0.7;
 inline constexpr double kEvenKnee = 0.08;
-inline constexpr double kEvenKneeHot = 0.02;
+inline constexpr double kEvenKneeHot = 0.04;
 
 struct AntiderivativePair {
     double first;

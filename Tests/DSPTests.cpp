@@ -2303,7 +2303,8 @@ void testYangCarriesAnUpperEvenSeries() {
 
 // The YANG knee follows the program envelope: quiet input keeps the 0.08 knee's level law (H2 at
 // macro 0.5, -36 dBFS measured -52.9 dBc with the fixed 0.08 knee, -45 with a fixed 0.02 knee) while
-// a -18 dBFS tone still reaches the 0.02 knee's upper series.
+// a -18 dBFS tone still reaches the 0.04 knee's upper series. The upper series is tilted after H6,
+// so H14 sits about 3 dB lower than the untilted hot knee (-82.7 dBc at -18 dBFS).
 void testYangKneeFollowsTheProgram() {
     constexpr float sampleRateHz = 48000.0f;
     constexpr float toneHz = 220.0f;
@@ -2322,7 +2323,7 @@ void testYangKneeFollowsTheProgram() {
     const auto hotH14 = relativeDb(1.0f, 0.125f, 14.0f);
     std::cout << "  yang knee: quiet H2=" << quietH2 << " dBc, -18 dBFS H14=" << hotH14 << " dBc\n";
     require(quietH2 < -51.0f, "quiet YANG lost its level law to the hot knee");
-    require(hotH14 > -80.0f, "YANG at -18 dBFS lost the hot knee's upper series");
+    require(hotH14 > -85.0f, "YANG at -18 dBFS lost the hot knee's upper series");
 }
 
 // The hot-knee weight moves every sample under a level ramp. Each knee keeps its own ADAA history, so
