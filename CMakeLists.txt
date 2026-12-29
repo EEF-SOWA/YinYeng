@@ -372,6 +372,7 @@ if(YINYENG_BUILD_PLUGIN)
         Source/UI/LookAndFeel.cpp
         Source/UI/Meter.cpp
         Source/UI/Palette.cpp
+        Source/UI/PresetBrowser.cpp
         Source/UI/VectorDrawing.cpp
     )
     target_include_directories(YinYeng PRIVATE Source)

@@ -5,6 +5,7 @@
 #include "UI/EditorLayout.h"
 #include "UI/LookAndFeel.h"
 #include "UI/Meter.h"
+#include "UI/PresetBrowser.h"
 
 #include <array>
 #include <memory>
@@ -46,12 +47,7 @@ private:
     void bindMacroTextBoxes();
     void showMacroReadout(int macroIndex);
     void updateMacroReadouts(bool advanceFade);
-    void buildPresetBrowser();
     void buildSkinSelector();
-    void refreshPresetSelection();
-    void syncUserPresetList();
-    void promptSaveUserPreset();
-    void saveUserPresetAs(const juce::String& name);
     void applySkinFromSelector();
     juce::String balanceText() const;
     void repaintEmblem();
@@ -73,6 +69,7 @@ private:
     juce::ToggleButton analogFinish;
     juce::ComboBox presetBrowser;
     juce::TextButton savePreset { "SAVE" };
+    yinyeng::ui::PresetBrowser presetBrowserController;
     juce::ComboBox skinSelector;
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
@@ -99,21 +96,9 @@ private:
     std::unique_ptr<ButtonAttachment> punishAttachment;
 
     yinyeng::ui::EditorLayout layout;
-    juce::StringArray userPresetNames;
-    int presetItemCount = 0;
-    // Program the browser is showing, or userPresetSentinel while a user
-    // preset is the selected entry. The refresh timer only syncs the browser
-    // when this no longer matches the processor's factory index.
-    int lastProgram = -1;
-    // Lets the timer notice a state restore or save that changed the user list.
-    std::uint32_t seenUserPresetGeneration = 0;
-    // Factory recall generation captured when a user preset took over the browser.
-    std::uint32_t sentinelFactoryGeneration = 0;
     std::array<int, 2> macroReadoutFrames { 0, 0 };
     static constexpr int readoutHoldFrames = 18;
     static constexpr int readoutFadeFrames = 8;
-    static constexpr int userPresetSentinel = -2;
-    static constexpr int userPresetIdBase = 1000;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)
 };

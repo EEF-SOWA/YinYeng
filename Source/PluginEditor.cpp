@@ -23,7 +23,8 @@ juce::Label* sliderTextBox(juce::Slider& slider) noexcept {
 
 //==============================================================================
 YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& p)
-    : juce::AudioProcessorEditor(&p), processor(p) {
+    : juce::AudioProcessorEditor(&p), processor(p),
+      presetBrowserController(p, *this, presetBrowser, savePreset) {
     setLookAndFeel(&lookAndFeel);
     tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 520);
 
@@ -34,7 +35,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     bindParameters();
     configureValueFormatting();
     connectCallbacks();
-    refreshPresetSelection();
+    presetBrowserController.refreshSelection();
 
     setResizable(true, true);
     setResizeLimits(820, 560, 1180, 760);
@@ -88,8 +89,7 @@ void YinYengAudioProcessorEditor::configureControls() {
     presetBrowser.setWantsKeyboardFocus(true);
     presetBrowser.setTextWhenNothingSelected("SELECT PRESET");
     addAndMakeVisible(presetBrowser);
-    buildPresetBrowser();
-    seenUserPresetGeneration = processor.getUserPresetListGeneration();
+    presetBrowserController.initialise();
 
     savePreset.setComponentID("savePreset");
     savePreset.setTitle("Save user preset");
@@ -243,29 +243,7 @@ void YinYengAudioProcessorEditor::connectCallbacks() {
     yangMacro.onDragStart = [this] { showMacroReadout(1); };
     yangMacro.onDragEnd   = [this] { showMacroReadout(1); };
 
-    presetBrowser.onChange = [this] {
-        const auto selectedId = presetBrowser.getSelectedId();
-        if (selectedId >= userPresetIdBase) {
-            const auto userIndex = selectedId - userPresetIdBase;
-            if (userIndex < userPresetNames.size()
-                && processor.loadUserPreset(userPresetNames[userIndex])) {
-                // The browser now follows the user entry, not the stale factory
-                // index. It is updated to a sentinel (not left at the previous
-                // program) so the refresh timer sees no mismatch and leaves the
-                // user selection alone, and so a later factory pick is not
-                // skipped as "already selected".
-                sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
-                lastProgram = userPresetSentinel;
-            }
-            return;
-        }
-        const auto index = selectedId - 1;
-        if (index >= 0 && index < processor.getNumPrograms() && index != lastProgram) {
-            lastProgram = index;
-            processor.setCurrentProgram(index);
-        }
-    };
-    savePreset.onClick = [this] { promptSaveUserPreset(); };
+    presetBrowserController.connect();
     skinSelector.onChange = [this] { applySkinFromSelector(); };
 }
 
@@ -377,31 +355,6 @@ void YinYengAudioProcessorEditor::repaintEmblem() {
         repaint(area);
 }
 
-void YinYengAudioProcessorEditor::buildPresetBrowser() {
-    presetBrowser.clear(juce::dontSendNotification);
-    const auto presets = yinyeng::presets::all();
-    auto lastCategory = static_cast<int>(-1);
-    presetItemCount = 0;
-    for (std::size_t i = 0; i < presets.size(); ++i) {
-        const auto category = static_cast<int>(presets[i].category);
-        if (category != lastCategory) {
-            lastCategory = category;
-            const char* headings[] = { "VOCAL", "DRUM", "BUS", "INSTRUMENT", "CREATIVE" };
-            const auto index = juce::jlimit(0, 4, category);
-            presetBrowser.addSectionHeading(headings[index]);
-        }
-        presetBrowser.addItem(processor.getProgramName(static_cast<int>(i)), static_cast<int>(i) + 1);
-        ++presetItemCount;
-    }
-
-    userPresetNames = processor.listUserPresets();
-    if (!userPresetNames.isEmpty()) {
-        presetBrowser.addSectionHeading("USER");
-        for (int i = 0; i < userPresetNames.size(); ++i)
-            presetBrowser.addItem(userPresetNames[i], userPresetIdBase + i);
-    }
-}
-
 void YinYengAudioProcessorEditor::buildSkinSelector() {
     skinSelector.clear(juce::dontSendNotification);
     skinSelector.addItemList({ "KILN PAPER", "YIN YANG", "CRYO MAGMA", "LACQUER" }, 1);
@@ -430,91 +383,8 @@ void YinYengAudioProcessorEditor::applySkinFromSelector() {
         child->repaint();
 }
 
-void YinYengAudioProcessorEditor::refreshPresetSelection() {
-    // While a user preset owns the browser, stay put — unless the host changed
-    // the factory program, in which case the new program wins and the sentinel
-    // must be released so later ticks can track further changes.
-    if (lastProgram == userPresetSentinel) {
-        if (processor.getFactoryPresetGeneration() == sentinelFactoryGeneration)
-            return;
-        lastProgram = -1;
-    }
-    const auto program = processor.getCurrentProgram();
-    // Nothing factory-applied yet: show no selection so the first pick applies.
-    if (!processor.isFactoryPresetApplied()) {
-        lastProgram = -1;
-        presetBrowser.setSelectedId(0, juce::dontSendNotification);
-        return;
-    }
-    if (program == lastProgram)
-        return;
-    lastProgram = program;
-    if (program >= 0 && program < presetItemCount)
-        presetBrowser.setSelectedId(program + 1, juce::dontSendNotification);
-}
-
-void YinYengAudioProcessorEditor::syncUserPresetList() {
-    const auto selectedName = presetBrowser.getText();
-    const auto userOwned = lastProgram == userPresetSentinel;
-    buildPresetBrowser();
-    const auto userIndex = userPresetNames.indexOf(selectedName);
-    if (userOwned && userIndex >= 0)
-        presetBrowser.setSelectedId(userPresetIdBase + userIndex, juce::dontSendNotification);
-    else
-        lastProgram = -1;
-    refreshPresetSelection();
-}
-
-void YinYengAudioProcessorEditor::saveUserPresetAs(const juce::String& name) {
-    processor.saveUserPreset(name);
-    buildPresetBrowser();
-    seenUserPresetGeneration = processor.getUserPresetListGeneration();
-    // The new save becomes the browser's current entry, exactly like the
-    // onChange path: park the factory index on the sentinel so the
-    // refresh timer does not snap back to the stale factory entry.
-    sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
-    lastProgram = userPresetSentinel;
-    const auto userIndex = userPresetNames.indexOf(name);
-    if (userIndex >= 0)
-        presetBrowser.setSelectedId(userPresetIdBase + userIndex, juce::dontSendNotification);
-}
-
-void YinYengAudioProcessorEditor::promptSaveUserPreset() {
-    auto* dialog = new juce::AlertWindow("Save user preset",
-                                         "Store the current settings as a user preset.",
-                                         juce::MessageBoxIconType::NoIcon, this);
-    dialog->addTextEditor("presetName", "", "Preset name:");
-    dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safeEditor = juce::Component::SafePointer<YinYengAudioProcessorEditor>(this),
-         safeDialog = juce::Component::SafePointer<juce::AlertWindow>(dialog)](int result) {
-            if (result == 0 || safeEditor == nullptr || safeDialog == nullptr)
-                return;
-            const auto name = safeDialog->getTextEditorContents("presetName").trim();
-            if (name.isEmpty())
-                return;
-            if (!safeEditor->processor.listUserPresets().contains(name)) {
-                safeEditor->saveUserPresetAs(name);
-                return;
-            }
-            juce::AlertWindow::showOkCancelBox(
-                juce::MessageBoxIconType::WarningIcon, "Overwrite user preset",
-                "A user preset named \"" + name + "\" already exists. Overwrite it?",
-                "Overwrite", "Cancel", safeEditor,
-                juce::ModalCallbackFunction::create(
-                    [safeEditor, name](int overwrite) {
-                        if (overwrite != 0 && safeEditor != nullptr)
-                            safeEditor->saveUserPresetAs(name);
-                    }));
-        }), true);
-}
-
 void YinYengAudioProcessorEditor::timerCallback() {
-    if (processor.getUserPresetListGeneration() != seenUserPresetGeneration) {
-        seenUserPresetGeneration = processor.getUserPresetListGeneration();
-        syncUserPresetList();
-    }
+    presetBrowserController.syncUserPresetListIfNeeded();
     inputMeter.setLevel(processor.getInputPeak());
     outputMeter.setLevel(processor.getOutputPeak());
 
@@ -541,7 +411,7 @@ void YinYengAudioProcessorEditor::timerCallback() {
     compensationReadout.setText(juce::String("MATCH ") + (safe >= 0.0f ? "+" : "")
                                     + juce::String(safe, 1) + " dB",
                                 juce::dontSendNotification);
-    refreshPresetSelection();
+    presetBrowserController.refreshSelection();
     updateMacroReadouts(true);
     syncLinkedYang();
 }

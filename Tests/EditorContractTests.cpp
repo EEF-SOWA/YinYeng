@@ -15,7 +15,9 @@
 
 struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
-    static void saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) { editor.saveUserPresetAs(name); }
+    static void saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) {
+        editor.presetBrowserController.saveAs(name);
+    }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.layout.captions; }
     static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stageArea; }
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
