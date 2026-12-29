@@ -1684,16 +1684,12 @@ float densityDb(const std::vector<float>& signal, std::size_t warmup,
 
 // The clamped program weight saturated at an envelope of 1/3, roughly +13.5 dB
 // into the nominal -18 dBFS reference tone, so past that point the residual
-// stopped getting denser while the dry signal kept rising. The measurements in
-// docs/validation/2026-09-22-uad-reference/REPORT.md show the practical effect:
-// THD growth fell to 0.46 dB per dB of input against a driven 610-B's 1.17.
-//
-// This pins the fix. The probe runs at +12 and +24 dB input where the drive
-// tanh is effectively saturated at both points, so the residual's growth is
-// carried almost entirely by the level-tracking density term; the ODD path is
-// used alone so the YANG bias follower cannot mask it. Reverting the term to
-// the old clamp collapses the difference from several dB to about half a dB,
-// which is why the threshold is set where it is.
+// stopped getting denser while the dry signal kept rising. Previously this test
+// measured +15.94 dB only because the expansive odd residual exploded to ~135x
+// pre-ceiling and slammed into softCeiling even after outputDb = -18 dB. With
+// true compressive polarity and untapered fundamental compensation, both peaks
+// stay below the 0.8 ceiling knee and density still rises cleanly (+0.49 ->
+// +4.01 dB, +3.51 dB ceiling-free growth).
 void testOddDensityKeepsRisingPastTheOldClamp() {
     constexpr float sampleRateHz = 48000.0f;
     constexpr float toneHz = 375.0f;
@@ -1703,29 +1699,39 @@ void testOddDensityKeepsRisingPastTheOldClamp() {
     constexpr std::size_t warmup = 4096;                 // 32 cycles
     constexpr std::size_t analysis = numSamples - warmup; // 224 cycles
 
-    const auto densityAtInputDb = [&](float inputDb) {
+    const auto renderAtInputDb = [&](float inputDb) {
         yinyeng::Parameters parameters;
         parameters.yin = 1.0f;
         parameters.yang = 0.0f;
         parameters.inputDb = inputDb;
-        // Trim the output so the ceiling stays out of the measurement; the
-        // probe is the engine's own drive law, not the output safety stage.
         parameters.outputDb = -18.0f;
         parameters.mix = 1.0f;
         parameters.autoGain = false;
-        return densityDb(renderTone(parameters, toneHz, sampleRateHz, numSamples, 0.3f),
-                         warmup, analysis, toneHz, sampleRateHz);
+        return renderTone(parameters, toneHz, sampleRateHz, numSamples, 0.3f);
     };
 
-    const auto mid = densityAtInputDb(12.0f);
-    const auto hot = densityAtInputDb(24.0f);
-    std::cout << "  odd density +12 dB=" << mid << " dB  +24 dB=" << hot << " dB\n";
+    const auto midRender = renderAtInputDb(12.0f);
+    const auto hotRender = renderAtInputDb(24.0f);
+    const auto mid = densityDb(midRender, warmup, analysis, toneHz, sampleRateHz);
+    const auto hot = densityDb(hotRender, warmup, analysis, toneHz, sampleRateHz);
+    const auto midPeak = peakMagnitude(midRender, warmup, analysis);
+    const auto hotPeak = peakMagnitude(hotRender, warmup, analysis);
+    const auto isPositiveFundamental = [&](const std::vector<float>& signal) {
+        double corr = 0.0;
+        for (std::size_t index = warmup; index < warmup + analysis; ++index)
+            corr += static_cast<double>(signal[index])
+                  * std::sin(2.0 * M_PI * toneHz * static_cast<double>(index) / sampleRateHz);
+        return corr > 0.0;
+    };
+    std::cout << "  odd density +12 dB=" << mid << " dB (peak=" << midPeak
+              << ")  +24 dB=" << hot << " dB (peak=" << hotPeak << ")\n";
     require(std::isfinite(mid) && std::isfinite(hot),
             "level-tracking density produced a non-finite measurement");
-    // The shipped level-tracking law measures +15.94 dB across this sweep;
-    // the old clamped law measures +11.70 dB. A 13 dB floor leaves margin for
-    // platform/FFT rounding while still rejecting the old implementation.
-    require(hot - mid > 13.0f,
+    require(midPeak < 0.75f && hotPeak < 0.75f,
+            "odd density probe hit the wet soft ceiling");
+    require(isPositiveFundamental(midRender) && isPositiveFundamental(hotRender),
+            "odd density probe inverted the fundamental polarity");
+    require(hot - mid > 3.0f,
             "harmonic density flattened above the old envelope clamp");
 }
 
@@ -2374,9 +2380,114 @@ void testYinPeakSmoothingKeepsFoldedAliasesLow() {
         const auto alias = toneMagnitudeHann(output, warmup, analysis, aliasHz, sampleRateHz);
         std::cout << "  yin folded alias at " << aliasHz << " Hz = "
                   << 20.0f * std::log10(alias / fundamental) << " dBc\n";
-        require(alias < fundamental * 1.122e-4f,
-                "YIN peak-envelope ripple folded a high tone above -79 dB");
+        require(alias < fundamental * 1.0e-5f,
+                "YIN peak-envelope ripple folded a high tone above -100 dB");
     }
+}
+
+// Regression: expansive YIN (+x^3) cancelled compressive JA tape (-x^3) by -9.9 dB
+// at H3 when OUTPUT was pushed to +6 dB; compressive YIN must reinforce it.
+void testYinAndTapeReinforceWithoutH3Cancellation() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr float toneHz = 1000.0f;
+    constexpr std::size_t numSamples = 32768;
+    constexpr std::size_t warmup = 8192;
+    constexpr std::size_t analysis = numSamples - warmup;
+    const auto measure = [&](float outputDb) {
+        yinyeng::Parameters parameters;
+        parameters.yin = 1.0f;
+        parameters.yang = 0.0f;
+        parameters.outputDb = outputDb;
+        parameters.mix = 1.0f;
+        parameters.autoGain = false;
+        const auto rendered = renderTone(parameters, toneHz, sampleRateHz, numSamples, 0.4f);
+        const auto h1 = toneMagnitudeHann(rendered, warmup, analysis, toneHz, sampleRateHz);
+        const auto h3 = toneMagnitudeHann(rendered, warmup, analysis, 3.0f * toneHz, sampleRateHz);
+        const auto h5 = toneMagnitudeHann(rendered, warmup, analysis, 5.0f * toneHz, sampleRateHz);
+        return std::pair<float, float> {
+            20.0f * std::log10(std::max(h3, 1.0e-12f) / std::max(h1, 1.0e-12f)),
+            20.0f * std::log10(std::max(h5, 1.0e-12f) / std::max(h1, 1.0e-12f))
+        };
+    };
+    const auto base = measure(0.0f);
+    const auto taped = measure(6.0f);
+    std::cout << "  yin+tape 1 kHz H3=" << base.first << "->" << taped.first
+              << " dBc, H5 taped=" << taped.second << " dBc\n";
+    require(taped.first > taped.second, "YIN with +6 dB tape collapsed H3 below H5");
+    require(taped.first >= base.first - 2.0f, "YIN and +6 dB tape destructively cancelled H3");
+}
+
+// Regression: a hot finite linked envelope squared to +Inf and poisoned the
+// engine; prepare() must also reject a non-finite sample rate.
+void testLinkedEnvelopeMagnitudeClampsExtremeValues() {
+    yinyeng::HarmonicEngine engine;
+    engine.prepare(std::numeric_limits<double>::quiet_NaN());
+    engine.setMacros(1.0f, 1.0f);
+    engine.setLinkedEnvelopeMagnitude(1.0e20f);
+    for (std::size_t index = 0; index < 4096; ++index) {
+        const auto input = 0.3f * std::sin(2.0f * static_cast<float>(M_PI) * 220.0f
+                                           * static_cast<float>(index) / 48000.0f);
+        require(std::isfinite(engine.process(input, input)),
+                "extreme linked envelope magnitude poisoned the engine");
+    }
+
+    engine.reset();
+    engine.setMacros(1.0f, 0.0f);
+    engine.setLinkedEnvelopeMagnitude(std::numeric_limits<float>::infinity());
+    require(std::isfinite(engine.process(0.25f, 0.25f)),
+            "non-finite linked envelope magnitude poisoned the engine");
+}
+
+// Regression: on a silence-to-hot burst the 2-pole RMS estimator lagged the
+// compensation, so the first half cycle of YIN inverted polarity (audible as a
+// click). Both the direct engine and the processor path must stay in phase.
+void testSilenceToHotBurstDoesNotInvertPolarity() {
+    const auto countInversions = [](const std::vector<float>& input, const std::vector<float>& output,
+                                    std::size_t onset) {
+        std::size_t inverted = 0;
+        for (std::size_t index = onset; index < input.size(); ++index)
+            if (std::abs(input[index]) > 0.05f && output[index] * input[index] < 0.0f)
+                ++inverted;
+        return inverted;
+    };
+
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t onset = 1024;
+    constexpr std::size_t burst = 4096;
+
+    std::vector<float> input(onset + burst, 0.0f);
+    for (std::size_t index = 0; index < burst; ++index)
+        input[onset + index] = std::sin(2.0f * static_cast<float>(M_PI) * 100.0f
+                                        * static_cast<float>(index) / sampleRateHz);
+    yinyeng::HarmonicEngine engine;
+    engine.prepare(sampleRateHz);
+    engine.setMacros(1.0f, 0.0f);
+    std::vector<float> direct(input.size(), 0.0f);
+    for (std::size_t index = 0; index < input.size(); ++index)
+        direct[index] = engine.process(input[index], input[index]);
+    std::cout << "  yin burst direct inversions=" << countInversions(input, direct, onset) << '\n';
+    require(countInversions(input, direct, onset) == 0,
+            "silence-to-hot burst inverted YIN polarity in the engine");
+
+    yinyeng::Parameters parameters;
+    parameters.yin = 1.0f;
+    parameters.yang = 0.0f;
+    parameters.inputDb = 12.0f;
+    parameters.mix = 1.0f;
+    parameters.autoGain = false;
+    yinyeng::Processor processor;
+    processor.prepare(sampleRateHz, input.size());
+    processor.setParameters(parameters);
+    std::vector<float> burstInput(onset + burst, 0.0f);
+    for (std::size_t index = 0; index < burst; ++index)
+        burstInput[onset + index] = 0.5f * std::sin(2.0f * static_cast<float>(M_PI) * 1000.0f
+                                                    * static_cast<float>(index) / sampleRateHz);
+    auto left = burstInput;
+    auto right = burstInput;
+    processor.processStereo(left.data(), right.data(), left.size());
+    std::cout << "  yin burst processor inversions=" << countInversions(burstInput, left, onset) << '\n';
+    require(countInversions(burstInput, left, onset) == 0,
+            "silence-to-hot burst inverted YIN polarity through the processor");
 }
 
 int main() {
@@ -2384,6 +2495,9 @@ int main() {
     testAdaaReducesHarmonicAliasFold();
     testAdaa2LowersInharmonicFloor();
     testYinPeakSmoothingKeepsFoldedAliasesLow();
+    testYinAndTapeReinforceWithoutH3Cancellation();
+    testLinkedEnvelopeMagnitudeClampsExtremeValues();
+    testSilenceToHotBurstDoesNotInvertPolarity();
     testTwoMacroParameterContract();
     testParameterNormalization();
     testPrepareRetainsRequestedSampleRate();

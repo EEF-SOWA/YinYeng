@@ -63,7 +63,9 @@ public:
         // A physical single diode is asymmetric, but YANG's public contract is
         // even-symmetric. Feed the magnitude once: the circuit state advances
         // once per sample and the transfer stays mathematically even.
-        const auto magnitude = std::abs(safeInput);
+        // Smooth |x| removes the C0 kink at zero while preserving exact even symmetry and exact zero at silence.
+        constexpr float kSmoothEps = 0.05f;
+        const auto magnitude = std::sqrt(safeInput * safeInput + kSmoothEps * kSmoothEps) - kSmoothEps;
         source.setVoltage(magnitude);
         diode.incident(inverter.reflected());
         inverter.incident(diode.reflected());

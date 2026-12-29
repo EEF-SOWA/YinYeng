@@ -61,7 +61,7 @@ public:
     // Stereo program linkage. A negative value restores per-channel behaviour.
     void setLinkedEnvelopeMagnitude(float magnitude) noexcept {
         linkedEnvelopeMagnitude = std::isfinite(magnitude) && magnitude >= 0.0f
-            ? magnitude
+            ? std::min(magnitude, 1.0e6f)
             : -1.0f;
     }
 
@@ -104,8 +104,12 @@ private:
         float circuitCoupling = 0.0f;
         float circuitGridCharge = 0.0f;
         float circuitPlateLoad = 0.0f;
-        float inputPeakEnv = 0.0f;
-        float inputPeakSmooth = 0.0f;
+        float inputPower1 = 0.0f;
+        float inputPower2 = 0.0f;
+        float slowPower = 0.0f;
+        float transientPeak = 0.0f;
+        float envPower1 = 0.0f;
+        float envPower2 = 0.0f;
         float oddPowerEnv = 0.0f;
         float oddFundCal = 1.0f;
         float in1 = 0.0f;
@@ -126,7 +130,11 @@ private:
     float biasReleaseCoefficient = 0.0f;
     float biasGlideCoefficient = 0.0f;
     float oddFundCalCoefficient = 0.0f;
-    float peakSmoothCoefficient = 0.0f;
+    float peakPowerCoefficient1 = 0.0f;
+    float peakPowerCoefficient2 = 0.0f;
+    float slowPeakCoefficient = 0.0f;
+    float transientPeakCoefficient = 0.0f;
+    float envPowerCoefficient = 0.0f;
     float gridAttackCoefficient = 0.0f;
     float gridReleaseCoefficient = 0.0f;
     float circuitCouplingCoefficient = 0.0f;
@@ -360,10 +368,15 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     const auto rectified = linkedEnvelopeMagnitude >= 0.0f
         ? linkedEnvelopeMagnitude
         : std::abs(input);
-    if (rectified > state.envelope)
-        state.envelope = rectified + envelopeAttackCoefficient * (state.envelope - rectified);
+    // Cascaded 2-pole x^2 RMS estimator keeps rectified ripple out of programWeight and triodeBias.
+    const auto envSq = rectified * rectified;
+    state.envPower1 = envSq + envPowerCoefficient * (state.envPower1 - envSq);
+    state.envPower2 = state.envPower1 + envPowerCoefficient * (state.envPower2 - state.envPower1);
+    const auto smoothMag = std::sqrt(2.0f * std::max(state.envPower2, 0.0f));
+    if (smoothMag > state.envelope)
+        state.envelope = smoothMag + envelopeAttackCoefficient * (state.envelope - smoothMag);
     else
-        state.envelope = rectified + envelopeReleaseCoefficient * (state.envelope - rectified);
+        state.envelope = smoothMag + envelopeReleaseCoefficient * (state.envelope - smoothMag);
 
     constexpr float kDrivePerMacro = 1.0f;
     const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
@@ -388,31 +401,47 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     constexpr float kOddRestCurvature = 1.5707964f;
     constexpr float kGridBiasDepth = 0.30f;
     constexpr float kTriodeSatDrive = 1.2f;
-    constexpr float kTriodeSatTrim = 0.55f;
+    constexpr float kTriodeSatTrim = 0.45f;
     constexpr float kFundCompScale = 0.95f;
     constexpr float kFundCompCalMin = 0.35f;
     constexpr float kFundCompCalMax = 1.0f;
     constexpr float kAnalyticDerate = 0.80f;
-    constexpr float kCompTaperKnee = 0.7f;
-    constexpr float kOddGain = 2.0f;
+    constexpr float kOddGain = 0.82f;
 
-    // Peak followers stay updated so macro ramps inherit continuous level tracking.
-    state.inputPeakEnv = std::max(std::abs(input),
-                                  state.inputPeakEnv * envelopeReleaseCoefficient);
-    state.inputPeakSmooth = state.inputPeakEnv >= state.inputPeakSmooth
-        ? state.inputPeakEnv
-        : state.inputPeakEnv + peakSmoothCoefficient * (state.inputPeakSmooth - state.inputPeakEnv);
+    // Bandlimited 2-pole x^2 RMS peak estimator avoids |x| harmonic beat aliasing.
+    const auto inSq = input * input;
+    state.inputPower1 = inSq + peakPowerCoefficient1 * (state.inputPower1 - inSq);
+    state.inputPower2 = state.inputPower1 + peakPowerCoefficient2 * (state.inputPower2 - state.inputPower1);
+    const auto inputPeakEst = std::sqrt(2.0f * std::max(state.inputPower2, 0.0f));
 
-    const auto oddEnvelope = state.inputPeakSmooth * oddDrive;
+    state.slowPower = state.inputPower2 + slowPeakCoefficient * (state.slowPower - state.inputPower2);
+    const auto slowPeak = std::sqrt(2.0f * std::max(state.slowPower, 0.0f));
+
+    // A sudden burst or processor attack ramp outruns the 2-pole RMS estimator.
+    // While the estimate rises well above its slow follower, hold the real peak
+    // so compensation stays in phase; it decays back to exactly zero once settled.
+    constexpr float kRiseRatio = 1.6f;
+    constexpr float kBurstFloor = 1.0e-6f;
+    const auto absInput = std::abs(input);
+    if (inputPeakEst > kRiseRatio * slowPeak) {
+        state.transientPeak = std::max(absInput, state.transientPeak * transientPeakCoefficient);
+    } else if (state.transientPeak > 0.0f) {
+        state.transientPeak *= transientPeakCoefficient;
+        if (state.transientPeak <= inputPeakEst || state.transientPeak < kBurstFloor)
+            state.transientPeak = 0.0f;
+    }
+    const auto compPeak = std::max(inputPeakEst, state.transientPeak);
+
+    const auto oddEnvelope = inputPeakEst * oddDrive;
     const auto oddEnvelope2 = oddEnvelope * oddEnvelope;
     const auto oddCurvature = kOddRestCurvature * (1.0f + oddEnvelope2 / (oddEnvelope2 + 1.0f));
     const auto tOdd = input * oddDrive;
     const auto uOdd = tOdd * oddCurvature;
 
-    if (rectified > state.gridBias)
-        state.gridBias = rectified + gridAttackCoefficient * (state.gridBias - rectified);
+    if (smoothMag > state.gridBias)
+        state.gridBias = smoothMag + gridAttackCoefficient * (state.gridBias - smoothMag);
     else
-        state.gridBias = rectified + gridReleaseCoefficient * (state.gridBias - rectified);
+        state.gridBias = smoothMag + gridReleaseCoefficient * (state.gridBias - smoothMag);
 
     // Drive ADAA history and the power/calibration followers track every sample,
     // including while a macro is at zero, so turning it up starts continuous.
@@ -422,7 +451,7 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     state.oddPowerEnv = xOdd2 + envelopeReleaseCoefficient * (state.oddPowerEnv - xOdd2);
     const auto measuredOddFund = std::sqrt(2.0f * std::max(state.oddPowerEnv, 0.0f));
     const auto analyticOddFund = kAnalyticDerate
-        * tanhDriveFundamental(oddDrive * state.inputPeakSmooth);
+        * tanhDriveFundamental(oddDrive * inputPeakEst);
     const auto calTarget = analyticOddFund > 1.0e-5f
         ? std::clamp(measuredOddFund / analyticOddFund, kFundCompCalMin, kFundCompCalMax)
         : kFundCompCalMax;
@@ -450,7 +479,7 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
             skipResidual(adaa.odd, uOdd);
             oddShaped = yinOn ? oddDirect() : 0.0f;
         }
-        const auto oddResidual = shaperBasis * oddDrive - oddShaped;
+        const auto oddResidual = oddShaped - shaperBasis * oddDrive;
 
         const auto triodeBias = kGridBiasDepth * std::min(state.gridBias, 2.0f);
         const auto triodeIn = xOdd;
@@ -483,22 +512,29 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
         if (yinOn) [[likely]] {
             const auto envAmp = std::min(oddFund, 1.4f);
             const auto envAmp2 = envAmp * envAmp;
-            const auto shaperRoot = std::sqrt(1.0f + oddCurvature * oddCurvature * oddEnvelope2);
+            const auto compEnvelope = compPeak * oddDrive;
+            const auto compEnvelope2 = compEnvelope * compEnvelope;
+            const auto shaperRoot = std::sqrt(1.0f + oddCurvature * oddCurvature * compEnvelope2);
             const auto compShaper = oddDrive * (shaperRoot - 1.0f) / (shaperRoot + 1.0f);
+            const auto tanhBias = fastTanh(biasShift);
+            const auto sech2Bias = 1.0f - tanhBias * tanhBias;
             const auto compTriode = std::min(
-                1.2f - 0.405f * envAmp2 + 0.114f * envAmp2 * envAmp2, 1.1f);
-            const auto driveRatio = state.inputPeakSmooth > 1.0e-6f
-                ? std::min(oddFund / state.inputPeakSmooth, 4.0f)
+                1.2f * sech2Bias / (1.0f + 0.35f * sech2Bias * envAmp2), 1.1f);
+            const auto driveRatio = compPeak > 1.0e-6f
+                ? std::min(oddFund / compPeak, 4.0f)
                 : oddDrive;
             const auto triodeBasis = antialias
                 ? 0.25f * (input + 2.0f * state.in1 + state.in2)
                 : input;
-            const auto taperArg = kCompTaperKnee / std::max(state.inputPeakSmooth, kCompTaperKnee);
-            const auto compEff = taperArg >= 1.0f ? 1.0f : fastPow11Clamped(taperArg);
-            oddDelta = kOddGain * yinMacro * programWeight
-                * (oddResidual + kTriodeSatTrim * triodeResidual
-                   - compEff * (compShaper * shaperBasis
-                                + kFundCompScale * driveRatio * kTriodeSatTrim * compTriode * triodeBasis));
+            // C1-continuous at scaledEnv = 1: higher floor preserves physical A^3 low-level odd scaling (55 Hz H3)
+            // while logarithmic overdrive prevents residual wavefolding into softCeiling at +24 dB.
+            constexpr float kOddWeightFloor = 0.65f;
+            const auto oddDensityShape = densityOverdrive > 0.0f ? std::log1p(densityOverdrive) : 0.0f;
+            const auto oddProgramWeight = kOddWeightFloor
+                + (1.0f - kOddWeightFloor) * (densityFloor + oddDensityShape);
+            oddDelta = kOddGain * yinMacro * oddProgramWeight
+                * ((oddResidual + compShaper * shaperBasis)
+                   + kTriodeSatTrim * (triodeResidual - kFundCompScale * driveRatio * compTriode * triodeBasis));
         }
     } else {
         // Yin is settled at zero: keep history continuous without evaluating nonlinear shapers.

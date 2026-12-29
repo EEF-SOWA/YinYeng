@@ -21,9 +21,12 @@ constexpr float kCircuitPlateLoadCutoffHz = 16000.0f;
 constexpr float kCircuitGridAttackMs = 1.5f;
 constexpr float kCircuitGridReleaseMs = 140.0f;
 constexpr float kFundCompCalMs = 150.0f;
-// The peak follower's release sawtooths between peaks; 0.8 ms cuts 2f0 alias
-// ripple ~7 dB over 0.3 ms while preserving the 55 Hz bass H3 floor.
-constexpr float kPeakSmoothMs = 0.8f;
+// Cascaded x^2 RMS time constants eliminate |x| beat aliasing while keeping fast tracking.
+constexpr float kPeakPower1Ms = 3.0f;
+constexpr float kPeakPower2Ms = 8.0f;
+constexpr float kEnvPowerMs = 2.5f;
+constexpr float kSlowPeakMs = 40.0f;
+constexpr float kTransientPeakReleaseMs = 25.0f;
 
 // Thermal drift periods (seconds): incommensurate and deterministic.
 constexpr double kDriftOnePeriodSeconds = 7.3;
@@ -44,7 +47,7 @@ float onePoleCutoffCoefficient(double sampleRate, float cutoffHz) noexcept {
 } // namespace
 
 void HarmonicEngine::prepare(double newSampleRate) noexcept {
-    sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
+    sampleRate = std::isfinite(newSampleRate) && newSampleRate > 0.0 ? newSampleRate : 48000.0;
     // Force load-time ADAA table initialization off the audio thread.
     (void) adaa_detail::tables();
 
@@ -55,7 +58,11 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
-    peakSmoothCoefficient = onePoleCoefficient(sampleRate, kPeakSmoothMs);
+    peakPowerCoefficient1 = onePoleCoefficient(sampleRate, kPeakPower1Ms);
+    peakPowerCoefficient2 = onePoleCoefficient(sampleRate, kPeakPower2Ms);
+    slowPeakCoefficient = onePoleCoefficient(sampleRate, kSlowPeakMs);
+    transientPeakCoefficient = onePoleCoefficient(sampleRate, kTransientPeakReleaseMs);
+    envPowerCoefficient = onePoleCoefficient(sampleRate, kEnvPowerMs);
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
     circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate, kCircuitCouplingCutoffHz);

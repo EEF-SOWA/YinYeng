@@ -225,6 +225,8 @@ void testHarmonicDecayOrder() {
             // h5 -27.1 / -19.6 dBc); the arctan shaper measures -19.0 / -13.9 against -27.5 / -16.8 there.
             require(yinBad == 0, "YIN harmonics do not decay h3 > h5 > h7 > h9");
             require(yangBad == 0, "YANG harmonics do not decay h2 > h4 > h6");
+            if (macro == 0.25f && amplitude == 0.1f)
+                require(yin[3] - yin[5] >= 15.0, "quiet YIN odd rolloff is too shallow");
         }
 }
 
@@ -281,6 +283,8 @@ void testWeightedMetrics() {
         std::cout << "[metrics] " << name << " Shorter-weighted THD " << thd << " (" << toDb(thd)
                   << " dB), approx Gm " << gm << '\n';
         require(std::isfinite(thd) && std::isfinite(gm), "weighted distortion metric not finite");
+        if (std::string(name) == "yin")
+            require(gm < 3.0, "YIN approx Gm rose above 3.0");
     }
 }
 
