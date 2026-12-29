@@ -274,7 +274,6 @@ float Processor::LinearSmoother::next() noexcept {
 void Processor::prepare(double newSampleRate, std::size_t) {
     sampleRate = newSampleRate > 0.0 && std::isfinite(newSampleRate) ? newSampleRate : 48000.0;
     lowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kLowpassCutoffHz);
-    lowpassOneMinus = 1.0f - lowpassCoefficient;
     const auto driveLp = butterworthLowpass(sampleRate, kHarmonicDriveLowpassHz);
     driveLpB0 = driveLp.b0;
     driveLpB1 = driveLp.b1;
@@ -283,23 +282,14 @@ void Processor::prepare(double newSampleRate, std::size_t) {
     driveLpA2 = driveLp.a2;
     // The output-stage bandwidth limit trims residual hash without dulling the audible band.
     plateLowpassCoefficient = onePoleLowpassCoefficient(sampleRate, kPlateLowpassHz);
-    plateLowpassOneMinus = 1.0f - plateLowpassCoefficient;
     lowResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kLowResidualHz);
-    lowResidualOneMinus = 1.0f - lowResidualCoefficient;
     subResidualCoefficient = onePoleLowpassCoefficient(sampleRate, kSubResidualHz);
-    subResidualOneMinus = 1.0f - subResidualCoefficient;
     envelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs);
-    envelopeAttackOneMinus = 1.0f - envelopeAttackCoefficient;
     envelopeReleaseCoefficient = envelopeCoefficient(sampleRate, kReleaseTimeMs);
-    envelopeReleaseOneMinus = 1.0f - envelopeReleaseCoefficient;
     slowEnvelopeAttackCoefficient = envelopeCoefficient(sampleRate, kAttackTimeMs * 8.0f);
-    slowEnvelopeAttackOneMinus = 1.0f - slowEnvelopeAttackCoefficient;
     sagCoefficient = onePoleLowpassCoefficient(sampleRate, kSagFollowerCutoffHz);
-    sagOneMinus = 1.0f - sagCoefficient;
     fluxLeakCoefficient = onePoleLowpassCoefficient(sampleRate, kFluxCutoffHz);
-    fluxLeakOneMinus = 1.0f - fluxLeakCoefficient;
     fluxBlockCoefficient = envelopeCoefficient(sampleRate, kFluxBlockTimeMs);
-    fluxBlockOneMinus = 1.0f - fluxBlockCoefficient;
     finishOpenCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishOpenCutoffHz);
     const auto dampedCoefficient = onePoleLowpassCoefficient(sampleRate, kFinishDampedCutoffHz);
     finishCutoffLogRatio = std::log(dampedCoefficient / finishOpenCoefficient);
@@ -318,11 +308,8 @@ void Processor::prepare(double newSampleRate, std::size_t) {
         for (auto& stage : channelStages)
             stage.prepare(sampleRate);
     tapeAttackCoefficient = envelopeCoefficient(sampleRate, kTapeAttackMs);
-    tapeAttackOneMinus = 1.0f - tapeAttackCoefficient;
     tapeReleaseCoefficient = envelopeCoefficient(sampleRate, kTapeReleaseMs);
-    tapeReleaseOneMinus = 1.0f - tapeReleaseCoefficient;
     tapeDampedCoefficient = onePoleLowpassCoefficient(sampleRate, kTapeDampedCutoffHz);
-    tapeDampedOneMinus = 1.0f - tapeDampedCoefficient;
     reset();
 }
 
@@ -446,23 +433,23 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
     const auto macrosOff = smoothed.yin == 0.0f && smoothed.yang == 0.0f;
     auto& shaping = shapingStates[static_cast<std::size_t>(channel)];
     if (!(macrosOff && shaping.residualAtRest)) {
-        shaping.lowpass = lowpassCoefficient * shaping.lowpass + lowpassOneMinus * driven;
+        shaping.lowpass = driven + lowpassCoefficient * (shaping.lowpass - driven);
         const auto presenceInput = driven - shaping.lowpass * kLowBandGain;
 
         const auto rectified = std::abs(driven);
         if (rectified > shaping.fastEnvelope)
-            shaping.fastEnvelope = envelopeAttackCoefficient * shaping.fastEnvelope + envelopeAttackOneMinus * rectified;
+            shaping.fastEnvelope = rectified + envelopeAttackCoefficient * (shaping.fastEnvelope - rectified);
         else
-            shaping.fastEnvelope = envelopeReleaseCoefficient * shaping.fastEnvelope + envelopeReleaseOneMinus * rectified;
+            shaping.fastEnvelope = rectified + envelopeReleaseCoefficient * (shaping.fastEnvelope - rectified);
         if (rectified > shaping.slowEnvelope)
-            shaping.slowEnvelope = slowEnvelopeAttackCoefficient * shaping.slowEnvelope + slowEnvelopeAttackOneMinus * rectified;
+            shaping.slowEnvelope = rectified + slowEnvelopeAttackCoefficient * (shaping.slowEnvelope - rectified);
         else
-            shaping.slowEnvelope = envelopeReleaseCoefficient * shaping.slowEnvelope + envelopeReleaseOneMinus * rectified;
+            shaping.slowEnvelope = rectified + envelopeReleaseCoefficient * (shaping.slowEnvelope - rectified);
         const auto rectifiedLow = std::abs(shaping.lowpass);
         if (rectifiedLow > shaping.lowEnvelope)
-            shaping.lowEnvelope = slowEnvelopeAttackCoefficient * shaping.lowEnvelope + slowEnvelopeAttackOneMinus * rectifiedLow;
+            shaping.lowEnvelope = rectifiedLow + slowEnvelopeAttackCoefficient * (shaping.lowEnvelope - rectifiedLow);
         else
-            shaping.lowEnvelope = envelopeReleaseCoefficient * shaping.lowEnvelope + envelopeReleaseOneMinus * rectifiedLow;
+            shaping.lowEnvelope = rectifiedLow + envelopeReleaseCoefficient * (shaping.lowEnvelope - rectifiedLow);
 
         const auto attack = std::max(0.0f, shaping.fastEnvelope - shaping.slowEnvelope);
         const auto normalizedAttack = std::clamp(
@@ -481,12 +468,12 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
         auto residual = shapedWet - shapedInput;
 
         // Wave 2-b transformer-flux low band (yin-gated).
-        const auto fluxDry = fluxLeakCoefficient * shaping.flux + fluxLeakOneMinus * shaping.lowpass;
+        const auto fluxDry = shaping.lowpass + fluxLeakCoefficient * (shaping.flux - shaping.lowpass);
         shaping.flux = fluxDry;
         if constexpr (YinActive) {
             const auto fluxSaturated = kFluxDrive * smoothed.yin * (fastTanh(fluxDry) - fluxDry);
-            shaping.fluxDcBlock = fluxBlockCoefficient * shaping.fluxDcBlock
-                                + fluxBlockOneMinus * fluxSaturated;
+            shaping.fluxDcBlock = fluxSaturated
+                                + fluxBlockCoefficient * (shaping.fluxDcBlock - fluxSaturated);
             if (fluxStageEnabled)
                 residual += fluxSaturated - shaping.fluxDcBlock;
         } else {
@@ -495,8 +482,8 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
                 residual -= shaping.fluxDcBlock;
         }
 
-        shaping.residualLow = lowResidualCoefficient * shaping.residualLow + lowResidualOneMinus * residual;
-        shaping.residualSub = subResidualCoefficient * shaping.residualSub + subResidualOneMinus * shaping.residualLow;
+        shaping.residualLow = residual + lowResidualCoefficient * (shaping.residualLow - residual);
+        shaping.residualSub = shaping.residualLow + subResidualCoefficient * (shaping.residualSub - shaping.residualLow);
         constexpr float kInvBassShareSpan = 1.0f / (kBassShareFull - kBassShareNone);
         const auto bassShare = shaping.lowEnvelope / std::max(shaping.slowEnvelope, 1.0e-9f);
         const auto bassBoost = kLowResidualBoost
@@ -518,8 +505,7 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
             residual = damped;
         }
 
-        shaping.plateLowpass = plateLowpassCoefficient * shaping.plateLowpass
-                             + plateLowpassOneMinus * residual;
+        shaping.plateLowpass = residual + plateLowpassCoefficient * (shaping.plateLowpass - residual);
         residual = shaping.plateLowpass;
         shaping.residualAtRest = macrosOff && std::abs(residual) < 1.0e-7f;
 
@@ -537,6 +523,23 @@ void Processor::setStereoComponentTolerance(float factor) noexcept {
     harmonicEngines[1].setComponentTolerance(factor);
 }
 
+inline YINYENG_DSP_FORCE_INLINE void Processor::clearTape(std::size_t activeChannels) noexcept {
+    tapeEnvelope = 0.0f;
+    for (std::size_t ch = 0; ch < activeChannels; ++ch) {
+        tapeStages[ch][0].process(0.0f, 0.0f);
+        tapeStages[ch][1].process(0.0f, 0.0f);
+    }
+}
+
+inline YINYENG_DSP_FORCE_INLINE void Processor::updateTapeLowpass(std::size_t channel, float dry, float wet,
+                                                                   float gain, float compensationGain) noexcept {
+    auto& state = shapingStates[channel];
+    const auto scaledDry = dry * gain;
+    const auto scaledWet = wet * compensationGain * gain;
+    state.tapeDryLowpass = scaledDry + tapeDampedCoefficient * (state.tapeDryLowpass - scaledDry);
+    state.tapeWetLowpass = scaledWet + tapeDampedCoefficient * (state.tapeWetLowpass - scaledWet);
+}
+
 void Processor::processIdleSettledLoop(float* left, float* right, std::size_t numSamples,
                                        bool mono, const SmoothedParameters& smoothed) noexcept {
     const auto driveScale = smoothed.inputGain * smoothed.punishGain;
@@ -547,11 +550,7 @@ void Processor::processIdleSettledLoop(float* left, float* right, std::size_t nu
     const auto autoGainOn = parameters.autoGain;
 
     // Tape is off when this fast path is entered; clear tape envelope and idle states once.
-    tapeEnvelope = 0.0f;
-    for (std::size_t ch = 0; ch < (mono ? 1u : 2u); ++ch) {
-        tapeStages[ch][0].process(0.0f, 0.0f);
-        tapeStages[ch][1].process(0.0f, 0.0f);
-    }
+    clearTape(mono ? 1u : 2u);
 
     for (std::size_t index = 0; index < numSamples; ++index) {
         const auto safeLeft = sanitizedInput(left[index]);
@@ -560,7 +559,7 @@ void Processor::processIdleSettledLoop(float* left, float* right, std::size_t nu
         const auto absRight = mono ? absLeft : std::abs(safeRight);
         const auto maxAbs = std::max(absLeft, absRight);
 
-        sagEnvelope = sagCoefficient * sagEnvelope + sagOneMinus * maxAbs;
+        sagEnvelope = maxAbs + sagCoefficient * (sagEnvelope - maxAbs);
         (void) yangCompressor.nextGainInline(linkedDriveMagnitude * invPunishGain);
         linkedDriveMagnitude = maxAbs * driveScale;
 
@@ -571,14 +570,6 @@ void Processor::processIdleSettledLoop(float* left, float* right, std::size_t nu
         const auto compensation = levelMatcher.processGainInline(autoGainOn);
 
         // Keep the bypassed tape-damping poles warm even at zero amount.
-        const auto updateTapeLowpass = [this](std::size_t ch, float dry, float wet, float gain,
-                                              float compensationGain) noexcept {
-            auto& state = shapingStates[ch];
-            state.tapeDryLowpass = tapeDampedCoefficient * state.tapeDryLowpass
-                                 + tapeDampedOneMinus * (dry * gain);
-            state.tapeWetLowpass = tapeDampedCoefficient * state.tapeWetLowpass
-                                 + tapeDampedOneMinus * (wet * compensationGain * gain);
-        };
         updateTapeLowpass(0, safeLeft, safeLeft, outGain, compensation);
         if (!mono)
             updateTapeLowpass(1, safeRight, safeRight, outGain, compensation);
@@ -608,13 +599,8 @@ void Processor::processSettledLoop(float* left, float* right, std::size_t numSam
     const auto outGain = smoothed.outputGain;
     const auto autoGainOn = parameters.autoGain;
 
-    if constexpr (!TapeOn) {
-        tapeEnvelope = 0.0f;
-        for (std::size_t ch = 0; ch < (mono ? 1u : 2u); ++ch) {
-            tapeStages[ch][0].process(0.0f, 0.0f);
-            tapeStages[ch][1].process(0.0f, 0.0f);
-        }
-    }
+    if constexpr (!TapeOn)
+        clearTape(mono ? 1u : 2u);
 
     constexpr std::uint64_t kDriftBlockSamples = 64;
     constexpr double kInvDriftBlock = 1.0 / static_cast<double>(kDriftBlockSamples);
@@ -625,7 +611,8 @@ void Processor::processSettledLoop(float* left, float* right, std::size_t numSam
         const auto safeRightInput = mono ? safeLeftInput : sanitizedInput(right[index]);
         const auto safeLeft = std::abs(safeLeftInput);
         const auto safeRight = mono ? safeLeft : std::abs(safeRightInput);
-        sagEnvelope = sagCoefficient * sagEnvelope + sagOneMinus * std::max(safeLeft, safeRight);
+        const auto sagTarget = std::max(safeLeft, safeRight);
+        sagEnvelope = sagTarget + sagCoefficient * (sagEnvelope - sagTarget);
         const auto sagGain = 1.0f - 0.15f * std::min(sagEnvelope, 1.0f);
 
         const auto evenGain = yangCompressor.nextGainInline(linkedDriveMagnitude * invPunishGain);
@@ -671,15 +658,15 @@ void Processor::processSettledLoop(float* left, float* right, std::size_t numSam
                 level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
             level *= outGain;
             if (level > tapeEnvelope)
-                tapeEnvelope = tapeAttackCoefficient * tapeEnvelope + tapeAttackOneMinus * level;
+                tapeEnvelope = level + tapeAttackCoefficient * (tapeEnvelope - level);
             else
-                tapeEnvelope = tapeReleaseCoefficient * tapeEnvelope + tapeReleaseOneMinus * level;
+                tapeEnvelope = level + tapeReleaseCoefficient * (tapeEnvelope - level);
             constexpr float kInvTapeDampingSpan = 1.0f / kTapeDampingSpan;
             const auto tapeDamping = tapeAmount * kTapeDampingDepth
                 * std::clamp((tapeEnvelope - kTapeDampingKnee) * kInvTapeDampingSpan, 0.0f, 1.0f);
 
             const auto dampTape = [this, tapeDamping](float value, float& state) noexcept {
-                state = tapeDampedCoefficient * state + tapeDampedOneMinus * value;
+                state = value + tapeDampedCoefficient * (state - value);
                 return tapeDamping == 0.0f ? value : value + tapeDamping * (state - value);
             };
             const auto finishCh = [&](const ShapedSample& shaped, std::size_t ch) YINYENG_DSP_FORCE_INLINE noexcept {
@@ -702,11 +689,7 @@ void Processor::processSettledLoop(float* left, float* right, std::size_t numSam
             const auto finishNoTape = [&](const ShapedSample& shaped, std::size_t ch) YINYENG_DSP_FORCE_INLINE noexcept {
                 const auto outputDry = shaped.dry * outGain;
                 const auto outputWet = shaped.wet * compensation * outGain;
-                auto& state = shapingStates[ch];
-                state.tapeDryLowpass = tapeDampedCoefficient * state.tapeDryLowpass
-                                     + tapeDampedOneMinus * outputDry;
-                state.tapeWetLowpass = tapeDampedCoefficient * state.tapeWetLowpass
-                                     + tapeDampedOneMinus * outputWet;
+                updateTapeLowpass(ch, shaped.dry, shaped.wet, outGain, compensation);
                 const auto limitedWet = ceilingAmount == 0.0f
                     ? outputWet
                     : outputWet * (1.0f - ceilingAmount) + softCeiling(outputWet) * ceilingAmount;
@@ -780,7 +763,8 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
         const auto safeRightInput = mono ? safeLeftInput : sanitizedInput(right[index]);
         const auto safeLeft = std::abs(safeLeftInput);
         const auto safeRight = mono ? safeLeft : std::abs(safeRightInput);
-        sagEnvelope = sagCoefficient * sagEnvelope + sagOneMinus * std::max(safeLeft, safeRight);
+        const auto sagTarget = std::max(safeLeft, safeRight);
+        sagEnvelope = sagTarget + sagCoefficient * (sagEnvelope - sagTarget);
         const auto sagGain = 1.0f - 0.15f * std::min(sagEnvelope, 1.0f);
 
         const auto evenGain = yangCompressor.nextGainInline(linkedDriveMagnitude * invPunishGain);
@@ -829,15 +813,15 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
                 level = std::max({ level, std::abs(rightShaped.dry), std::abs(compensation * rightShaped.wet) });
             level *= smoothed.outputGain;
             if (level > tapeEnvelope)
-                tapeEnvelope = tapeAttackCoefficient * tapeEnvelope + tapeAttackOneMinus * level;
+                tapeEnvelope = level + tapeAttackCoefficient * (tapeEnvelope - level);
             else
-                tapeEnvelope = tapeReleaseCoefficient * tapeEnvelope + tapeReleaseOneMinus * level;
+                tapeEnvelope = level + tapeReleaseCoefficient * (tapeEnvelope - level);
             tapeDamping = tapeAmount * kTapeDampingDepth * std::clamp((tapeEnvelope - kTapeDampingKnee) / kTapeDampingSpan, 0.0f, 1.0f);
         } else {
             tapeEnvelope = 0.0f;
         }
         const auto dampTape = [this, tapeDamping](float value, float& state) noexcept {
-            state = tapeDampedCoefficient * state + tapeDampedOneMinus * value;
+            state = value + tapeDampedCoefficient * (state - value);
             return tapeDamping == 0.0f ? value : value + tapeDamping * (state - value);
         };
         const auto finishChannel = [this, smoothed, compensation, ceilingAmount, tapeAmount, &dampTape](
@@ -867,11 +851,6 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
 
 float applyOutputCeiling(float value) noexcept {
     return ceilingWithKnee(value, kBoundaryKneeTop, kBoundaryRange);
-}
-
-void applyOutputCeilingBlock(float* samples, std::size_t numSamples) noexcept {
-    for (std::size_t i = 0; i < numSamples; ++i)
-        samples[i] = ceilingWithKnee(samples[i], kBoundaryKneeTop, kBoundaryRange);
 }
 
 } // namespace yinyeng

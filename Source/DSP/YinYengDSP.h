@@ -17,7 +17,6 @@ namespace yinyeng {
 // this shared helper keeps the plug-in boundary on the commercial 0.98 output
 // ceiling while passing already-bounded material through untouched.
 float applyOutputCeiling(float value) noexcept;
-void applyOutputCeilingBlock(float* samples, std::size_t numSamples) noexcept;
 
 struct Parameters {
     float yin = 0.0f;
@@ -139,6 +138,9 @@ private:
                             bool mono, const SmoothedParameters& smoothed) noexcept;
     void processIdleSettledLoop(float* left, float* right, std::size_t numSamples,
                                 bool mono, const SmoothedParameters& smoothed) noexcept;
+    void clearTape(std::size_t activeChannels) noexcept;
+    void updateTapeLowpass(std::size_t channel, float dry, float wet, float gain,
+                           float compensationGain) noexcept;
     static float dbToGain(float db) noexcept;
 
     struct ShapingState {
@@ -187,7 +189,6 @@ private:
     float silenceFadeCoefficient = 0.0f;
     float silenceRiseStep = 0.0f;
     float lowpassCoefficient = 0.0f;
-    float lowpassOneMinus = 0.0f;
     // Second-order Butterworth drive pre-filter coefficients, computed in
     // prepare() from the same adaptive cutoff law the one-pole used.
     float driveLpB0 = 0.0f;
@@ -196,26 +197,18 @@ private:
     float driveLpA1 = 0.0f;
     float driveLpA2 = 0.0f;
     float plateLowpassCoefficient = 0.0f;
-    float plateLowpassOneMinus = 0.0f;
     float lowResidualCoefficient = 0.0f;
-    float lowResidualOneMinus = 0.0f;
     float subResidualCoefficient = 0.0f;
-    float subResidualOneMinus = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
-    float envelopeAttackOneMinus = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
-    float envelopeReleaseOneMinus = 0.0f;
     float slowEnvelopeAttackCoefficient = 0.0f;
-    float slowEnvelopeAttackOneMinus = 0.0f;
     // Wave 2-b flux integrator coefficients, precomputed in prepare(): leak
     // (winding loss) and DC block for the saturated flux waveform. The leaky
     // lowpass carries unity DC gain at every rate, so no extra 1/fs depth
     // factor is applied - that made the low band 6 dB quieter per
     // oversampling doubling.
     float fluxLeakCoefficient = 0.0f;
-    float fluxLeakOneMinus = 0.0f;
     float fluxBlockCoefficient = 0.0f;
-    float fluxBlockOneMinus = 0.0f;
     std::size_t smoothingSamples = 480;
     bool smoothersInitialized = false;
     // Power-supply sag: a 120 Hz stereo-linked one-pole follower (time constant
@@ -229,13 +222,9 @@ private:
     // Stereo-linked tape level follower: loud highs dull on top of the hysteresis, the self-erasure loss.
     float tapeEnvelope = 0.0f;
     float tapeAttackCoefficient = 0.0f;
-    float tapeAttackOneMinus = 0.0f;
     float tapeReleaseCoefficient = 0.0f;
-    float tapeReleaseOneMinus = 0.0f;
     float tapeDampedCoefficient = 0.0f;
-    float tapeDampedOneMinus = 0.0f;
     float sagCoefficient = 0.0f;
-    float sagOneMinus = 0.0f;
     // Shared program magnitude for both harmonic engines: the previous
     // sample's stereo maximum of ShapedSample::driveMagnitude. Zero on reset.
     float linkedDriveMagnitude = 0.0f;

@@ -49,33 +49,19 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     (void) adaa_detail::tables();
 
     dcBlockCoefficient = onePoleCoefficient(sampleRate, kDcBlockTimeMs);
-    dcBlockOneMinus = 1.0f - dcBlockCoefficient;
     envelopeAttackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
-    envelopeAttackOneMinus = 1.0f - envelopeAttackCoefficient;
     envelopeReleaseCoefficient = onePoleCoefficient(sampleRate, kEnvelopeReleaseMs);
-    envelopeReleaseOneMinus = 1.0f - envelopeReleaseCoefficient;
     biasAttackCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerAttackMs);
-    biasAttackOneMinus = 1.0f - biasAttackCoefficient;
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
-    biasReleaseOneMinus = 1.0f - biasReleaseCoefficient;
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
-    biasGlideOneMinus = 1.0f - biasGlideCoefficient;
     oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
-    oddFundCalOneMinus = 1.0f - oddFundCalCoefficient;
     peakSmoothCoefficient = onePoleCoefficient(sampleRate, kPeakSmoothMs);
-    peakSmoothOneMinus = 1.0f - peakSmoothCoefficient;
     gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
-    gridAttackOneMinus = 1.0f - gridAttackCoefficient;
     gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
-    gridReleaseOneMinus = 1.0f - gridReleaseCoefficient;
     circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate, kCircuitCouplingCutoffHz);
-    circuitCouplingOneMinus = 1.0f - circuitCouplingCoefficient;
     circuitPlateLoadCoefficient = onePoleCutoffCoefficient(sampleRate, kCircuitPlateLoadCutoffHz);
-    circuitPlateLoadOneMinus = 1.0f - circuitPlateLoadCoefficient;
     circuitGridAttackCoefficient = onePoleCoefficient(sampleRate, kCircuitGridAttackMs);
-    circuitGridAttackOneMinus = 1.0f - circuitGridAttackCoefficient;
     circuitGridReleaseCoefficient = onePoleCoefficient(sampleRate, kCircuitGridReleaseMs);
-    circuitGridReleaseOneMinus = 1.0f - circuitGridReleaseCoefficient;
     analogEvenStage.prepare(sampleRate);
     reset();
 }

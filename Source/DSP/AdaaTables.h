@@ -29,26 +29,14 @@ inline AntiderivativePair evenUpperAntiderivatives(double t, double e) noexcept 
              0.5 * (root * root * root / 3.0 + e * e * (t * area - root)) - 0.5 * e * t * t };
 }
 
-inline double adaaEvenResidual(double t) noexcept {
+inline double adaaEvenResidual(double t, double knee) noexcept {
     const auto t2 = t * t;
-    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKnee);
+    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, knee);
 }
 
-inline AntiderivativePair adaaEvenAntiderivatives(double t) noexcept {
+inline AntiderivativePair adaaEvenAntiderivatives(double t, double knee) noexcept {
     const auto t2 = t * t;
-    const auto upper = evenUpperAntiderivatives(t, kEvenKnee);
-    return { kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * upper.first,
-             kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * upper.second };
-}
-
-inline double evenHotResidual(double t) noexcept {
-    const auto t2 = t * t;
-    return kEvenPoly * (1.5 * t2 + 0.5 * t2 * t2) + kEvenUpper * evenUpper(t, kEvenKneeHot);
-}
-
-inline AntiderivativePair evenHotAntiderivatives(double t) noexcept {
-    const auto t2 = t * t;
-    const auto upper = evenUpperAntiderivatives(t, kEvenKneeHot);
+    const auto upper = evenUpperAntiderivatives(t, knee);
     return { kEvenPoly * (0.5 * t2 * t + 0.1 * t2 * t2 * t) + kEvenUpper * upper.first,
              kEvenPoly * (0.125 * t2 * t2 + (t2 * t2 * t2) / 60.0) + kEvenUpper * upper.second };
 }
@@ -158,23 +146,15 @@ struct AdaaTables {
              [](double u) noexcept { return oddShapeAntiderivativesUnit(u).first; },
              [](double u) noexcept { return std::atan(u); });
 
-        fill(evenBaseLow, kEvenBaseLowBins, 0.0, 0.125,
-             [](double t) noexcept { return adaaEvenAntiderivatives(t).second; },
-             [](double t) noexcept { return adaaEvenAntiderivatives(t).first; },
-             [](double t) noexcept { return adaaEvenResidual(t); });
-        fill(evenBaseHigh, kEvenBaseHighBins, 0.125, 1.0,
-             [](double t) noexcept { return adaaEvenAntiderivatives(t).second; },
-             [](double t) noexcept { return adaaEvenAntiderivatives(t).first; },
-             [](double t) noexcept { return adaaEvenResidual(t); });
-
-        fill(evenHotLow, kEvenHotLowBins, 0.0, 0.125,
-             [](double t) noexcept { return evenHotAntiderivatives(t).second; },
-             [](double t) noexcept { return evenHotAntiderivatives(t).first; },
-             [](double t) noexcept { return evenHotResidual(t); });
-        fill(evenHotHigh, kEvenHotHighBins, 0.125, 1.0,
-             [](double t) noexcept { return evenHotAntiderivatives(t).second; },
-             [](double t) noexcept { return evenHotAntiderivatives(t).first; },
-             [](double t) noexcept { return evenHotResidual(t); });
+        auto fillEven = [&](QuinticSegment* low, int lowBins, QuinticSegment* high, int highBins, double knee) {
+            auto f2 = [knee](double t) noexcept { return adaaEvenAntiderivatives(t, knee).second; };
+            auto f1 = [knee](double t) noexcept { return adaaEvenAntiderivatives(t, knee).first; };
+            auto f0 = [knee](double t) noexcept { return adaaEvenResidual(t, knee); };
+            fill(low, lowBins, 0.0, 0.125, f2, f1, f0);
+            fill(high, highBins, 0.125, 1.0, f2, f1, f0);
+        };
+        fillEven(evenBaseLow, kEvenBaseLowBins, evenBaseHigh, kEvenBaseHighBins, kEvenKnee);
+        fillEven(evenHotLow, kEvenHotLowBins, evenHotHigh, kEvenHotHighBins, kEvenKneeHot);
 
         auto lcF2 = [](double a) noexcept { return adaaLogCoshAnalytic(a); };
         auto lcF1 = [](double a) noexcept { return std::tanh(a); };
@@ -229,36 +209,36 @@ inline double fastOddShapeSecond(double u) noexcept {
     return oddShapeSecondAnalytic(u);
 }
 
-inline double fastEvenBaseSecond(double t) noexcept {
+template <int LowBins, int HighBins, typename Fallback>
+inline double fastEvenSecond(double t, const QuinticSegment* low, const QuinticSegment* high,
+                             Fallback fallback) noexcept {
     const auto at = std::abs(t);
     if (at < 0.125) {
-        const auto pos = at * 256.0;
+        const auto pos = at * static_cast<double>(LowBins * 8);
         const auto idx = static_cast<int>(pos);
-        return tables().evenBaseLow[idx].eval(pos - static_cast<double>(idx));
+        return low[idx].eval(pos - static_cast<double>(idx));
     }
     if (at < 1.0) [[likely]] {
-        constexpr double kScale = static_cast<double>(AdaaTables::kEvenBaseHighBins) / 0.875;
+        constexpr double kScale = static_cast<double>(HighBins) / 0.875;
         const auto pos = (at - 0.125) * kScale;
         const auto idx = static_cast<int>(pos);
-        return tables().evenBaseHigh[idx].eval(pos - static_cast<double>(idx));
+        return high[idx].eval(pos - static_cast<double>(idx));
     }
-    return adaaEvenAntiderivatives(at).second;
+    return fallback(at);
+}
+
+inline double fastEvenBaseSecond(double t) noexcept {
+    const auto& tbl = tables();
+    return fastEvenSecond<AdaaTables::kEvenBaseLowBins, AdaaTables::kEvenBaseHighBins>(
+        t, tbl.evenBaseLow, tbl.evenBaseHigh,
+        [](double at) noexcept { return adaaEvenAntiderivatives(at, kEvenKnee).second; });
 }
 
 inline double fastEvenHotSecond(double t) noexcept {
-    const auto at = std::abs(t);
-    if (at < 0.125) {
-        const auto pos = at * 512.0;
-        const auto idx = static_cast<int>(pos);
-        return tables().evenHotLow[idx].eval(pos - static_cast<double>(idx));
-    }
-    if (at < 1.0) [[likely]] {
-        constexpr double kScale = static_cast<double>(AdaaTables::kEvenHotHighBins) / 0.875;
-        const auto pos = (at - 0.125) * kScale;
-        const auto idx = static_cast<int>(pos);
-        return tables().evenHotHigh[idx].eval(pos - static_cast<double>(idx));
-    }
-    return evenHotAntiderivatives(at).second;
+    const auto& tbl = tables();
+    return fastEvenSecond<AdaaTables::kEvenHotLowBins, AdaaTables::kEvenHotHighBins>(
+        t, tbl.evenHotLow, tbl.evenHotHigh,
+        [](double at) noexcept { return adaaEvenAntiderivatives(at, kEvenKneeHot).second; });
 }
 
 } // namespace yinyeng::adaa_detail

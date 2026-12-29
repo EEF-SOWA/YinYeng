@@ -120,33 +120,19 @@ private:
     float yinMacro = 0.0f;
     float yangMacro = 0.0f;
     float dcBlockCoefficient = 0.0f;
-    float dcBlockOneMinus = 0.0f;
     float envelopeAttackCoefficient = 0.0f;
-    float envelopeAttackOneMinus = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
-    float envelopeReleaseOneMinus = 0.0f;
     float biasAttackCoefficient = 0.0f;
-    float biasAttackOneMinus = 0.0f;
     float biasReleaseCoefficient = 0.0f;
-    float biasReleaseOneMinus = 0.0f;
     float biasGlideCoefficient = 0.0f;
-    float biasGlideOneMinus = 0.0f;
     float oddFundCalCoefficient = 0.0f;
-    float oddFundCalOneMinus = 0.0f;
     float peakSmoothCoefficient = 0.0f;
-    float peakSmoothOneMinus = 0.0f;
     float gridAttackCoefficient = 0.0f;
-    float gridAttackOneMinus = 0.0f;
     float gridReleaseCoefficient = 0.0f;
-    float gridReleaseOneMinus = 0.0f;
     float circuitCouplingCoefficient = 0.0f;
-    float circuitCouplingOneMinus = 0.0f;
     float circuitPlateLoadCoefficient = 0.0f;
-    float circuitPlateLoadOneMinus = 0.0f;
     float circuitGridAttackCoefficient = 0.0f;
-    float circuitGridAttackOneMinus = 0.0f;
     float circuitGridReleaseCoefficient = 0.0f;
-    float circuitGridReleaseOneMinus = 0.0f;
 
     struct AdaaState {
         float lastInput = 0.0f;
@@ -172,6 +158,10 @@ private:
     AdaaPair adaa{};
     bool antialias = true;
     bool adaa2Enabled = true;
+    static constexpr float kAdaaSafetyCutoff = 1.0e-6f;
+    static constexpr float kTanhSeriesMaxSpan = 0.125f;
+    static constexpr double kAdaa2ZeroSpan = 1.0e-9;
+    static constexpr double kAdaa2OutputBound = 2.5;
 
     float linkedEnvelopeMagnitude = -1.0f;
     float evenResidualGain = 1.0f;
@@ -184,7 +174,6 @@ private:
     // Interval-averaged tanh in the drive domain, with the closed series for
     // small steps and table-backed ln cosh for larger ones.
     static inline float antialiasTanh(AdaaState& adaaState, float x1) noexcept {
-        constexpr float kTanhSeriesMaxSpan = 0.125f;
         const auto x0 = adaaState.lastInput;
         adaaState.lastInput = x1;
         const auto span = x1 - x0;
@@ -242,10 +231,6 @@ YINYENG_NOINLINE float HarmonicEngine::antialiasResidualFallback(
     Adaa2State& adaaState, double x0, double x1, double x2, bool checkWindow,
     Fallback fallback, Residual residual, Antiderivatives antiderivatives,
     Second secondAntiderivative) const noexcept {
-    constexpr float kAdaaSafetyCutoff = 1.0e-6f;
-    constexpr double kAdaa2ZeroSpan = 1.0e-9;
-    constexpr double kAdaa2OutputBound = 2.5;
-
     const auto step = x2 - x1;
     const auto inner = x1 - x0;
     const auto span = x2 - x0;
@@ -325,9 +310,6 @@ inline float HarmonicEngine::antialiasResidual(Adaa2State& adaaState, float x2f,
                                                Residual residual,
                                                Antiderivatives antiderivatives,
                                                Second secondAntiderivative) noexcept {
-    constexpr double kAdaa2ZeroSpan = 1.0e-9;
-    constexpr double kAdaa2OutputBound = 2.5;
-
     const auto x2 = static_cast<double>(x2f);
     const auto x1 = adaaState.x1;
     const auto x0 = adaaState.x0;
@@ -379,9 +361,9 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
         ? linkedEnvelopeMagnitude
         : std::abs(input);
     if (rectified > state.envelope)
-        state.envelope = envelopeAttackCoefficient * state.envelope + envelopeAttackOneMinus * rectified;
+        state.envelope = rectified + envelopeAttackCoefficient * (state.envelope - rectified);
     else
-        state.envelope = envelopeReleaseCoefficient * state.envelope + envelopeReleaseOneMinus * rectified;
+        state.envelope = rectified + envelopeReleaseCoefficient * (state.envelope - rectified);
 
     constexpr float kDrivePerMacro = 1.0f;
     const auto oddDrive = 1.0f + kDrivePerMacro * yinMacro;
@@ -404,7 +386,6 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     };
 
     constexpr float kOddRestCurvature = 1.5707964f;
-    constexpr float kTanhSeriesMaxSpan = 0.125f;
     constexpr float kGridBiasDepth = 0.30f;
     constexpr float kTriodeSatDrive = 1.2f;
     constexpr float kTriodeSatTrim = 0.55f;
@@ -420,7 +401,7 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
                                   state.inputPeakEnv * envelopeReleaseCoefficient);
     state.inputPeakSmooth = state.inputPeakEnv >= state.inputPeakSmooth
         ? state.inputPeakEnv
-        : peakSmoothCoefficient * state.inputPeakSmooth + peakSmoothOneMinus * state.inputPeakEnv;
+        : state.inputPeakEnv + peakSmoothCoefficient * (state.inputPeakSmooth - state.inputPeakEnv);
 
     const auto oddEnvelope = state.inputPeakSmooth * oddDrive;
     const auto oddEnvelope2 = oddEnvelope * oddEnvelope;
@@ -429,23 +410,23 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     const auto uOdd = tOdd * oddCurvature;
 
     if (rectified > state.gridBias)
-        state.gridBias = gridAttackCoefficient * state.gridBias + gridAttackOneMinus * rectified;
+        state.gridBias = rectified + gridAttackCoefficient * (state.gridBias - rectified);
     else
-        state.gridBias = gridReleaseCoefficient * state.gridBias + gridReleaseOneMinus * rectified;
+        state.gridBias = rectified + gridReleaseCoefficient * (state.gridBias - rectified);
 
     // Drive ADAA history and the power/calibration followers track every sample,
     // including while a macro is at zero, so turning it up starts continuous.
     const auto yinOn = yinMacro > 0.0f;
     const auto xOdd = driveTanh(tOdd, adaa.driveOdd, antialias);
-    state.oddPowerEnv = envelopeReleaseCoefficient * state.oddPowerEnv
-                      + envelopeReleaseOneMinus * xOdd * xOdd;
+    const auto xOdd2 = xOdd * xOdd;
+    state.oddPowerEnv = xOdd2 + envelopeReleaseCoefficient * (state.oddPowerEnv - xOdd2);
     const auto measuredOddFund = std::sqrt(2.0f * std::max(state.oddPowerEnv, 0.0f));
     const auto analyticOddFund = kAnalyticDerate
         * tanhDriveFundamental(oddDrive * state.inputPeakSmooth);
     const auto calTarget = analyticOddFund > 1.0e-5f
         ? std::clamp(measuredOddFund / analyticOddFund, kFundCompCalMin, kFundCompCalMax)
         : kFundCompCalMax;
-    state.oddFundCal = oddFundCalCoefficient * state.oddFundCal + oddFundCalOneMinus * calTarget;
+    state.oddFundCal = calTarget + oddFundCalCoefficient * (state.oddFundCal - calTarget);
     const auto oddFund = std::max(measuredOddFund, analyticOddFund * state.oddFundCal);
 
     float oddDelta = 0.0f;
@@ -541,15 +522,15 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     constexpr float kEvenNormalisation = 0.187f;
 
     if (rectified > state.biasFollower)
-        state.biasFollower = biasAttackCoefficient * state.biasFollower + biasAttackOneMinus * rectified;
+        state.biasFollower = rectified + biasAttackCoefficient * (state.biasFollower - rectified);
     else
-        state.biasFollower = biasReleaseCoefficient * state.biasFollower + biasReleaseOneMinus * rectified;
+        state.biasFollower = rectified + biasReleaseCoefficient * (state.biasFollower - rectified);
     const auto targetBias = 0.6f * std::min(state.biasFollower, 1.0f);
     const auto drift = driftOverrideIndex == driftSampleIndex
         ? driftOverrideValue
         : evaluateDrift(driftSampleIndex, sampleRate);
-    state.yangBias = biasGlideCoefficient * state.yangBias
-                   + biasGlideOneMinus * (targetBias * drift);
+    const auto biasTarget = targetBias * drift;
+    state.yangBias = biasTarget + biasGlideCoefficient * (state.yangBias - biasTarget);
 
     const auto tEven = evenInput * evenDrive;
     const auto tCircuit = evenInput * (evenDrive + state.yangBias * (2.0f / 3.0f));
@@ -558,21 +539,17 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
     // is at zero so turning it up starts from the same state as before.
     const auto xEven = driveTanh(tEven, adaa.driveEven, antialias);
     const auto circuitDrive = driveTanh(tCircuit, adaa.driveCircuit, antialias);
-    state.circuitCoupling = circuitCouplingCoefficient * state.circuitCoupling
-                          + circuitCouplingOneMinus * circuitDrive;
+    state.circuitCoupling = circuitDrive + circuitCouplingCoefficient * (state.circuitCoupling - circuitDrive);
     const auto coupledCircuitDrive = circuitDrive - state.circuitCoupling;
     const auto gridExcursion = std::max(std::abs(coupledCircuitDrive) - kCircuitGridThreshold, 0.0f);
     if (gridExcursion > state.circuitGridCharge)
-        state.circuitGridCharge = circuitGridAttackCoefficient * state.circuitGridCharge
-                                + circuitGridAttackOneMinus * gridExcursion;
+        state.circuitGridCharge = gridExcursion + circuitGridAttackCoefficient * (state.circuitGridCharge - gridExcursion);
     else
-        state.circuitGridCharge = circuitGridReleaseCoefficient * state.circuitGridCharge
-                                + circuitGridReleaseOneMinus * gridExcursion;
+        state.circuitGridCharge = gridExcursion + circuitGridReleaseCoefficient * (state.circuitGridCharge - gridExcursion);
     const auto circuitGridGain = 1.0f - kCircuitGridDepth * std::min(state.circuitGridCharge, 1.0f);
     const auto biasedCircuitDrive = coupledCircuitDrive * circuitGridGain;
     const auto circuitEven = (YangActive && yangOn) ? analogEvenStage.process(biasedCircuitDrive) : 0.0f;
-    state.circuitPlateLoad = circuitPlateLoadCoefficient * state.circuitPlateLoad
-                           + circuitPlateLoadOneMinus * circuitEven;
+    state.circuitPlateLoad = circuitEven + circuitPlateLoadCoefficient * (state.circuitPlateLoad - circuitEven);
 
     float evenDelta = 0.0f;
     if constexpr (YangActive) {
@@ -588,13 +565,25 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
         auto evenResidual = 0.0f;
         if (antialias) [[likely]] {
             if (yangOn) [[likely]] {
+                const auto evenResidualFn = [](double t) noexcept {
+                    return adaa_detail::adaaEvenResidual(t, adaa_detail::kEvenKnee);
+                };
+                const auto evenAntiderivativesFn = [](double t) noexcept {
+                    return adaa_detail::adaaEvenAntiderivatives(t, adaa_detail::kEvenKnee);
+                };
+                const auto evenHotResidualFn = [](double t) noexcept {
+                    return adaa_detail::adaaEvenResidual(t, adaa_detail::kEvenKneeHot);
+                };
+                const auto evenHotAntiderivativesFn = [](double t) noexcept {
+                    return adaa_detail::adaaEvenAntiderivatives(t, adaa_detail::kEvenKneeHot);
+                };
                 const auto base = hotKnee < 1.0f
-                    ? antialiasResidual(adaa.even, xEven, evenBaseDirect, adaa_detail::adaaEvenResidual,
-                                        adaa_detail::adaaEvenAntiderivatives, adaa_detail::fastEvenBaseSecond)
+                    ? antialiasResidual(adaa.even, xEven, evenBaseDirect, evenResidualFn,
+                                        evenAntiderivativesFn, adaa_detail::fastEvenBaseSecond)
                     : skipResidual(adaa.even, xEven);
                 const auto hot = hotKnee > 0.0f
-                    ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, adaa_detail::evenHotResidual,
-                                        adaa_detail::evenHotAntiderivatives, adaa_detail::fastEvenHotSecond)
+                    ? antialiasResidual(adaa.evenHot, xEven, evenHotDirect, evenHotResidualFn,
+                                        evenHotAntiderivativesFn, adaa_detail::fastEvenHotSecond)
                     : skipResidual(adaa.evenHot, xEven);
                 evenResidual = base + hotKnee * (hot - base);
             } else {
@@ -624,11 +613,11 @@ inline float HarmonicEngine::processInline(float input, float evenInput) noexcep
 
     // DC-block each path independently.
     if constexpr (YinActive)
-        state.dcOdd = dcBlockCoefficient * state.dcOdd + dcBlockOneMinus * oddDelta;
+        state.dcOdd = oddDelta + dcBlockCoefficient * (state.dcOdd - oddDelta);
     else
         state.dcOdd *= dcBlockCoefficient;
     if constexpr (YangActive)
-        state.dcEven = dcBlockCoefficient * state.dcEven + dcBlockOneMinus * evenDelta;
+        state.dcEven = evenDelta + dcBlockCoefficient * (state.dcEven - evenDelta);
     else
         state.dcEven *= dcBlockCoefficient;
 

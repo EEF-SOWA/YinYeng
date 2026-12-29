@@ -18,17 +18,8 @@ constexpr double kFastReleaseMs = 90.0;
 // what makes the release program dependent.
 constexpr double kSlowChargeMs = 700.0;
 constexpr double kSlowReleaseMs = 1600.0;
-// Mean square of a -6 dBFS-peak sine, which gets half the depth; the knee spans ~20 dB around it.
-constexpr double kThresholdMeanSquare = 0.125;
-// 1 - 10^(-4/20): bounded 4 dB depth; 8 dB undid the stereo density link and Eco alias ordering.
-constexpr double kDepth = 0.36904265551980675;
-
 double onePoleCoefficient(double sampleRate, double timeMs) noexcept {
     return std::exp(-1.0 / (sampleRate * timeMs * 0.001));
-}
-
-double targetReduction(double meanSquare) noexcept {
-    return kDepth * meanSquare / (meanSquare + kThresholdMeanSquare);
 }
 }
 
@@ -54,7 +45,9 @@ float YangCompressor::nextGain(float detectorInput) noexcept {
 
 float YangCompressor::staticGain(float sinePeak) noexcept {
     const auto peak = static_cast<double>(sinePeak);
-    return static_cast<float>(1.0 - targetReduction(0.5 * peak * peak));
+    const auto meanSquare = 0.5 * peak * peak;
+    // Mean square of a -6 dBFS-peak sine gets half the 4 dB depth.
+    return static_cast<float>(1.0 - kDepth * meanSquare / (meanSquare + kThresholdMeanSquare));
 }
 
 } // namespace yinyeng

@@ -287,15 +287,15 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     processedValues.bypass = false;
     const auto requestedQuality = qualityIndex(getParam(parameters, yinyeng::params::kQuality));
     const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
-    if (wetSuspendedByBypass) {
-        const auto staysSettledBypass = targetBypassMix == 1.0f && bypassDryMix == 1.0f
-            && requestedQuality == activeQuality && !crossfadingQuality && pendingQuality < 0;
-        if (!staysSettledBypass) {
-            // The wet chain stopped while bypassed; refill it from the newest
-            // input block before it becomes audible again.
-            primeQualityPath(activeQuality, channels, processedValues);
-            wetSuspendedByBypass = false;
-        }
+    const auto isSettledBypass = [&]() noexcept {
+        return targetBypassMix == 1.0f && bypassDryMix == 1.0f
+            && !crossfadingQuality && pendingQuality < 0;
+    };
+    if (wetSuspendedByBypass && !(isSettledBypass() && requestedQuality == activeQuality)) {
+        // The wet chain stopped while bypassed; refill it from the newest
+        // input block before it becomes audible again.
+        primeQualityPath(activeQuality, channels, processedValues);
+        wetSuspendedByBypass = false;
     }
     if (!crossfadingQuality && requestedQuality != activeQuality)
         startQualityTransition(requestedQuality, channels, processedValues);
@@ -316,9 +316,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
 
     // Settled full bypass: only the latency-aligned dry path is audible, so
     // skip the oversampled wet chain entirely (like a host-level bypass).
-    const auto settledBypass = targetBypassMix == 1.0f && bypassDryMix == 1.0f
-        && !crossfadingQuality && pendingQuality < 0;
-    if (settledBypass) {
+    if (isSettledBypass()) {
         wetSuspendedByBypass = true;
         for (int channel = 0; channel < channels; ++channel) {
             const auto* input = inputScratch.getReadPointer(channel);

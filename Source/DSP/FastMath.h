@@ -7,21 +7,31 @@
 
 namespace yinyeng {
 
-// exp(-u) for u >= 0 via range reduction to [-ln2/2, ln2/2] and a degree-7
-// Taylor series. Max relative error is under 2e-7; only used by fastTanh.
+namespace fast_math_detail {
+inline constexpr float kInvLn2 = 1.4426950408889634f;
+inline constexpr float kLn2 = 0.6931471805599453f;
+
+// Degree-7 Taylor series of e^x on [-ln2/2, ln2/2], max relative error < 2e-7.
+inline float expTaylor(float x) noexcept {
+    return 1.0f + x * (1.0f + x * (0.5f + x * (1.0f / 6.0f
+        + x * (1.0f / 24.0f + x * (1.0f / 120.0f + x * (1.0f / 720.0f + x * (1.0f / 5040.0f)))))));
+}
+
+inline float expScale(int exponent) noexcept {
+    return std::bit_cast<float>(static_cast<std::uint32_t>(exponent) << 23);
+}
+} // namespace fast_math_detail
+
+// exp(-u) for u >= 0 via range reduction to [-ln2/2, ln2/2].
+// Max relative error is under 2e-7; only used by fastTanh.
 inline float fastExpNeg(float u) noexcept {
     if (u > 88.0f)
         return 0.0f;
-    constexpr float kInvLn2 = 1.4426950408889634f;
-    constexpr float kLn2 = 0.6931471805599453f;
-    const auto n = static_cast<int>(u * kInvLn2 + 0.5f);
+    const auto n = static_cast<int>(u * fast_math_detail::kInvLn2 + 0.5f);
     if (n >= 127)
         return 0.0f;
-    const auto x = static_cast<float>(n) * kLn2 - u;
-    const auto poly = 1.0f + x * (1.0f + x * (0.5f + x * (1.0f / 6.0f
-        + x * (1.0f / 24.0f + x * (1.0f / 120.0f + x * (1.0f / 720.0f + x * (1.0f / 5040.0f)))))));
-    const auto scale = std::bit_cast<float>(static_cast<std::uint32_t>(127 - n) << 23);
-    return poly * scale;
+    const auto x = static_cast<float>(n) * fast_math_detail::kLn2 - u;
+    return fast_math_detail::expTaylor(x) * fast_math_detail::expScale(127 - n);
 }
 
 // General exp(u) for moderate real u (e.g. analog-finish cutoff glide in [0, 2]).
@@ -31,15 +41,10 @@ inline float fastExp(float u) noexcept {
         return 0.0f;
     if (u > 88.0f)
         return std::exp(u);
-    constexpr float kInvLn2 = 1.4426950408889634f;
-    constexpr float kLn2 = 0.6931471805599453f;
-    const auto scaled = u * kInvLn2;
+    const auto scaled = u * fast_math_detail::kInvLn2;
     const auto n = static_cast<int>(scaled >= 0.0f ? scaled + 0.5f : scaled - 0.5f);
-    const auto x = u - static_cast<float>(n) * kLn2;
-    const auto poly = 1.0f + x * (1.0f + x * (0.5f + x * (1.0f / 6.0f
-        + x * (1.0f / 24.0f + x * (1.0f / 120.0f + x * (1.0f / 720.0f + x * (1.0f / 5040.0f)))))));
-    const auto scale = std::bit_cast<float>(static_cast<std::uint32_t>(127 + n) << 23);
-    return poly * scale;
+    const auto x = u - static_cast<float>(n) * fast_math_detail::kLn2;
+    return fast_math_detail::expTaylor(x) * fast_math_detail::expScale(127 + n);
 }
 
 // Scalar tanh approximation: Pade [7/6] below 2 and an exp tail above it.

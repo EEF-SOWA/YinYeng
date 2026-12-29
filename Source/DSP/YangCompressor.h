@@ -18,12 +18,6 @@ public:
     float nextGain(float detectorInput) noexcept;
     // Inlined hot path preserving identical layout and bit-exact math for RustParityTests.
     inline float nextGainInline(float detectorInput) noexcept {
-        constexpr double kThresholdMeanSquare = 0.125;
-        constexpr double kDepth = 0.36904265551980675;
-        constexpr double kDetectorCeiling = 1000.0 * kThresholdMeanSquare;
-        constexpr double kMeanSquareFloor = 1.0e-15;
-        constexpr double kReductionFloor = 1.0e-9;
-
         const auto x = static_cast<double>(detectorInput);
         // Written so a NaN square takes the ceiling instead of poisoning the state.
         const auto squared = x * x < kDetectorCeiling ? x * x : kDetectorCeiling;
@@ -59,6 +53,12 @@ public:
     static float staticGain(float sinePeak) noexcept;
 
 private:
+    static constexpr double kThresholdMeanSquare = 0.125;
+    static constexpr double kDepth = 0.36904265551980675;
+    static constexpr double kDetectorCeiling = 1000.0 * kThresholdMeanSquare;
+    static constexpr double kMeanSquareFloor = 1.0e-15;
+    static constexpr double kReductionFloor = 1.0e-9;
+
     double detectorCoefficient = 0.0;
     double attackCoefficient = 0.0;
     double fastReleaseCoefficient = 0.0;
