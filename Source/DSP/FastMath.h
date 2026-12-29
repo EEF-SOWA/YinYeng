@@ -1,0 +1,44 @@
+#pragma once
+
+#include <bit>
+#include <cmath>
+#include <cstdint>
+
+namespace yinyeng {
+
+// exp(-u) for u >= 0 via range reduction to [-ln2/2, ln2/2] and a degree-7
+// Taylor series. Max relative error is under 2e-7; only used by fastTanh.
+inline float fastExpNeg(float u) noexcept {
+    if (u > 88.0f)
+        return 0.0f;
+    constexpr float kInvLn2 = 1.4426950408889634f;
+    constexpr float kLn2 = 0.6931471805599453f;
+    const auto n = static_cast<int>(u * kInvLn2 + 0.5f);
+    if (n >= 127)
+        return 0.0f;
+    const auto x = n * kLn2 - u;
+    const auto poly = 1.0f + x * (1.0f + x * (0.5f + x * (1.0f / 6.0f
+        + x * (1.0f / 24.0f + x * (1.0f / 120.0f + x * (1.0f / 720.0f + x * (1.0f / 5040.0f)))))));
+    const auto scale = std::bit_cast<float>(static_cast<std::uint32_t>(127 - n) << 23);
+    return poly * scale;
+}
+
+// Scalar tanh approximation: Pade [7/6] below 2 and an exp tail above it.
+// Odd-symmetric, exact at zero and saturated beyond 9. Max abs error ~1e-7,
+// well inside the tanhIntervalMean accuracy contract and ~5x faster than libm.
+inline float fastTanh(float x) noexcept {
+    const auto ax = std::abs(x);
+    if (ax >= 9.0f)
+        return x > 0.0f ? 1.0f : -1.0f;
+    if (ax >= 2.0f) {
+        const auto y = fastExpNeg(2.0f * ax);
+        const auto value = 1.0f - 2.0f * y / (1.0f + y);
+        return x < 0.0f ? -value : value;
+    }
+    const auto z = x * x;
+    const auto p = x * (135135.0f + z * (17325.0f + z * (378.0f + z)));
+    const auto q = 135135.0f + z * (62370.0f + z * (3150.0f + 28.0f * z));
+    return p / q;
+}
+
+} // namespace yinyeng

@@ -71,6 +71,22 @@ class ConfigProtocolTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             expand_argv(["tool", "{unknown}"], {})
 
+    def test_rejects_warmup_not_short_of_duration(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            quality = root / "quality"
+            quality.mkdir()
+            config_path = quality / "aqg.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    "duration_samples = 1024",
+                    "duration_samples = 1024\nwarmup_samples = 1024",
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_config(config_path)
+
     def test_containment_rejects_parent_escape(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(ProtocolError):

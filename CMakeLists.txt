@@ -117,112 +117,6 @@ message(STATUS "eon-platform pinned at ${EON_PLATFORM_REF}")
 target_link_libraries(YinYengDSP PUBLIC eon_dsp)
 target_compile_definitions(YinYengDSP PUBLIC YINYENG_HAVE_EON_DSP=1)
 
-# YANG WDF circuit blend, exposed so a tuning sweep can be built without a
-# source edit. 0.35 is the shipped value; changing it changes YANG's harmonic
-# character and must be re-measured with quality/shaper_probe.py.
-set(YINYENG_CIRCUIT_BLEND "0.35" CACHE STRING "YANG WDF circuit blend (0..1)")
-# No f suffix: the sources static_cast the value, and a literal "0f" or "1f"
-# lexes as a malformed octal constant.
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_CIRCUIT_BLEND=${YINYENG_CIRCUIT_BLEND})
-
-# Triode residual trim, exposed so the biased push-pull stage can be isolated
-# from the analytic polynomial residual during diagnosis. 0.55 is the shipped
-# value; changing it changes YIN's harmonic balance.
-set(YINYENG_TRIODE_TRIM "0.55" CACHE STRING "Triode residual trim (0 = polynomial residual only)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_TRIODE_TRIM=${YINYENG_TRIODE_TRIM})
-
-# Level-tracking harmonic density, exposed so a tuning sweep can be built
-# without a source edit. 0 keeps the original clamped weight; higher values let
-# harmonic density keep rising once the old clamp saturated. Changing it changes
-# how the unit responds to drive and must be re-measured with
-# quality/reference/manifests/yinyeng_engine_curve.json.
-set(YINYENG_LEVEL_DENSITY "1.5" CACHE STRING "Level-tracking harmonic density depth (0 = original clamp)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_LEVEL_DENSITY=${YINYENG_LEVEL_DENSITY})
-
-# Exponent on the level-tracking density shape. 0.5 is the shipped square root.
-# The drive-law slope rises monotonically with this exponent but only weakly: at
-# depth 1.5 the measured balanced-path slope moves 0.53 (0.5) -> 0.68 (1.0) ->
-# 0.78 (1.5). The drive tanh saturation, not this weight, sets most of the
-# slope. Exposed so the response shape can be swept without a source edit;
-# re-measure with docs/validation/2026-09-30-density-exponent/ before changing
-# the ship value.
-set(YINYENG_DENSITY_EXP "0.5" CACHE STRING "Level-tracking density law exponent (0.5 = shipped square root)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_DENSITY_EXP=${YINYENG_DENSITY_EXP})
-
-# Level-tracking drive density. The slope measurements identified the drive
-# tanh saturation - not the post-shaper density weight - as the mechanism that
-# sets most of the drive-law slope, so past the same density-clamp point this
-# depth also scales the drive-stage argument itself (odd/even/circuit tanh
-# inputs by 1 + k*densityShape), pushing the saturator deeper as the source
-# gets hotter. 0 is the shipped fixed drive: the gain is then exactly 1.0f and
-# the default build renders bit-identical output. Exposed so the structural
-# lever can be swept without a source edit; re-measure with
-# docs/validation/2026-09-30-drive-density/ before changing the ship value.
-set(YINYENG_DRIVE_DENSITY "0" CACHE STRING "Level-tracking drive amplitude depth (0 = shipped fixed drive)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY=${YINYENG_DRIVE_DENSITY})
-
-# Whether the drive-density depth also reaches the YANG branch. 1 (the default
-# experiment shape) applies it to the YIN drive only, so the odd-side slope can
-# be swept without deepening the even stage into the symmetric-clipping region
-# where its second harmonic collapses. That collapse is the even residual's own
-# saturation limit, measured separately in
-# docs/validation/2026-09-29-even-path-decline/, and applying the depth to both
-# drives only moves it earlier: on the 2026-09-29 slope metric k=1.0 drops the
-# even slope to 0.085 against the shipped 0.385. 0 applies it to both drives.
-set(YINYENG_DRIVE_DENSITY_EVEN "1" CACHE STRING "Drive density reach (1 = YIN drive only, 0 = both drives)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_DRIVE_DENSITY_EVEN=${YINYENG_DRIVE_DENSITY_EVEN})
-
-# YIN fundamental compensation, exposed so the level-neutrality change can be
-# measured against the previous behaviour without a source edit. 1.0 subtracts
-# the estimated fundamental of the whole odd branch (polynomial + triode);
-# 0 restores the loudness-coupled macro. Changes H1 vs yin and must be
-# re-measured with quality/reference/manifests/yinyeng_macros.json.
-set(YINYENG_FUND_COMP "1.0" CACHE STRING "YIN fundamental compensation depth (0 = off)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_FUND_COMP=${YINYENG_FUND_COMP})
-
-# Calibration scale on the compensation estimate; centres the residual
-# error of the RMS-based fundamental estimate across the level range.
-set(YINYENG_COMP_SCALE "0.95" CACHE STRING "YIN fundamental compensation calibration scale")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_COMP_SCALE=${YINYENG_COMP_SCALE})
-
-# Exponent on the high-level compensation taper: taperArg^p keeps enough
-# compensation at hot input to pin the fundamental without touching the
-# -18 dBFS reference band.
-set(YINYENG_COMP_TAPER "1.1" CACHE STRING "YIN fundamental compensation taper exponent")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_COMP_TAPER=${YINYENG_COMP_TAPER})
-
-# Odd residual topology experiment. 0 ships the measured tanh->polynomial
-# order; 1 saturates after the polynomial, removing the +19 dB H3
-# interference null at the cost of direct (non-ADAA) evaluation.
-set(YINYENG_ODD_TOPOLOGY "0" CACHE STRING "Odd residual topology (0 = tanh then poly, 1 = poly then tanh)")
-target_compile_definitions(YinYengDSP PUBLIC YINYENG_ODD_TOPOLOGY=${YINYENG_ODD_TOPOLOGY})
-
-# Reject unsupported build-time voicings instead of silently clipping them in
-# the DSP or accepting a value that only fails when the C++ target compiles.
-function(yinyeng_check_tuning_range name minimum maximum)
-    if(NOT "${${name}}" MATCHES "^(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$")
-        message(FATAL_ERROR "${name} must be a number in [${minimum}, ${maximum}]")
-    endif()
-    if(${name} LESS minimum OR ${name} GREATER maximum)
-        message(FATAL_ERROR "${name}=${${name}} is outside [${minimum}, ${maximum}]")
-    endif()
-endfunction()
-
-yinyeng_check_tuning_range(YINYENG_CIRCUIT_BLEND 0 1)
-yinyeng_check_tuning_range(YINYENG_LEVEL_DENSITY 0 1.5)
-yinyeng_check_tuning_range(YINYENG_DENSITY_EXP 0.25 1.5)
-yinyeng_check_tuning_range(YINYENG_DRIVE_DENSITY 0 1.5)
-yinyeng_check_tuning_range(YINYENG_FUND_COMP 0 1)
-yinyeng_check_tuning_range(YINYENG_TRIODE_TRIM 0 1.5)
-yinyeng_check_tuning_range(YINYENG_COMP_SCALE 0 2)
-yinyeng_check_tuning_range(YINYENG_COMP_TAPER 0 4)
-if(NOT YINYENG_DRIVE_DENSITY_EVEN MATCHES "^[01]$")
-    message(FATAL_ERROR "YINYENG_DRIVE_DENSITY_EVEN must be 0 or 1")
-endif()
-if(NOT YINYENG_ODD_TOPOLOGY MATCHES "^[01]$")
-    message(FATAL_ERROR "YINYENG_ODD_TOPOLOGY must be 0 or 1")
-endif()
-message(STATUS "YANG circuit blend: ${YINYENG_CIRCUIT_BLEND}")
 if(YINYENG_ENABLE_WDF)
     target_link_libraries(YinYengDSP PUBLIC chowdsp::chowdsp_wdf)
     target_compile_definitions(YinYengDSP PUBLIC YINYENG_ENABLE_WDF=1)
@@ -282,11 +176,6 @@ if(YINYENG_BUILD_TESTS)
     target_link_libraries(YinYengOddOrderShaperTests PRIVATE YinYengDSP)
     target_compile_options(YinYengOddOrderShaperTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengOddOrderShaperTests COMMAND YinYengOddOrderShaperTests)
-
-    add_executable(YinYengKorenPushPullTests Tests/KorenPushPullTests.cpp Source/DSP/KorenPushPull.cpp)
-    target_link_libraries(YinYengKorenPushPullTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengKorenPushPullTests PRIVATE ${YINYENG_WARN_FLAGS})
-    add_test(NAME YinYengKorenPushPullTests COMMAND YinYengKorenPushPullTests)
 
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
@@ -366,15 +255,17 @@ if(YINYENG_BUILD_PLUGIN)
     target_sources(YinYeng PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
-        Source/UI/KnobRaster.cpp
+        Source/UI/EditorDrawing.cpp
+        Source/UI/EditorLayout.cpp
         Source/UI/LookAndFeel.cpp
         Source/UI/Meter.cpp
         Source/UI/Palette.cpp
-        Source/UI/VectorDrawing.cpp
+        Source/UI/PresetBrowser.cpp
     )
     target_include_directories(YinYeng PRIVATE Source)
     juce_add_binary_data(YinYengFonts HEADER_NAME YinYengFonts.h NAMESPACE YinYengFonts SOURCES
-        Source/UI/Fonts/ShipporiMincho-Regular.ttf
+        Source/UI/Fonts/Barlow-Medium.ttf
+        Source/UI/Fonts/Barlow-SemiBold.ttf
         Source/UI/Fonts/ShipporiMincho-SemiBold.ttf
     )
     target_link_libraries(YinYeng PRIVATE YinYengFonts)

@@ -1,5 +1,9 @@
 # Drive-density: applying the level-tracking density to the drive amplitude
 
+> Superseded 2026-12-29: the tuning knobs below were removed; the shipped
+> defaults are now hardcoded in `Source/DSP/HarmonicEngine.cpp`, so `-DYINYENG_*`
+> commands no longer change the build.
+
 Date: 2026-09-30. Source: `dd036f4`. This is the structural lever the
 2026-09-30 density-exponent report identified but did not build: the exponent
 sweep showed the post-shaper density *weight* is a weak lever on the drive-law

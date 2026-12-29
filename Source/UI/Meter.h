@@ -7,12 +7,13 @@ class YinYengMeter final : public juce::Component {
 public:
     explicit YinYengMeter(bool isOutput);
     void setLevel(float linearPeak) noexcept;
-    float yForDb(float db) const noexcept;
+    static float yForDb(float db, int height) noexcept;
     bool isClipping() const noexcept { return clipFrames > 0; }
     void paint(juce::Graphics&) override;
 
 private:
     static constexpr int cells = 30;
+    static constexpr float innerInset = 2.5f;
 
     bool output = false;
     float level = 0.0f;

@@ -14,22 +14,10 @@ from typing import Any
 from . import __version__
 from .analysis import analyze_case
 from .config import ProjectConfig, expand_argv, resolve_suite
-from .errors import AnalysisError, ProtocolError
+from .errors import AnalysisError, ConfigError, ProtocolError
 from .gates import evaluate_rule, overall_status
 from .protocol import contained_path, read_json, require_protocol, write_json
 from .reporting import write_reports
-
-
-def _clear_directory(path: Path) -> None:
-    """Remove all files and subdirectories inside path, but keep path itself."""
-    if not path.is_dir():
-        return
-    for child in path.iterdir():
-        if child.is_dir():
-            _clear_directory(child)
-            child.rmdir()
-        else:
-            child.unlink()
 
 
 @dataclass(frozen=True)
@@ -126,17 +114,19 @@ def run_quality(
     build_dir: str | Path,
     report_dir: str | Path,
 ) -> dict[str, Any]:
-    target = Path(report_dir).expanduser().resolve()
-    target.mkdir(parents=True, exist_ok=True)
-    _clear_directory(target)
-    (target / "logs").mkdir(exist_ok=True)
-    adapter_output = target / "adapter"
-    adapter_output.mkdir(exist_ok=True)
-
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%Y-%m-%dT%H%M%SZ")
     suite = resolve_suite(config, suite_id)
     plan = compile_plan(config, suite_id, run_id)
+    target = Path(report_dir).expanduser()
+    try:
+        target.mkdir(parents=True, exist_ok=False)
+    except FileExistsError as exc:
+        raise ConfigError(f"report directory already exists: {target}") from exc
+    target = target.resolve()
+    (target / "logs").mkdir()
+    adapter_output = target / "adapter"
+    adapter_output.mkdir()
     plan_path = target / "adapter-plan.json"
     write_json(plan_path, plan)
 

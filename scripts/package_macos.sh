@@ -98,7 +98,10 @@ for bundle in "${VST3_SOURCE}" "${AU_SOURCE}"; do
     [[ "${identifier}" == "${BUNDLE_ID}" ]] || {
         echo "Unexpected bundle id ${identifier}, expected ${BUNDLE_ID}" >&2
         exit 1; }
-    lipo -archs "${bundle}/Contents/MacOS/${executable}"
+    lipo "${bundle}/Contents/MacOS/${executable}" -verify_arch arm64 x86_64 || {
+        echo "Universal build required: ${bundle}" >&2
+        exit 1
+    }
 done
 
 STAGING_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/yinyeng-package.XXXXXX")"

@@ -1,4 +1,5 @@
 #include "DSP/YinYengDSP.h"
+#include "support/Require.h"
 
 #include <algorithm>
 #include <array>
@@ -26,13 +27,6 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kRate = 96000.0; // internal rate: Processor is driven directly, no host oversampler
 constexpr std::size_t kWarmup = 16384;
 constexpr std::size_t kWindow = 65536; // bin spacing 1.4648 Hz; all test tones sit exactly on a bin
-
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
 
 yinyeng::Parameters makeParams(float yin, float yang) {
     yinyeng::Parameters parameters;

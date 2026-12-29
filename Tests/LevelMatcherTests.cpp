@@ -1,4 +1,5 @@
 #include "DSP/LevelMatcher.h"
+#include "support/Require.h"
 
 #include <array>
 #include <cmath>
@@ -6,13 +7,6 @@
 #include <iostream>
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-}
-
 void observeSamples(yinyeng::LevelMatcher& matcher, float dry, float wet) noexcept {
     if (!std::isfinite(dry) || !std::isfinite(wet))
         return;

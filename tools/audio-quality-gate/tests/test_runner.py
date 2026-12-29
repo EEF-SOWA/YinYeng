@@ -8,7 +8,8 @@ import json
 
 from aqg.config import load_config
 from aqg.config import ProjectConfig
-from aqg.runner import run_quality, _clear_directory
+from aqg.errors import ConfigError
+from aqg.runner import run_quality
 
 
 class RunnerTests(unittest.TestCase):
@@ -175,7 +176,19 @@ threshold = 0.99
 ''',
                 encoding="utf-8",
             )
-            second = run_quality(load_config(config2_path), "core", project / "build", report_dir)
+            with self.assertRaisesRegex(ConfigError, "report directory already exists"):
+                run_quality(load_config(config2_path), "core", project / "build", report_dir)
+            self.assertEqual(json.loads((report_dir / "report.json").read_text())["overall_status"], "PASSED")
+            with self.assertRaisesRegex(ConfigError, "unknown suite"):
+                run_quality(config, "missing", project / "build", project)
+            self.assertTrue(config_path.is_file())
+            dangling = project / "dangling"
+            missing = project / "missing-target"
+            dangling.symlink_to(missing, target_is_directory=True)
+            with self.assertRaisesRegex(ConfigError, "report directory already exists"):
+                run_quality(config, "core", project / "build", dangling)
+            self.assertFalse(missing.exists())
+            second = run_quality(load_config(config2_path), "core", project / "build", project / "new-result")
             # Without old renders, this must fail or be incomplete - not pass
             self.assertNotEqual(second["overall_status"], "PASSED")
 

@@ -37,11 +37,23 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## Barlow
+
+Repository: https://github.com/jpt/barlow
+
+The Medium and SemiBold weights are embedded in the plug-in; see
+`Source/UI/Fonts/PROVENANCE.md`.
+
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1,
+whose text is reproduced below.
+
 ## Shippori Mincho
 
 Repository: https://github.com/fontdasu/ShipporiMincho
 
-Subsets of the Regular and SemiBold weights are embedded in the plug-in; see
+The SemiBold weight is embedded in the plug-in for the header wordmark; see
 `Source/UI/Fonts/PROVENANCE.md`.
 
 Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho)

@@ -101,6 +101,7 @@ public:
     float getInputPeak() const noexcept { return inputPeak.load(std::memory_order_relaxed); }
     float getOutputPeak() const noexcept { return outputPeak.load(std::memory_order_relaxed); }
     float getAutoGainCompensationDb() const noexcept { return autoGainCompensationDb.load(std::memory_order_relaxed); }
+    std::uint32_t getFactoryPresetGeneration() const noexcept { return factoryPresetGeneration.load(std::memory_order_acquire); }
     // False until a factory preset is actually applied; the browser then shows no factory entry.
     bool isFactoryPresetApplied() const noexcept { return factoryPresetApplied.load(std::memory_order_relaxed); }
     // Bumped whenever the user preset list may have changed (save, state restore).
@@ -189,7 +190,6 @@ private:
     juce::AudioBuffer<float> qualityWarmupScratch;
     juce::AudioBuffer<float> inputHistory;
     juce::AudioBuffer<float> primingScratch;
-    juce::AudioBuffer<float> bypassScratch;
     IntegerDelay bypassDelay;
     int inputHistoryCapacity = 0;
     int inputHistoryWritePosition = 0;
@@ -211,6 +211,7 @@ private:
     std::atomic<float> outputPeak { 0.0f };
     std::atomic<float> autoGainCompensationDb { 0.0f };
     std::atomic<bool> factoryPresetApplied { false };
+    std::atomic<std::uint32_t> factoryPresetGeneration { 0 };
     std::atomic<std::uint32_t> userPresetListGeneration { 0 };
     // Guards the PRESETS subtree; take it before any APVTS call with its own lock, never on the audio thread.
     mutable juce::CriticalSection presetStateLock;

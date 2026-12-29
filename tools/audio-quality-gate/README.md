@@ -26,6 +26,8 @@ aqg run --config quality/aqg.toml --suite core \
   --build-dir /tmp/product-build --report-dir /tmp/product-aqg-report
 ```
 
+Use a new report directory for each run. Existing directories are rejected.
+
 `report.json` is canonical. `report.md` and `junit.xml` are generated from it.
 An automated pass does not imply plugin validator, host loading, UI, or listening evidence.
 

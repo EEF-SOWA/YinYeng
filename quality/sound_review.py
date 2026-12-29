@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import csv
 from datetime import date
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -98,33 +99,99 @@ def fold_frequency(frequency_hz: float, sample_rate: float) -> float:
     return sample_rate - folded if folded > sample_rate * 0.5 else folded
 
 
-def _tone_magnitude(signal: list[float], sample_rate: float, frequency_hz: float) -> float:
-    if not signal:
+# 7-term Blackman-Harris: peak sidelobes below -169 dB, so a non-coherent
+# segment does not leak the fundamental into harmonic or intermod bins.
+_BLACKMAN_HARRIS = (
+    0.27105140069342, -0.43329793923448, 0.21812299954311,
+    -0.06592544638803, 0.01081174209837, -0.00077658482522,
+    0.00001388721735,
+)
+_MAX_COHERENT_PERIOD = 262144
+
+
+def _coherent_period(sample_rate: float, frequencies: tuple[float, ...]) -> int:
+    """Samples in one exact common period, or 0 when the tones are not rational."""
+    period = 1
+    for frequency_hz in frequencies:
+        ratio = Fraction(frequency_hz).limit_denominator(1_000_000) / Fraction(sample_rate)
+        if abs(float(ratio) - frequency_hz / sample_rate) > 1e-12:
+            return 0
+        period = math.lcm(period, ratio.denominator)
+        if period > _MAX_COHERENT_PERIOD:
+            return 0
+    return period
+
+
+def _analysis_window(
+    signal: list[float], sample_rate: float, frequencies: tuple[float, ...]
+) -> tuple[list[float], float]:
+    """Trim to whole common periods when exact; otherwise apply Blackman-Harris."""
+    period = _coherent_period(sample_rate, frequencies)
+    if period and len(signal) >= period:
+        count = len(signal) // period * period
+        samples = [float(value) for value in signal[:count]]
+        return samples, float(count)
+    count = len(signal)
+    if count == 0:
+        return [], 0.0
+    if count == 1:
+        return [float(signal[0])], 1.0
+    denominator = count - 1
+    windowed: list[float] = []
+    weight_sum = 0.0
+    for index, value in enumerate(signal):
+        angle = 2.0 * math.pi * index / denominator
+        weight = math.fsum(
+            coefficient * math.cos(angle * order)
+            for order, coefficient in enumerate(_BLACKMAN_HARRIS)
+        )
+        weight_sum += weight
+        windowed.append(float(value) * weight)
+    return windowed, weight_sum
+
+
+def _windowed_tone_magnitude(
+    samples: list[float], weight_sum: float, sample_rate: float, frequency_hz: float
+) -> float:
+    if not samples or weight_sum <= 0.0:
         return 0.0
     angular = 2.0 * math.pi * frequency_hz / sample_rate
-    sine = math.fsum(value * math.sin(angular * index) for index, value in enumerate(signal))
-    cosine = math.fsum(value * math.cos(angular * index) for index, value in enumerate(signal))
-    return 2.0 * math.hypot(sine, cosine) / len(signal)
+    sine = math.fsum(value * math.sin(angular * index) for index, value in enumerate(samples))
+    cosine = math.fsum(value * math.cos(angular * index) for index, value in enumerate(samples))
+    return 2.0 * math.hypot(sine, cosine) / weight_sum
 
 
 def analyse_tone(
-    signal: list[float], sample_rate: float, frequency_hz: float, *, harmonic_limit: int = 9
+    signal: list[float], sample_rate: float, frequency_hz: float,
+    *, harmonic_limit: int | None = None,
 ) -> dict[str, float]:
     if frequency_hz <= 0.0 or frequency_hz >= sample_rate * 0.5:
         raise ValueError("fundamental must be between zero and Nyquist")
-    fundamental = _tone_magnitude(signal, sample_rate, frequency_hz)
+    samples, weight_sum = _analysis_window(signal, sample_rate, (frequency_hz,))
+    fundamental = _windowed_tone_magnitude(samples, weight_sum, sample_rate, frequency_hz)
+    if harmonic_limit is None:
+        # Up to 64th order or Nyquist: high-order even terms are real harmonics,
+        # not floor, and dropping them understated YANG's THD.
+        harmonic_limit = min(64, int(math.floor(sample_rate * 0.5 / frequency_hz)))
     harmonic_energy = 0.0
+    shorter_energy = 0.0
     for order in range(2, harmonic_limit + 1):
         harmonic_hz = frequency_hz * order
         if harmonic_hz >= sample_rate * 0.5:
             break
-        magnitude = _tone_magnitude(signal, sample_rate, harmonic_hz)
+        magnitude = _windowed_tone_magnitude(samples, weight_sum, sample_rate, harmonic_hz)
         harmonic_energy += magnitude * magnitude
+        shorter_energy += (order * order / 4.0) * magnitude * magnitude
     thd_ratio = math.sqrt(harmonic_energy) / max(fundamental, 1.0e-12)
+    shorter_ratio = math.sqrt(shorter_energy) / max(fundamental, 1.0e-12)
     return {
         "fundamental": fundamental,
         "thd_ratio": thd_ratio,
         "thd_db": 20.0 * math.log10(max(thd_ratio, 1.0e-12)),
+        # Shorter 1950 weighting (n^2/4) tracks perceived harshness better than
+        # plain THD because it weighs high orders more heavily.
+        "shorter_thd_ratio": shorter_ratio,
+        "shorter_thd_db": 20.0 * math.log10(max(shorter_ratio, 1.0e-12)),
     }
 
 
@@ -133,7 +200,8 @@ def analyse_alias(
 ) -> dict[str, float]:
     if frequency_hz <= 0.0 or frequency_hz >= sample_rate * 0.5:
         raise ValueError("fundamental must be between zero and Nyquist")
-    fundamental = _tone_magnitude(signal, sample_rate, frequency_hz)
+    samples, weight_sum = _analysis_window(signal, sample_rate, (frequency_hz,))
+    fundamental = _windowed_tone_magnitude(samples, weight_sum, sample_rate, frequency_hz)
     alias_energy = 0.0
     measured: set[float] = set()
     # Exclude every legitimate in-band harmonic, not only the first
@@ -156,7 +224,7 @@ def analyse_alias(
         if key in measured or any(abs(alias_hz - candidate) < 1.0 for candidate in in_band):
             continue
         measured.add(key)
-        magnitude = _tone_magnitude(signal, sample_rate, alias_hz)
+        magnitude = _windowed_tone_magnitude(samples, weight_sum, sample_rate, alias_hz)
         alias_energy += magnitude * magnitude
     alias_ratio = math.sqrt(alias_energy) / max(fundamental, 1.0e-12)
     return {
@@ -174,8 +242,9 @@ def analyse_imd(
         raise ValueError("input tones must be between zero and Nyquist")
     if frequency1_hz == frequency2_hz:
         raise ValueError("input tones must differ")
-    input1 = _tone_magnitude(signal, sample_rate, frequency1_hz)
-    input2 = _tone_magnitude(signal, sample_rate, frequency2_hz)
+    samples, weight_sum = _analysis_window(signal, sample_rate, (frequency1_hz, frequency2_hz))
+    input1 = _windowed_tone_magnitude(samples, weight_sum, sample_rate, frequency1_hz)
+    input2 = _windowed_tone_magnitude(samples, weight_sum, sample_rate, frequency2_hz)
     candidates = (
         abs(frequency2_hz - frequency1_hz),
         abs(2.0 * frequency1_hz - frequency2_hz),
@@ -193,7 +262,7 @@ def analyse_imd(
         if key in measured:
             continue
         measured.add(key)
-        magnitude = _tone_magnitude(signal, sample_rate, product_hz)
+        magnitude = _windowed_tone_magnitude(samples, weight_sum, sample_rate, product_hz)
         product_energy += magnitude * magnitude
     reference = math.hypot(input1, input2)
     imd_ratio = math.sqrt(product_energy) / max(reference, 1.0e-12)
@@ -741,7 +810,7 @@ def _write_manifest(output_dir: Path) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build a repeatable YinYeng sound-review evidence pack")
     parser.add_argument("--renderer", required=True, type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path, help="new directory for this run")
     parser.add_argument("--configuration", default="unspecified local build")
     parser.add_argument("--aqg-report", type=Path)
     parser.add_argument(
@@ -757,18 +826,22 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     renderer = args.renderer.expanduser().resolve()
-    output_dir = args.output_dir.expanduser().resolve()
+    output_dir = args.output_dir.expanduser()
     if not renderer.is_file():
         print(f"sound-review: renderer is missing: {renderer}", file=sys.stderr)
         return 2
-    output_dir.mkdir(parents=True, exist_ok=True)
     try:
-        listening = _create_listening_pack(renderer, output_dir)
-        tones = _measure_tones(renderer, output_dir)
-        imd = _measure_imd(renderer, output_dir)
         real_sources = [parse_real_source_spec(value) for value in args.real_source]
         if real_sources and not args.ffmpeg:
             raise RuntimeError("ffmpeg is required for real-source excerpts")
+        aqg_report = args.aqg_report.expanduser().resolve() if args.aqg_report is not None else None
+        if aqg_report is not None and not aqg_report.is_file():
+            raise RuntimeError(f"AQG report is missing: {aqg_report}")
+        output_dir.mkdir(parents=True, exist_ok=False)
+        output_dir = output_dir.resolve()
+        listening = _create_listening_pack(renderer, output_dir)
+        tones = _measure_tones(renderer, output_dir)
+        imd = _measure_imd(renderer, output_dir)
         real_listening = (
             _create_real_listening_pack(renderer, output_dir, real_sources, args.ffmpeg)
             if real_sources else []
@@ -778,10 +851,7 @@ def main() -> int:
         _write_csv(output_dir / "imd.csv", imd)
         if real_listening:
             _write_csv(output_dir / "real-listening-match.csv", real_listening)
-        if args.aqg_report is not None:
-            aqg_report = args.aqg_report.expanduser().resolve()
-            if not aqg_report.is_file():
-                raise RuntimeError(f"AQG report is missing: {aqg_report}")
+        if aqg_report is not None:
             shutil.copyfile(aqg_report, output_dir / "AQG-report.md")
         _write_report(
             output_dir,

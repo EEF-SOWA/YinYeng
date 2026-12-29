@@ -19,17 +19,15 @@ stays intact and only the harmonic residual is added to it.
 
 See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed and not notarized, so macOS may block it the first time. The Windows build comes from GitHub Actions and has not been tested in a DAW.
 
-On Windows, substitute fonts replace the macOS-only typefaces, so the editor looks different from the screenshot.
-
 ## Highlights
 
 - YIN adds odd harmonics (3rd, 5th) from a polynomial and push-pull triode stage
 - YANG adds even harmonics (2nd, 4th) from a polynomial and WDF diode cascade
 - Antialiased (ADAA) drive with three oversampling tiers
 - Auto Gain matches the processed level to the input
-- Live balance gauge around the central taiji, plus peak meters with clip hold
+- Centre balance gauge and peak meters with clip hold
 - 24 factory presets, plus user presets saved with the session
-- Four editor skins: KILN PAPER, YIN YANG, CRYO MAGMA and LACQUER
+- Minimal single dark-theme editor
 
 ## Formats and requirements
 
@@ -71,7 +69,7 @@ The VST3 manifest step fails when the checkout path contains a shell
 metacharacter such as `&`. Build through a clean path, e.g.
 `ln -s <repo> /tmp/yinyeng-src && cmake -S /tmp/yinyeng-src -B /tmp/yinyeng-rel`.
 
-To render the editor at each supported size and skin:
+To render the editor at each supported size and state:
 
 ```bash
 ./build/YinYengUIShot uishots
@@ -124,7 +122,6 @@ see [LICENSE](LICENSE). JUCE 8 is used under AGPLv3. See
 
 - Local builds are ad-hoc signed only: no Apple Developer ID, no notarization.
 - macOS 11 is the declared minimum. The checks above ran on macOS 15 only.
-- The Windows build is untested. The editor font is bundled; characters outside
-  the bundled subset use a system fallback font.
-- Skin choice is per editor window and is not saved with the session.
+- The Windows build is untested. The UI fonts are bundled; characters outside
+  the bundled Shippori Mincho subset use a system fallback font.
 - AAX is not included.
