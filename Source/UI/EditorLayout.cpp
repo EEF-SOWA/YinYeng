@@ -39,13 +39,13 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
     {
         // The macro pair flanks the centre balance column, symmetric about the window.
         const auto columnWidth = localBounds.getWidth() * centreColumnPermille / 1000;
-        const auto captionSpan = macroTitleHeight + space4 + macroFootHeight;
+        const auto captionSpan = macroTitleHeight + space4 * 2 + macroFootHeight;
         const auto usable = layout.stageArea.getWidth() - columnWidth;
         const auto macroSide = juce::jmax(macroMinSide,
                                           juce::jmin(usable / 2, layout.stageArea.getHeight() - captionSpan) * macroPercent / 100);
         const auto cappedSide = juce::jmin(macroSide, macroMaxSide);
         const auto slack = juce::jmax(0, usable - cappedSide * 2);
-        const auto macroY = layout.stageArea.getY() + macroTitleHeight
+        const auto macroY = layout.stageArea.getY() + macroTitleHeight + space4
                           + juce::jmax(0, (layout.stageArea.getHeight() - captionSpan - cappedSide) / 2);
         const auto yinX = layout.stageArea.getX() + slack / 2;
         const auto yangX = layout.stageArea.getRight() - slack / 2 - cappedSide;
@@ -55,8 +55,8 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         layout.centreColumn = layout.stageArea.withSizeKeepingCentre(columnWidth, layout.stageArea.getHeight());
 
         const auto footY = macroY + cappedSide + space4;
-        layout.captions.push_back({ "YIN", { yinX, macroY - macroTitleHeight, cappedSide, macroTitleHeight }, textBody, true, Caption::Role::yin });
-        layout.captions.push_back({ "YANG", { yangX, macroY - macroTitleHeight, cappedSide, macroTitleHeight }, textBody, true, Caption::Role::yang });
+        layout.captions.push_back({ "YIN", { yinX, macroY - macroTitleHeight - space4, cappedSide, macroTitleHeight }, textBody, true, Caption::Role::yin });
+        layout.captions.push_back({ "YANG", { yangX, macroY - macroTitleHeight - space4, cappedSide, macroTitleHeight }, textBody, true, Caption::Role::yang });
         layout.captions.push_back({ "ODD HARMONICS", { yinX, footY, cappedSide, macroFootHeight }, textCaption, true });
         layout.captions.push_back({ "EVEN HARMONICS", { yangX, footY, cappedSide, macroFootHeight }, textCaption, true });
 
@@ -81,23 +81,26 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         const auto innerRight = layout.outputMeter.getX();
         const auto innerWidth = innerRight - innerLeft;
         const auto linkWidth = juce::jlimit(88, 120, innerWidth - space16);
-        const auto barWidth = juce::jlimit(48, innerWidth - space16, 140);
-        const auto groupHeight = captionHeight + space4 + balanceValueHeight + space8
-                               + balanceBarHeight + space12 + controlHeight;
+        const auto barWidth = juce::jlimit(84, 144, innerWidth - space24);
         const auto meterHeight = layout.inputMeter.getHeight();
+        const auto emblemSize = juce::jlimit(balanceEmblemMin, balanceEmblemMax,
+                                             juce::jmin(innerWidth - space32, meterHeight / 3));
+        const auto groupHeight = emblemSize + space16 + captionHeight + space4 + balanceValueHeight + space8
+                               + balanceBarHeight + space16 + controlHeight;
         const auto groupTop = meterTop + juce::jmax(0, (meterHeight - groupHeight) / 2);
 
-        layout.balanceArea = { innerLeft, groupTop, innerWidth, captionHeight };
+        layout.balanceEmblem = { innerLeft + (innerWidth - emblemSize) / 2, groupTop, emblemSize, emblemSize };
+        layout.balanceArea = { innerLeft, layout.balanceEmblem.getBottom() + space16, innerWidth, captionHeight };
         layout.balanceValueArea = { innerLeft, layout.balanceArea.getBottom() + space4, innerWidth, balanceValueHeight };
         layout.balanceBar = { layout.balanceValueArea.getCentreX() - barWidth / 2,
                               layout.balanceValueArea.getBottom() + space8, barWidth, balanceBarHeight };
         layout.link = { layout.balanceBar.getCentreX() - linkWidth / 2,
-                        layout.balanceBar.getBottom() + space12, linkWidth, controlHeight };
+                        layout.balanceBar.getBottom() + space16, linkWidth, controlHeight };
         layout.captions.push_back({ "BALANCE", layout.balanceArea, textCaption, true });
     }
 
     {
-        // One bottom panel: trims left, effect toggles middle, match readout right.
+        // One bottom console strip: trims left, hardware toggles middle, recessed MATCH display right.
         const auto captionRow = layout.stripArea.withTrimmedTop(space8).withHeight(captionHeight);
         const auto readoutRow = layout.stripArea.withTrimmedTop(stripHeight - space8 - trimReadoutHeight)
                                     .withHeight(trimReadoutHeight);
@@ -106,7 +109,8 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
 
         auto strip = layout.stripArea.reduced(space12, space8);
         auto matchArea = strip.removeFromRight(matchWidth);
-        strip.removeFromRight(space12);
+        layout.matchDividerX = matchArea.getX() - space8;
+        strip.removeFromRight(space16);
         const auto trimsWidth = juce::jlimit(216, 288, strip.getWidth() * trimsPercent / 100);
         auto trimsArea = strip.removeFromLeft(trimsWidth);
         strip.removeFromLeft(space16);
@@ -123,8 +127,16 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
             layout.trims[i].textBoxWidth = trimWidth;
             layout.trims[i].textBoxHeight = readoutRow.getHeight();
         }
-        layout.captions.push_back({ "MATCH", captionRow.withX(matchArea.getX()).withWidth(matchArea.getWidth()), textCaption, true });
-        layout.compensationReadout = readoutRow.withX(matchArea.getX()).withWidth(matchArea.getWidth());
+        // Anchor MATCH readout bottom to the trim readout row, with its caption sitting directly above it
+        // and aligned cleanly with the hardware toggle row beside it.
+        layout.matchWell = matchArea.withTop(readoutRow.getBottom() - matchWellHeight)
+                               .withBottom(readoutRow.getBottom())
+                               .reduced(space4, 0);
+        layout.compensationReadout = layout.matchWell;
+        layout.captions.push_back({ "MATCH",
+                                    { matchArea.getX(), layout.matchWell.getY() - captionHeight - labelGap,
+                                      matchArea.getWidth(), captionHeight },
+                                    textCaption, true });
 
         juce::Rectangle<int>* const toggles[] = { &layout.punish, &layout.analogFinish, &layout.autoGain };
         const auto gap = space8;
@@ -142,8 +154,8 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
 juce::Rectangle<int> EditorLayout::balanceRepaintArea() const {
     if (!hasContent())
         return {};
-    // Everything painted from the live macro and bypass values, including the centre tick overhang.
-    return balanceBar.expanded(0, 4).getUnion(balanceValueArea).expanded(1);
+    // Everything painted from the live macro and bypass values: emblem, balance readout and bar.
+    return balanceEmblem.getUnion(balanceBar.expanded(0, 4)).getUnion(balanceValueArea).expanded(2);
 }
 
 } // namespace yinyeng::ui

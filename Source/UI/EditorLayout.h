@@ -38,6 +38,7 @@ struct EditorLayout {
     juce::Rectangle<int> stripArea;
     juce::Rectangle<int> centreColumn;
     int stripDividerX = 0;
+    int matchDividerX = 0;
     std::vector<Caption> captions;
 
     juce::Rectangle<int> yinMacro;
@@ -49,6 +50,7 @@ struct EditorLayout {
     juce::Rectangle<int> outputReadout;
     juce::Rectangle<int> deltaReadout;
 
+    juce::Rectangle<int> balanceEmblem;
     juce::Rectangle<int> balanceArea;
     juce::Rectangle<int> balanceValueArea;
     juce::Rectangle<int> balanceBar;
@@ -62,6 +64,7 @@ struct EditorLayout {
     juce::Rectangle<int> analogFinish;
     juce::Rectangle<int> autoGain;
     juce::Rectangle<int> compensationReadout;
+    juce::Rectangle<int> matchWell;
     std::array<Trim, 3> trims; // INPUT, MIX, OUTPUT
 };
 

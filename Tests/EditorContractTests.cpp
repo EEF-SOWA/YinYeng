@@ -24,6 +24,7 @@ struct EditorTestAccess {
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
     static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.headerArea; }
     static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripArea; }
+    static juce::Rectangle<int> balanceEmblem(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceEmblem; }
     static juce::Rectangle<int> balanceCaption(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceArea; }
     static juce::Rectangle<int> balanceValue(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceValueArea; }
     static juce::Rectangle<int> balanceBar(const YinYengAudioProcessorEditor& editor) { return editor.layout.balanceBar; }
@@ -31,6 +32,7 @@ struct EditorTestAccess {
     static juce::Rectangle<int> wordmarkArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.wordmarkArea; }
     static juce::Rectangle<int> centreColumn(const YinYengAudioProcessorEditor& editor) { return editor.layout.centreColumn; }
     static int stripDividerX(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripDividerX; }
+    static int matchDividerX(const YinYengAudioProcessorEditor& editor) { return editor.layout.matchDividerX; }
     static constexpr int readoutHoldTicks = YinYengAudioProcessorEditor::readoutHoldFrames;
     static void pressKeyOnYang(YinYengAudioProcessorEditor& editor, const juce::KeyPress& key) {
         editor.yangWatcher.keyPressed(key, nullptr);
@@ -292,21 +294,26 @@ void testBalanceGaugeIsClearAndCentred() {
         editor.setSize(size.x, size.y);
         editor.resized();
         const auto column = EditorTestAccess::centreColumn(editor);
+        const auto emblem = EditorTestAccess::balanceEmblem(editor);
         const auto bar = EditorTestAccess::balanceBar(editor);
         const auto value = EditorTestAccess::balanceValue(editor);
         const auto caption = EditorTestAccess::balanceCaption(editor);
         auto* link = findByIdRecursive(editor, "link");
         require(link != nullptr, "the LINK control is missing");
+        require(emblem.getWidth() >= 64 && emblem.getWidth() == emblem.getHeight(), "the balance emblem collapsed");
         require(bar.getWidth() >= 80 && bar.getHeight() >= 4, "the balance bar is too small to read");
-        require(column.contains(caption) && column.contains(value) && column.contains(bar) && column.contains(link->getBounds()),
+        require(column.contains(emblem) && column.contains(caption) && column.contains(value)
+                    && column.contains(bar) && column.contains(link->getBounds()),
                 "the balance gauge left the centre column");
-        require(caption.getBottom() <= value.getY() && value.getBottom() <= bar.getY() && bar.getBottom() <= link->getY(),
-                "the balance gauge is not stacked caption, value, bar, link");
+        require(emblem.getBottom() <= caption.getY() && caption.getBottom() <= value.getY()
+                    && value.getBottom() <= bar.getY() && bar.getBottom() <= link->getY(),
+                "the balance gauge is not stacked emblem, caption, value, bar, link");
         std::vector<juce::Component*> leaves;
         collectVisibleLeaves(editor, leaves);
         for (auto* leaf : leaves) {
             const auto bounds = editor.getLocalArea(leaf->getParentComponent(), leaf->getBounds());
-            require(!bounds.intersects(bar) && !bounds.intersects(value) && !bounds.intersects(caption),
+            require(!bounds.intersects(emblem) && !bounds.intersects(bar)
+                        && !bounds.intersects(value) && !bounds.intersects(caption),
                     "a control overlaps the balance gauge");
         }
     }
@@ -344,7 +351,9 @@ void testStripSharesOnePanel() {
         }
         auto* match = findByIdRecursive(editor, "compensationReadout");
         require(match != nullptr && strip.contains(match->getBounds()), "MATCH left the strip");
-        require(match->getX() > reference->getRight(), "MATCH is not on the right of the strip");
+        require(match->getX() > EditorTestAccess::matchDividerX(editor)
+                    && reference->getRight() < EditorTestAccess::matchDividerX(editor),
+                "MATCH divider does not separate toggles from MATCH");
         auto* trim = findByIdRecursive(editor, "input");
         require(match->getBottom() == trim->getBottom(), "MATCH is not on the trim readout row");
     }
@@ -646,9 +655,10 @@ void testMacroChangesInvalidateTheBalance() {
     auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
     require(yin != nullptr && yang != nullptr, "macro sliders are missing");
 
+    const auto balanceEmblem = EditorTestAccess::balanceEmblem(editor);
     const auto balanceValue = EditorTestAccess::balanceValue(editor);
     const auto balanceBar = EditorTestAccess::balanceBar(editor);
-    require(!balanceValue.isEmpty() && !balanceBar.isEmpty(), "the balance gauge collapsed");
+    require(!balanceEmblem.isEmpty() && !balanceValue.isEmpty() && !balanceBar.isEmpty(), "the balance gauge collapsed");
 
     auto recorder = std::make_unique<InvalidationRecorder>();
     auto* raw = recorder.get();
@@ -656,12 +666,12 @@ void testMacroChangesInvalidateTheBalance() {
 
     raw->reset();
     yin->setValue(0.85, juce::sendNotificationSync);
-    require(raw->covers(balanceValue) && raw->covers(balanceBar),
+    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(balanceBar),
             "changing yin did not invalidate the balance gauge");
 
     raw->reset();
     yang->setValue(0.35, juce::sendNotificationSync);
-    require(raw->covers(balanceValue) && raw->covers(balanceBar),
+    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(balanceBar),
             "changing yang did not invalidate the balance gauge");
 
     // While linked, YIN drives the YANG knob and the gauge together.
@@ -671,7 +681,7 @@ void testMacroChangesInvalidateTheBalance() {
     yin->setValue(0.4, juce::sendNotificationSync);
     require(std::abs(EditorTestAccess::linkedYangPosition(editor) - 0.4f) < 1.0e-3f,
             "linked YANG knob did not follow yin immediately");
-    require(raw->covers(balanceValue) && raw->covers(balanceBar),
+    require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(balanceBar),
             "changing linked yin did not invalidate the balance gauge");
 
     editor.setCachedComponentImage(nullptr);

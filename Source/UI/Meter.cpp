@@ -33,8 +33,8 @@ float YinYengMeter::yForDb(float db) const noexcept {
 }
 
 float YinYengMeter::yForDb(float db, int height) noexcept {
-    return static_cast<float>(height) - 2.0f
-         - (static_cast<float>(height) - 4.0f) * (db + 60.0f) / 72.0f;
+    return static_cast<float>(height) - innerInset
+         - (static_cast<float>(height) - innerInset * 2.0f) * (db + 60.0f) / 72.0f;
 }
 
 void YinYengMeter::paint(juce::Graphics& g) {
@@ -44,33 +44,52 @@ void YinYengMeter::paint(juce::Graphics& g) {
     const auto accent = output ? palette.yang : palette.yin;
     const auto track = output ? palette.yangTrack : palette.yinTrack;
 
-    g.setColour(palette.control);
+    // Deep recessed meter well with 45-degree shadow/catchlight rim.
+    g.setColour(palette.surfaceWell);
     g.fillRoundedRectangle(bounds, 3.0f);
-    g.setColour(palette.hairline);
+    g.setGradientFill(juce::ColourGradient(palette.shadow.withAlpha(0.75f), bounds.getTopLeft(),
+                                           palette.hairlineStrong.withAlpha(0.32f), bounds.getBottomRight(), false));
     g.drawRoundedRectangle(bounds.reduced(0.5f), 3.0f, 1.0f);
 
-    const auto inner = bounds.reduced(2.5f);
+    const auto inner = bounds.reduced(innerInset);
     const auto zero = 60.0f / 72.0f;
     const auto levelY = inner.getBottom() - inner.getHeight() * level;
     const auto zeroY = inner.getBottom() - inner.getHeight() * zero;
 
-    g.setColour(track);
-    g.fillRoundedRectangle(inner.withTop(levelY), 1.5f);
+    // Subtle unlit LED track bed + dedicated 0 dBFS reference hairline.
+    g.setColour(track.withAlpha(0.45f));
+    g.fillRoundedRectangle(inner, 1.5f);
+
     if (level > 0.0005f) {
-        g.setColour(accent);
+        g.setGradientFill(juce::ColourGradient(accent, inner.getX(), zeroY,
+                                               accent.darker(0.35f), inner.getX(), inner.getBottom(), false));
         g.fillRoundedRectangle(inner.withTop(juce::jmax(levelY, zeroY)), 1.5f);
         if (level > zero) {
             g.setColour(palette.alert);
             g.fillRect(juce::Rectangle<float>(inner.getX(), levelY, inner.getWidth(), zeroY - levelY));
         }
     }
-    if (isClipping()) {
-        g.setColour(palette.alert);
-        g.fillRect(juce::Rectangle<float>(inner.getX() - 1.0f, inner.getY() - 1.0f, inner.getWidth() + 2.0f, 2.0f));
+
+    // Fine horizontal LED-ladder segmentation grooves across the meter well.
+    g.setColour(palette.surfaceWell.withAlpha(0.72f));
+    const auto step = inner.getHeight() / static_cast<float>(cells);
+    for (int i = 1; i < cells; ++i) {
+        const auto sy = inner.getY() + step * static_cast<float>(i);
+        g.fillRect(inner.getX(), sy, inner.getWidth(), 1.0f);
     }
+
+    // Crisp 0 dBFS threshold line inside the well.
+    g.setColour(palette.hairlineStrong.withAlpha(0.65f));
+    g.fillRect(inner.getX(), zeroY - 0.5f, inner.getWidth(), 1.0f);
+
+    // Top clip indicator cap (dim red at rest, glowing vermilion while clipping).
+    const auto clipCap = juce::Rectangle<float>(inner.getX(), inner.getY(), inner.getWidth(), 3.0f);
+    g.setColour(isClipping() ? palette.alert : palette.alert.withAlpha(0.18f));
+    g.fillRoundedRectangle(clipCap, 1.0f);
+
     if (hold > 0.01f) {
         const auto y = inner.getBottom() - inner.getHeight() * hold;
-        g.setColour(palette.text.withAlpha(0.85f));
+        g.setColour(palette.text.withAlpha(0.90f));
         g.fillRect(juce::Rectangle<float>(inner.getX(), y - 1.0f, inner.getWidth(), 2.0f));
     }
 }

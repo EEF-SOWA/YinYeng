@@ -167,6 +167,9 @@ void YinYengAudioProcessorEditor::configureReadouts() {
     inputReadout.setColour(juce::Label::textColourId, palette.yin);
     outputReadout.setColour(juce::Label::textColourId, palette.yang);
     deltaReadout.setColour(juce::Label::textColourId, palette.textMuted);
+    inputReadout.setText("IN -- dB", juce::dontSendNotification);
+    outputReadout.setText("OUT -- dB", juce::dontSendNotification);
+    deltaReadout.setText(juce::String::fromUTF8("\xce\x94 -- dB"), juce::dontSendNotification);
 }
 
 void YinYengAudioProcessorEditor::configureFocusOrder() {

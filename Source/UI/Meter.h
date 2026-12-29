@@ -14,6 +14,7 @@ public:
 
 private:
     static constexpr int cells = 30;
+    static constexpr float innerInset = 2.5f;
 
     bool output = false;
     float level = 0.0f;
