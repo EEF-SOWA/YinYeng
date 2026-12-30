@@ -42,6 +42,7 @@ private:
     void promptDeleteCurrent();
     void captureSnapshotFromProcessor();
     void captureSnapshotFromFactory(int index);
+    void captureSnapshotFromUser(const juce::String& name);
     void updateModifiedState();
     void dismissDialogs();
     void showThemedConfirm(const juce::String& title, const juce::String& message,

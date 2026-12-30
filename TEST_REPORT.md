@@ -1,5 +1,12 @@
 # Yin & Yeng test report
 
+## 2026-12-31 — Preset & Undo Second-Pass Hardening
+
+- `deleteUserPreset()`가 디스크 `.yypreset` 삭제에 실패할 때 세션 내장 `PRESETS` 사본과 선택을 보존하도록 순서를 바꿨다. `writePresetAtomically()` 임시 파일 확장자를 `.tmp`로 분리해 다른 인스턴스의 `*.yypreset` 스캔·정리 루프에 노출되지 않게 했다.
+- `QUALITY`를 `juce::ParameterAttachment`(`dontSendNotification`)로 전환해 호스트 자동화가 진행 중인 노브 드래그 Undo를 자르거나 취소·경계 키 조작 뒤 자동화가 Undo에 들어가는 문제를 막았다. 포커스된 `RotarySlider` 화살표 키도 드래그 중이 아닐 때 `ScopedDragNotification`으로 Undo를 기록한다.
+- `PresetBrowser`는 `refreshSelection()` 전후로 `userPresetListGeneration`(`release`/`acquire`, `presetStateLock` 내부 갱신)을 동기화하고, `readUserPresetSnapshot()`/`loadPresetSnapshot()`으로 저장 원본 기준의 수정 점을 계산하며, `loadUserPreset()`의 누락 속성 폴백을 기본값으로 통일했다. `toggleABSlot()`은 `userPresetName`도 비우고, `setStateInformation()`은 내장 `PRESETS` 우선 확인 후 락 밖에서 `presetFileNameFor()` 직접 조회로 디스크를 검사한다. 미사용 `factoryPresetGeneration`을 제거했다.
+- 회귀 검증: `build-v018` CTest 14/14 통과(`15.32 sec`, exit `0`), `tools/ui-golden.sh build-v018` 7/7 통과(`differing=0`, exit `0`), `git diff --check` 통과, 독립 코드 리뷰 2라운드 통과.
+
 ## 2026-12-31 — Preset and Undo Review Fixes
 
 - 사용자 프리셋 저장은 임시 파일에 쓴 뒤 내용을 검증하고 교체한다. 저장 실패 시 기존 파일·세션 목록·브라우저를 바꾸지 않고 오류 대화상자를 표시한다. 세션에 포함된 동명 프리셋을 디스크 복사본보다 먼저 읽고, 다른 인스턴스가 저장한 프리셋은 팝업 메뉴를 열 때 다시 읽는다. 다른 인스턴스가 선택된 프리셋을 지우면 오래된 선택을 지운다.

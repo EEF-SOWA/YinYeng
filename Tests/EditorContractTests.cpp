@@ -26,9 +26,10 @@ struct EditorTestAccess {
         editor.analogFinish.internalClickCallback(juce::ModifierKeys{});
     }
     static void changeQuality(YinYengAudioProcessorEditor& editor, int itemId) {
-        editor.quality.onBeforeChange();
         editor.quality.setSelectedId(itemId, juce::sendNotificationSync);
     }
+    static void dragStarted(juce::Slider& slider) { slider.onDragStart(); }
+    static void dragEnded(juce::Slider& slider) { slider.onDragEnd(); }
     static juce::String clipboardText(YinYengAudioProcessorEditor& editor, bool macro) {
         return macro ? editor.yinMacro.clipboardText() : editor.inputTrim.clipboardText();
     }
@@ -1795,6 +1796,156 @@ void testDeletedUserPresetClearsBrowserSelection() {
     }
     tempDir.deleteRecursively();
 }
+
+void testQualityAutomationDoesNotTruncateMacroUndo() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto& quality = *processor.parameters.getParameter("quality");
+    require(yin != nullptr, "yin slider missing");
+    EditorTestAccess::dragStarted(*yin);
+    yin->setValue(0.4, juce::sendNotificationSync);
+    quality.setValueNotifyingHost(quality.convertTo0to1(2.0f));
+    require(quality.getCurrentValueAsText().equalsIgnoreCase("High"), "setup: automation did not move quality");
+    yin->setValue(0.8, juce::sendNotificationSync);
+    EditorTestAccess::dragEnded(*yin);
+    processor.performUndo();
+    require(std::abs(yin->getValue()) < 1.0e-4 && quality.getCurrentValueAsText().equalsIgnoreCase("High"),
+            "undo did not restore YIN's full drag without changing host automation");
+    processor.performRedo();
+    require(std::abs(yin->getValue() - 0.8) < 1.0e-4, "redo did not restore YIN's full drag");
+}
+
+void testQualityNoOpArrowDoesNotArmAutomationUndo() {
+    YinYengAudioProcessor processor;
+    processor.parameters.getParameter("quality")->setValueNotifyingHost(
+        processor.parameters.getParameter("quality")->convertTo0to1(2.0f));
+    YinYengAudioProcessorEditor editor(processor);
+    auto* quality = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "quality"));
+    auto& parameter = *processor.parameters.getParameter("quality");
+    require(quality != nullptr, "quality control missing");
+    require(quality->getSelectedItemIndex() == 2 && !processor.canUndo()
+                && parameter.getCurrentValueAsText().equalsIgnoreCase("High"),
+            "setup: quality did not start at High without Undo");
+    require(quality->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)), "no-op RIGHT was not consumed");
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(0.0f));
+    require(parameter.getCurrentValueAsText().equalsIgnoreCase("Eco") && !processor.canUndo()
+                && quality->getSelectedId() == 1,
+            "automation created an Undo entry or failed to update QUALITY");
+}
+
+void testStateRestoreSyncsBrowserBeforeDragEnd() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(yin != nullptr && browser != nullptr, "setup: browser or YIN slider missing");
+    YinYengAudioProcessor source;
+    source.parameters.getParameter("yin")->setValueNotifyingHost(0.8f);
+    require(source.saveUserPreset("Restored", true), "setup: source user preset save failed");
+    juce::MemoryBlock state;
+    source.getStateInformation(state);
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    require(processor.getSelectedUserPresetName() == "Restored", "setup: restore did not select user preset");
+    EditorTestAccess::dragEnded(*yin);
+    require(processor.getSelectedUserPresetName() == "Restored" && browser->getSelectedId() == 1000,
+            "drag end cleared a valid restored user preset selection before the timer");
+    EditorTestAccess::tick(editor);
+    require(processor.getSelectedUserPresetName() == "Restored" && browser->getSelectedId() == 1000,
+            "restored user preset selection did not survive the timer");
+}
+
+void testSameNameUserPresetRestoreRefreshesSavedBaseline() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    processor.parameters.getParameter("yin")->setValueNotifyingHost(0.2f);
+    require(EditorTestAccess::saveAs(editor, "Shared"), "setup: editor user preset save failed");
+    YinYengAudioProcessor source;
+    source.parameters.getParameter("yin")->setValueNotifyingHost(0.8f);
+    require(source.saveUserPreset("Shared", true), "setup: restored user preset save failed");
+    juce::MemoryBlock state;
+    source.getStateInformation(state);
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    EditorTestAccess::tick(editor);
+    require(processor.getSelectedUserPresetName() == "Shared"
+                && std::abs(processor.parameters.getRawParameterValue("yin")->load() - 0.8f) < 1.0e-4f
+                && !EditorTestAccess::isPresetModified(editor),
+            "same-name restored user preset kept the previous session baseline");
+}
+
+void testUserPresetModifiedDotUsesSavedValues() {
+    YinYengAudioProcessor processor;
+    {
+        YinYengAudioProcessorEditor editor(processor);
+        auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+        auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(yin != nullptr && browser != nullptr, "setup: YIN slider or browser missing");
+        {
+            const juce::Slider::ScopedDragNotification drag(*yin);
+            yin->setValue(0.2, juce::sendNotificationSync);
+        }
+        require(EditorTestAccess::saveAs(editor, "Clean"), "setup: user preset save failed");
+        {
+            const juce::Slider::ScopedDragNotification drag(*yin);
+            yin->setValue(0.8, juce::sendNotificationSync);
+        }
+        require(std::abs(yin->getValue() - 0.8) < 1.0e-4 && EditorTestAccess::isPresetModified(editor),
+                "editing a user preset did not show the modified indicator");
+        processor.setCurrentProgram(1);
+        EditorTestAccess::tick(editor);
+        require(!EditorTestAccess::isPresetModified(editor), "factory preset retained the user modified marker");
+        processor.performUndo();
+        EditorTestAccess::tick(editor);
+        require(processor.getSelectedUserPresetName() == "Clean" && browser->getSelectedId() == 1000
+                    && std::abs(yin->getValue() - 0.8) < 1.0e-4 && EditorTestAccess::isPresetModified(editor),
+                "undoing to the modified user preset lost selection or the modified indicator");
+        processor.performUndo();
+        EditorTestAccess::tick(editor);
+        require(std::abs(yin->getValue() - 0.2) < 1.0e-4 && !EditorTestAccess::isPresetModified(editor),
+                "user preset stayed modified at its saved value");
+        processor.performRedo();
+        EditorTestAccess::tick(editor);
+        require(std::abs(yin->getValue() - 0.8) < 1.0e-4 && EditorTestAccess::isPresetModified(editor),
+                "redo of a user preset edit lost the modified indicator");
+    }
+    YinYengAudioProcessorEditor reopened(processor);
+    require(EditorTestAccess::isPresetModified(reopened),
+            "reopened editor cleared the modified indicator of a dirty user preset");
+    auto* reopenedYin = dynamic_cast<juce::Slider*>(findByIdRecursive(reopened, "yinMacro"));
+    require(reopenedYin != nullptr, "setup: reopened YIN slider missing");
+    reopenedYin->setValue(0.2f, juce::sendNotificationSync);
+    EditorTestAccess::tick(reopened);
+    require(!EditorTestAccess::isPresetModified(reopened),
+            "restoring the saved user preset value after reopening left it marked modified");
+}
+
+void testABToggleClearsBrowserSelectionOfUserPreset() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* ab = dynamic_cast<juce::TextButton*>(findByIdRecursive(editor, "abToggle"));
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(ab != nullptr && browser != nullptr && EditorTestAccess::saveAs(editor, "Compare"),
+            "setup: A/B toggle, browser, or preset missing");
+    ab->onClick();
+    require(processor.isSlotBActive() && browser->getSelectedId() == 0 && browser->getText() != "Compare"
+                && browser->indexOfItemId(100000) < 0,
+            "A/B toggle kept the previous slot's user preset browser selection or delete item");
+}
+
+void testRotarySliderArrowKeysCreateUndoStep() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* mix = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "mix"));
+    require(mix != nullptr, "mix slider missing");
+    mix->setValue(0.25, juce::sendNotificationSync);
+    require(mix->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)), "focused slider did not handle RIGHT");
+    const auto adjusted = mix->getValue();
+    require(adjusted > 0.25 && processor.canUndo(), "slider arrow key did not create an Undo step");
+    require(!mix->keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0)),
+            "slider consumed Cmd+Z instead of letting it navigate");
+    processor.performUndo();
+    require(std::abs(mix->getValue() - 0.25) < 1.0e-6, "Undo did not restore the arrow-key knob value");
+}
 }
 
 int main() {
@@ -1858,6 +2009,13 @@ int main() {
     testFailedSaveLeavesBrowserUnchanged();
     testQualityKeyboardChangesAreUndoable();
     testDeletedUserPresetClearsBrowserSelection();
+    testQualityAutomationDoesNotTruncateMacroUndo();
+    testQualityNoOpArrowDoesNotArmAutomationUndo();
+    testStateRestoreSyncsBrowserBeforeDragEnd();
+    testSameNameUserPresetRestoreRefreshesSavedBaseline();
+    testUserPresetModifiedDotUsesSavedValues();
+    testABToggleClearsBrowserSelectionOfUserPreset();
+    testRotarySliderArrowKeysCreateUndoStep();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

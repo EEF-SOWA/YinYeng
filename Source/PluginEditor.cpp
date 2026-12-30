@@ -68,6 +68,16 @@ void YinYengAudioProcessorEditor::RotarySlider::mouseDown(const juce::MouseEvent
     juce::Slider::mouseDown(event);
 }
 
+bool YinYengAudioProcessorEditor::RotarySlider::keyPressed(const juce::KeyPress& key) {
+    if (isEnabled() && !isMouseButtonDown() && !key.getModifiers().isAnyModifierKeyDown()
+        && (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey
+            || key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)) {
+        const juce::Slider::ScopedDragNotification drag(*this);
+        return juce::Slider::keyPressed(key);
+    }
+    return juce::Slider::keyPressed(key);
+}
+
 //==============================================================================
 YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& p)
     : juce::AudioProcessorEditor(&p), processor(p),
@@ -310,7 +320,12 @@ void YinYengAudioProcessorEditor::bindParameters() {
     }
     // Seed from the restored value so opening above 0 dB and lowering it still repaints the caption.
     tapeCaptionShown = outputTrim.getValue() > 0.05;
-    qualityAttachment = std::make_unique<ComboBoxAttachment>(state, yinyeng::params::kQuality, quality);
+    qualityAttachment = std::make_unique<juce::ParameterAttachment>(
+        *state.getParameter(yinyeng::params::kQuality), [this](float value) {
+            quality.setSelectedItemIndex(juce::jlimit(0, 2, juce::roundToInt(value)),
+                                         juce::dontSendNotification);
+        });
+    qualityAttachment->sendInitialUpdate();
     autoGainAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kAutoGain, autoGain);
     analogFinishAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kAnalogFinish, analogFinish);
     bypassAttachment = std::make_unique<ButtonAttachment>(state, yinyeng::params::kBypass, bypass);
@@ -377,8 +392,12 @@ void YinYengAudioProcessorEditor::configureValueFormatting() {
 void YinYengAudioProcessorEditor::connectCallbacks() {
     presetBrowser.onPopupOpening = [this] { presetBrowserController.refreshUserPresetList(); };
     presetBrowserController.connect();
-    quality.onBeforeChange = [this] { processor.beginUndoGesture(yinyeng::params::kQuality); };
     quality.onChange = [this] {
+        const auto index = quality.getSelectedItemIndex();
+        if (index < 0 || qualityAttachment == nullptr)
+            return;
+        processor.beginUndoGesture(yinyeng::params::kQuality);
+        qualityAttachment->setValueAsCompleteGesture(static_cast<float>(index));
         processor.endUndoGesture();
         syncHeaderActionStates();
     };

@@ -108,6 +108,16 @@ void PresetBrowser::captureSnapshotFromFactory(int index) {
     hasPresetSnapshot = true;
 }
 
+void PresetBrowser::captureSnapshotFromUser(const juce::String& name) {
+    YinYengAudioProcessor::ParameterSnapshot saved;
+    if (processor.readUserPresetSnapshot(name, saved)) {
+        presetSnapshot = saved.values;
+        hasPresetSnapshot = true;
+    } else {
+        captureSnapshotFromProcessor();
+    }
+}
+
 void PresetBrowser::updateModifiedState() {
     bool modified = false;
     if (hasPresetSnapshot) {
@@ -160,7 +170,7 @@ void PresetBrowser::onSelectionChanged() {
                 // Park on the sentinel so the refresh timer keeps the user entry selected.
                 lastProgram = userPresetSentinel;
                 activeUserPresetName = chosen;
-                captureSnapshotFromProcessor();
+                captureSnapshotFromUser(chosen);
                 buildBrowser();
                 const auto updatedIndex = userPresetNames.indexOf(chosen);
                 browser.setSelectedId(updatedIndex >= 0 ? userPresetIdBase + updatedIndex : 0,
@@ -228,13 +238,24 @@ void PresetBrowser::buildBrowser() {
 }
 
 void PresetBrowser::refreshSelection() {
+    const auto generation = processor.getUserPresetListGeneration();
+    if (generation != seenUserPresetGeneration) {
+        syncUserPresetListIfNeeded();
+        return;
+    }
     const auto selectedUser = processor.getSelectedUserPresetName();
     if (selectedUser.isNotEmpty()) {
         if (!userPresetNames.contains(selectedUser)) {
+            if (processor.getUserPresetListGeneration() != generation) {
+                syncUserPresetListIfNeeded();
+                return;
+            }
             processor.clearSelectedUserPreset(selectedUser);
             lastProgram = -1;
             activeUserPresetName.clear();
             hasPresetSnapshot = false;
+            if (deleteItemPresent)
+                buildBrowser();
             if (browser.getSelectedId() != 0)
                 browser.setSelectedId(0, juce::dontSendNotification);
             updateModifiedState();
@@ -246,7 +267,7 @@ void PresetBrowser::refreshSelection() {
             const auto userIndex = userPresetNames.indexOf(selectedUser);
             browser.setSelectedId(userIndex >= 0 ? userPresetIdBase + userIndex : 0,
                                   juce::dontSendNotification);
-            captureSnapshotFromProcessor();
+            captureSnapshotFromUser(selectedUser);
         }
         updateModifiedState();
         return;
@@ -291,8 +312,8 @@ void PresetBrowser::syncUserPresetListIfNeeded() {
 }
 
 void PresetBrowser::refreshUserPresetList() {
-    syncUserPresetList();
     seenUserPresetGeneration = processor.getUserPresetListGeneration();
+    syncUserPresetList();
 }
 
 void PresetBrowser::syncUserPresetList() {
@@ -303,6 +324,7 @@ void PresetBrowser::syncUserPresetList() {
     if (userOwned && userIndex >= 0) {
         activeUserPresetName = selectedName;
         browser.setSelectedId(userPresetIdBase + userIndex, juce::dontSendNotification);
+        captureSnapshotFromUser(selectedName);
     } else {
         lastProgram = -1;
         activeUserPresetName.clear();
@@ -359,7 +381,7 @@ void PresetBrowser::stepPreset(int delta) {
         if (processor.loadUserPreset(entry.userName)) {
             lastProgram = userPresetSentinel;
             activeUserPresetName = entry.userName;
-            captureSnapshotFromProcessor();
+            captureSnapshotFromUser(entry.userName);
             buildBrowser();
             const auto userIndex = userPresetNames.indexOf(entry.userName);
             browser.setSelectedId(userIndex >= 0 ? userPresetIdBase + userIndex : 0, juce::dontSendNotification);

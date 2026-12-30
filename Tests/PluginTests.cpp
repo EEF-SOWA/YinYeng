@@ -1,17 +1,21 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 #include "../Source/Presets/FactoryPresets.h"
 #include "support/AllocationGuard.h"
 #include "support/Require.h"
 
 #include <algorithm>
+#include <chrono>
+#include <future>
 #include <cstdlib>
 #include <cmath>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -21,6 +25,13 @@
 #endif
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
+struct EditorTestAccess {
+    static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
+    static bool isPresetModified(const YinYengAudioProcessorEditor& editor) {
+        return editor.presetBrowserController.isModified();
+    }
+};
 
 struct PluginTestAccess {
     static juce::ValueTree validatedState(const YinYengAudioProcessor& processor, const juce::ValueTree& state) {
@@ -526,6 +537,27 @@ void testUserPresetRecallPreservesLink() {
     require(restored.loadUserPreset("Unlinked"), "unlinked user preset did not load");
     require(parameterWithId(restored, "link").getValue() < 0.5f,
             "user preset recall left a stale link engaged");
+}
+
+void testMissingUserPresetParameterUsesItsDefault() {
+    const juce::ScopedJuceInitialiser_GUI initialiseGui;
+    YinYengAudioProcessor processor;
+    setParameter(processor, "punish", 1.0f);
+    require(processor.saveUserPreset("Legacy"), "setup: user preset save failed");
+    auto presets = processor.parameters.state.getChildWithName("PRESETS");
+    require(presets.isValid() && presets.getNumChildren() > 0, "setup: embedded preset missing");
+    presets.getChild(0).removeProperty("punish", nullptr);
+    setParameter(processor, "punish", 1.0f);
+    require(processor.loadUserPreset("Legacy"), "legacy user preset did not load");
+    require(parameterWithId(processor, "punish").getValue() < 0.5f,
+            "legacy user preset leaked the live Punish value");
+
+    YinYengAudioProcessorEditor editor(processor);
+    setParameter(processor, "punish", 1.0f);
+    require(processor.loadUserPreset("Legacy"), "legacy user preset did not load in the editor");
+    EditorTestAccess::tick(editor);
+    require(!EditorTestAccess::isPresetModified(editor),
+            "newly recalled legacy preset was marked modified");
 }
 
 // Regression (review 2026-10-23): factory presets store independent yin/yang
@@ -2039,8 +2071,210 @@ void testResetParametersToDefaultPreservesBypass() {
     require(std::abs(parameterWithId(processor, "yang").getValue()) < 1.0e-4f, "reset did not zero yang");
     require(parameterWithId(processor, "bypass").getValue() >= 0.5f, "reset cleared host bypass");
 }
+
+void testFailedDiskDeletePreservesEmbeddedSessionPreset() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-delete-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    require(tempDir.createDirectory().wasOk(), "setup: failed delete test directory failed");
+    YinYengAudioProcessor processor;
+    require(processor.saveUserPreset("Session Copy", true), "setup: session preset save failed");
+    setParameter(processor, "yin", 0.8f);
+    require(processor.saveUserPreset("Session Only", true), "setup: session-only preset save failed");
+    require(processor.deleteUserPreset("Session Only") && processor.getSelectedUserPresetName().isEmpty(),
+            "session-only preset did not delete cleanly");
+    require(processor.saveUserPreset("Session Only"), "setup: unselected session-only preset save failed");
+    require(processor.deleteUserPreset("Session Only"), "unselected session-only preset did not delete cleanly");
+    require(processor.deleteUserPreset("Session Copy") && processor.listUserPresets().isEmpty(),
+            "preset did not delete cleanly with an empty disk directory");
+
+    setParameter(processor, "yin", 0.8f);
+    require(processor.saveUserPreset("Session Copy", true), "setup: embedded session preset save failed");
+    YinYengAudioProcessor::ParameterSnapshot embeddedSnapshot;
+    require(processor.readUserPresetSnapshot("Session Copy", embeddedSnapshot)
+                && std::abs(embeddedSnapshot.values[0] - 0.8f) < 1.0e-4f,
+            "setup: embedded snapshot missing or changed");
+    YinYengAudioProcessor diskWriter;
+    diskWriter.setUserPresetDirectory(tempDir);
+    setParameter(diskWriter, "yin", 0.14f);
+    require(diskWriter.saveUserPreset("Session Copy"), "setup: disk preset save failed");
+    processor.setUserPresetDirectory(tempDir);
+    const auto beforeGeneration = processor.getUserPresetListGeneration();
+#ifndef _WIN32
+    require(tempDir.setReadOnly(true), "setup: could not make preset directory read-only");
+    const auto deleted = processor.deleteUserPreset("Session Copy");
+    const auto permissionsRestored = tempDir.setReadOnly(false);
+    require(permissionsRestored, "setup: could not restore preset directory permissions");
+    require(!deleted, "failed disk delete reported success");
+    require(processor.getSelectedUserPresetName() == "Session Copy",
+            "failed disk delete cleared the selected user preset");
+    require(processor.getUserPresetListGeneration() == beforeGeneration,
+            "failed disk delete changed the user preset generation");
+    require(processor.listUserPresets().contains("Session Copy"), "failed disk delete changed the preset list");
+    require(processor.readUserPresetSnapshot("Session Copy", embeddedSnapshot)
+                && std::abs(embeddedSnapshot.values[0] - 0.8f) < 1.0e-4f,
+            "failed disk delete lost the embedded preset value");
+    require(processor.loadUserPreset("Session Copy")
+                && std::abs(parameterWithId(processor, "yin").getValue() - 0.8f) < 1.0e-4f,
+            "failed disk delete fell back to the stale disk preset value");
+#endif
+    tempDir.deleteRecursively();
 }
 
+std::size_t parameterIndex(std::string_view id) {
+    return static_cast<std::size_t>(std::find(yinyeng::params::kAll.begin(), yinyeng::params::kAll.end(), id)
+        - yinyeng::params::kAll.begin());
+}
+
+void testReadUserPresetSnapshotSeparatesDiskParsingFromLiveValues() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-snapshot-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    YinYengAudioProcessor writer;
+    writer.setUserPresetDirectory(tempDir);
+    setParameter(writer, "yin", 0.37f);
+    setParameter(writer, "quality", 2.0f);
+    require(writer.saveUserPreset("Disk Snapshot"), "setup: snapshot preset save failed");
+    YinYengAudioProcessor reader;
+    reader.setUserPresetDirectory(tempDir);
+    setParameter(reader, "yin", 0.93f);
+    YinYengAudioProcessor::ParameterSnapshot snapshot;
+    require(reader.readUserPresetSnapshot("Disk Snapshot", snapshot) && snapshot.valid,
+            "could not read disk user preset snapshot");
+    const auto yinIndex = parameterIndex("yin");
+    const auto qualityIndex = parameterIndex("quality");
+    require(yinIndex < yinyeng::params::kAll.size() && qualityIndex < yinyeng::params::kAll.size()
+                && std::abs(snapshot.values[yinIndex] - 0.37f) < 1.0e-4f
+                && std::abs(snapshot.values[qualityIndex] - 2.0f) < 1.0e-4f,
+            "snapshot did not use the stored preset values");
+    setParameter(reader, "yin", 0.55f);
+    setParameter(reader, "quality", 0.0f);
+    require(reader.saveUserPreset("Session Snapshot", true) &&
+            reader.readUserPresetSnapshot("Session Snapshot", snapshot)
+                && std::abs(snapshot.values[yinIndex] - 0.55f) < 1.0e-4f,
+            "snapshot did not prefer the embedded session preset");
+    setParameter(reader, "yin", 0.95f);
+    require(reader.readUserPresetSnapshot("Session Snapshot", snapshot)
+                && std::abs(snapshot.values[yinIndex] - 0.55f) < 1.0e-4f,
+            "snapshot followed live edits instead of the stored session values");
+    require(!reader.readUserPresetSnapshot("Missing", snapshot), "missing preset produced a snapshot");
+    tempDir.deleteRecursively();
+}
+
+void testAtomicPresetTempIsHiddenOutsidePresetListing() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-temp-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    require(tempDir.createDirectory().wasOk(), "setup: temp preset test directory failed");
+    YinYengAudioProcessor writer;
+    YinYengAudioProcessor reader;
+    writer.setUserPresetDirectory(tempDir);
+    reader.setUserPresetDirectory(tempDir);
+    setParameter(writer, "yin", 0.72f);
+    require(writer.saveUserPreset("Staged"), "setup: staged preset save failed");
+    const auto targetFiles = tempDir.findChildFiles(juce::File::findFiles, false, "*.yypreset");
+    require(targetFiles.size() == 1, "setup: could not locate the staged preset");
+    const auto target = targetFiles[0];
+    require(target.deleteFile() && target.createDirectory().wasOk()
+                && target.getChildFile("keep").replaceWithText("keep"),
+            "setup: could not block the exact preset path with a non-empty directory");
+    bool observedHidden = false;
+    bool observedLiveTemp = false;
+    auto save = [&] {
+        return writer.saveUserPreset("Staged");
+    };
+    auto worker = std::async(std::launch::async, save);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (tempDir.findChildFiles(juce::File::findFiles, true, ".*.tmp").size() == 1) {
+            observedLiveTemp = true;
+            observedHidden = tempDir.findChildFiles(juce::File::findFiles, false, "*.yypreset").isEmpty()
+                && reader.listUserPresets().isEmpty() && !reader.loadUserPreset("Staged");
+        }
+        if (worker.wait_for(std::chrono::milliseconds(5)) == std::future_status::ready)
+            break;
+    }
+    const auto saveResult = worker.get();
+    require(observedLiveTemp, "setup: save finished before the temp file could be observed");
+    require(observedHidden, "live temp file was exposed as a preset during failed-save retry");
+    require(!saveResult, "failed exact-path overwrite reported success");
+    require(tempDir.findChildFiles(juce::File::findFiles, false, ".*.tmp").isEmpty(),
+            "failed preset overwrite left a temp file behind");
+    require(tempDir.findChildFiles(juce::File::findFiles, true, "*.tmp").isEmpty(),
+            "failed overwrite left a temp file behind");
+    tempDir.deleteRecursively();
+}
+
+void testToggleABSlotClearsUserPresetSelection() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    YinYengAudioProcessor processor;
+    require(processor.saveUserPreset("Slot Source", true) && processor.getSelectedUserPresetName() == "Slot Source",
+            "setup: user preset was not selected");
+    processor.toggleABSlot();
+    require(processor.isSlotBActive() && !processor.isFactoryPresetApplied()
+                && processor.getSelectedUserPresetName().isEmpty(),
+            "switching A/B kept the previous slot's user preset selection");
+}
+
+void testRestoredUserSelectionChecksEmbeddedThenDiskPresets() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-restore-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    YinYengAudioProcessor diskWriter;
+    diskWriter.setUserPresetDirectory(tempDir);
+    setParameter(diskWriter, "yin", 0.85f);
+    require(diskWriter.saveUserPreset("Disk Only"), "setup: disk-only preset save failed");
+    YinYengAudioProcessor processor;
+    processor.setUserPresetDirectory(tempDir);
+    juce::ValueTree validState("PARAMETERS");
+    validState.setProperty("selectedUserPresetName", "Embedded", nullptr);
+    validState.setProperty("factoryPresetApplied", false, nullptr);
+
+    struct SelectionCase { const char* name; const char* expected; };
+    for (const auto& [name, expected] : std::vector<SelectionCase> {
+             { "Embedded", "Embedded" }, { "Disk Only", "Disk Only" }, { "Missing", "" } }) {
+        auto state = validState.createCopy();
+        state.setProperty("selectedUserPresetName", name, nullptr);
+        juce::ValueTree presets("PRESETS");
+        if (std::string_view(name) == "Embedded") {
+            juce::ValueTree copy("PRESET");
+            copy.setProperty("name", name, nullptr);
+            presets.addChild(copy, -1, nullptr);
+        }
+        state.removeChild(state.getChildWithName("PRESETS"), nullptr);
+        state.addChild(presets, -1, nullptr);
+        const auto stateXml = state.createXml();
+        require(stateXml != nullptr, "setup: restored state XML missing");
+        juce::MemoryBlock stateData;
+        juce::AudioPluginInstance::copyXmlToBinary(*stateXml, stateData);
+        processor.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+        require(processor.getSelectedUserPresetName() == expected,
+                "state restore did not validate embedded/disk-only user preset selection");
+    }
+    {
+        auto state = validState.createCopy();
+        state.setProperty("selectedUserPresetName", "Disk Only", nullptr);
+        juce::ValueTree presets("PRESETS");
+        juce::ValueTree copy("PRESET");
+        copy.setProperty("name", "Disk Only", nullptr);
+        copy.setProperty("yin", 0.45f, nullptr);
+        presets.addChild(copy, -1, nullptr);
+        state.removeChild(state.getChildWithName("PRESETS"), nullptr);
+        state.addChild(presets, -1, nullptr);
+        const auto stateXml = state.createXml();
+        require(stateXml != nullptr, "setup: restored state XML missing");
+        juce::MemoryBlock stateData;
+        juce::AudioPluginInstance::copyXmlToBinary(*stateXml, stateData);
+        YinYengAudioProcessor embeddedReader;
+        embeddedReader.setUserPresetDirectory({});
+        embeddedReader.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+        require(embeddedReader.getSelectedUserPresetName() == "Disk Only",
+                "selected user preset embedded in the restored session was not kept without disk");
+    }
+    tempDir.deleteRecursively();
+}
+}
 
 int main() {
 #ifdef _WIN32
@@ -2060,6 +2294,7 @@ int main() {
     testUserPresetSurvivesStateRoundTrip();
     testUserPresetRecallPreservesAnalogFinish();
     testUserPresetRecallPreservesLink();
+    testMissingUserPresetParameterUsesItsDefault();
     testFactoryPresetDisengagesLink();
     testBoolDecisionBoundarySurvivesRestoreOverFuzzedValue();
     testFractionalChoiceStateIsSnappedToLegalValue();
@@ -2105,6 +2340,11 @@ int main() {
     testAudioThreadProgramChangeDoesNotReviveOldUserSelection();
     testUserPresetSelectionRoundTripsAndUnrelatedRestoreClearsIt();
     testResetParametersToDefaultPreservesBypass();
+    testFailedDiskDeletePreservesEmbeddedSessionPreset();
+    testReadUserPresetSnapshotSeparatesDiskParsingFromLiveValues();
+    testAtomicPresetTempIsHiddenOutsidePresetListing();
+    testToggleABSlotClearsUserPresetSelection();
+    testRestoredUserSelectionChecksEmbeddedThenDiskPresets();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

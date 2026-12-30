@@ -133,15 +133,15 @@ public:
     float getInputPeak() const noexcept { return inputPeak.load(std::memory_order_relaxed); }
     float getOutputPeak() const noexcept { return outputPeak.load(std::memory_order_relaxed); }
     float getAutoGainCompensationDb() const noexcept { return autoGainCompensationDb.load(std::memory_order_relaxed); }
-    std::uint32_t getFactoryPresetGeneration() const noexcept { return factoryPresetGeneration.load(std::memory_order_acquire); }
     // False until a factory preset is actually applied; the browser then shows no factory entry.
     bool isFactoryPresetApplied() const noexcept { return factoryPresetApplied.load(std::memory_order_relaxed); }
     // Bumped whenever the user preset list may have changed (save, delete, state restore).
-    std::uint32_t getUserPresetListGeneration() const noexcept { return userPresetListGeneration.load(std::memory_order_relaxed); }
+    std::uint32_t getUserPresetListGeneration() const noexcept { return userPresetListGeneration.load(std::memory_order_acquire); }
     juce::String getSelectedUserPresetName() const;
     void clearSelectedUserPreset(juce::StringRef name);
     bool saveUserPreset(const juce::String& name, bool selectInPresetBrowser = false);
     bool loadUserPreset(const juce::String& name);
+    bool readUserPresetSnapshot(const juce::String& name, ParameterSnapshot& out) const;
     bool deleteUserPreset(const juce::String& name);
     juce::StringArray listUserPresets() const;
 
@@ -229,6 +229,7 @@ private:
     static int qualityIndex(float value) noexcept;
     static std::pair<float, float> crossfadeGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
+    bool findUserPresetTree(const juce::String& trimmedName, juce::ValueTree& out) const;
 
     ParameterSnapshot captureParameterSnapshot() const;
 
@@ -285,7 +286,6 @@ private:
     std::atomic<float> outputPeak { 0.0f };
     std::atomic<float> autoGainCompensationDb { 0.0f };
     std::atomic<bool> factoryPresetApplied { false };
-    std::atomic<std::uint32_t> factoryPresetGeneration { 0 };
     std::atomic<std::uint32_t> userPresetListGeneration { 0 };
     std::atomic<int> activeABSlot { 0 };
     std::atomic<int> savedEditorWidth { kMinEditorWidth };

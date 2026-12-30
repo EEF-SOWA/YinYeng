@@ -29,21 +29,9 @@ private:
         void showPopup() override {
             if (onPopupOpening != nullptr)
                 onPopupOpening();
-            beginChange();
             juce::ComboBox::showPopup();
         }
-        bool keyPressed(const juce::KeyPress& key) override {
-            if (key == juce::KeyPress::upKey || key == juce::KeyPress::leftKey
-                || key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey)
-                beginChange();
-            return juce::ComboBox::keyPressed(key);
-        }
-        void beginChange() {
-            if (isEnabled() && onBeforeChange != nullptr)
-                onBeforeChange();
-        }
         std::function<void()> onPopupOpening;
-        std::function<void()> onBeforeChange;
     };
 
     class UndoableToggleButton final : public juce::ToggleButton {
@@ -68,6 +56,7 @@ private:
     class RotarySlider final : public juce::Slider {
     public:
         void mouseDown(const juce::MouseEvent&) override;
+        bool keyPressed(const juce::KeyPress& key) override;
         juce::String clipboardText() const {
             return juce::String(getValue() * clipboardScale, 8) + (clipboardScale > 1.0 ? " %" : " dB");
         }
@@ -76,7 +65,6 @@ private:
 
     friend struct EditorTestAccess;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     void configureControls();
@@ -108,7 +96,7 @@ private:
     RotarySlider inputTrim;
     RotarySlider mix;
     RotarySlider outputTrim;
-    PopupComboBox quality;
+    juce::ComboBox quality;
     UndoableToggleButton analogFinish;
     juce::TextButton presetPrev;
     PopupComboBox presetBrowser;
@@ -152,7 +140,7 @@ private:
     std::unique_ptr<SliderAttachment> inputAttachment;
     std::unique_ptr<SliderAttachment> mixAttachment;
     std::unique_ptr<SliderAttachment> outputAttachment;
-    std::unique_ptr<ComboBoxAttachment> qualityAttachment;
+    std::unique_ptr<juce::ParameterAttachment> qualityAttachment;
     std::unique_ptr<ButtonAttachment> autoGainAttachment;
     std::unique_ptr<ButtonAttachment> analogFinishAttachment;
     std::unique_ptr<ButtonAttachment> bypassAttachment;
