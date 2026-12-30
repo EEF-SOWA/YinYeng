@@ -29,7 +29,7 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 
 ## 지원 포맷 및 요구 사항
 
-- VST3, Audio Unit (`aufx Yy01 Eons`), Standalone
+- VST3, Audio Unit (`aufx Yy01 EONA`), Standalone
 - macOS 11 이상 (명시된 최소 버전), 모노 또는 스테레오
 - 빌드에는 CMake 3.22+, Python 3, Xcode Command Line Tools가 필요합니다. 첫 configure 시 CMake가 JUCE와 chowdsp_wdf를 다운로드합니다.
 
@@ -77,13 +77,13 @@ ctest --test-dir build --output-on-failure
 
 ## 검증
 
-2026-12-30 로컬 arm64 Release 빌드(`build-v018`) 기준 확인:
+2026-12-31 로컬 arm64 Release 빌드(`build-v018`) 기준 확인:
 
-- CTest: `build-v018` 통과(2026-12-31 정리 기준 13/13, 이전 기록은 `TEST_REPORT.md` 참고)
+- CTest: `build-v018` 13개 중 13개 통과(`33.42s`)
 - `tools/ui-golden.sh build-v018`: 7개 중 7개 통과(`differing=0`)
 - `codesign --verify --deep --strict`: VST3 및 AU ad-hoc 서명 통과 (`~/Library/Audio/Plug-Ins/` 설치본과 SHA256 일치)
 - `pluginval` strictness 10: VST3 및 AU 통과 (AU는 `!!! WARNING: Current program is -1... Is this correct?` 출력)
-- `auval -v aufx Yy01 Eons`: `AU VALIDATION SUCCEEDED.`
+- `auval -v aufx Yy01 EONA`: `AU VALIDATION SUCCEEDED.`
 - `linecheck` 및 `linecheck --ui`: VST3·설치된 AU 모두 `LINECHECK PASSED (0 failed, 0 not verified)` (레이턴시 51샘플, 오디오 스레드 할당 0회, 24/24 프로그램 정상, VST3 UI `820x560 resizable`, AU UI `820x560 fixed`)
 
 실제 DAW 로드 및 프로젝트 저장·재오픈, Developer ID 서명·공증, Windows DAW 테스트, 청취, hover/focus/clip 인터랙션 스크린샷은 포함되지 않습니다.

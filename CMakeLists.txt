@@ -152,11 +152,11 @@ if(YINYENG_BUILD_PLUGIN)
         COMPANY_WEBSITE "https://eonaudio.systems"
         COMPANY_EMAIL "dev@eonaudio.systems"
         COMPANY_COPYRIGHT "Copyright (c) 2026 EON Audio"
-        PLUGIN_MANUFACTURER_CODE Eons
+        PLUGIN_MANUFACTURER_CODE EONA
         PLUGIN_CODE Yy01
         FORMATS VST3 AU Standalone
         PRODUCT_NAME "YinYeng"
-        BUNDLE_ID com.eonaudio.yinyeng
+        BUNDLE_ID audio.eon.yinyeng
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE

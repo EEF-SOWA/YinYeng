@@ -31,7 +31,7 @@ See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed
 
 ## Formats and requirements
 
-- VST3, Audio Unit (`aufx Yy01 Eons`) and Standalone
+- VST3, Audio Unit (`aufx Yy01 EONA`) and Standalone
 - macOS 11 or later (declared minimum), mono or stereo
 - Building needs CMake 3.22+, Python 3 and Xcode command line tools. CMake
   downloads JUCE and chowdsp_wdf on the first configure
@@ -86,13 +86,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the signal flow and module layout.
 
 ## Validation
 
-Checked on 2026-12-30 with local arm64 Release build (`build-v018`):
+Checked on 2026-12-31 with local arm64 Release build (`build-v018`):
 
-- CTest: `build-v018` passed (13 of 13 after the 2026-12-31 cleanup; see `TEST_REPORT.md`)
+- CTest: `build-v018` 13 of 13 passed (`33.42s`)
 - `tools/ui-golden.sh build-v018`: 7 of 7 passed (`differing=0`)
 - `codesign --verify --deep --strict`: ad-hoc signed VST3 and AU passed (SHA256 matches copies installed in `~/Library/Audio/Plug-Ins/`)
 - `pluginval` strictness 10: VST3 and AU passed (AU emits `!!! WARNING: Current program is -1... Is this correct?`)
-- `auval -v aufx Yy01 Eons`: `AU VALIDATION SUCCEEDED.`
+- `auval -v aufx Yy01 EONA`: `AU VALIDATION SUCCEEDED.`
 - `linecheck` and `linecheck --ui`: VST3 and installed AU both returned `LINECHECK PASSED (0 failed, 0 not verified)` (51-sample latency, 0 audio-thread allocations, 24/24 programs finite, VST3 UI `820x560 resizable`, AU UI `820x560 fixed`)
 
 Real DAW loading and project save/reopen, Developer ID signing/notarization,

@@ -1,5 +1,14 @@
 # Yin & Yeng test report
 
+## 2026-12-31 — EONA / audio.eon.yinyeng ID Migration, Reinstall & Host Gates
+
+- 제조사 코드(`Eons` → `EONA`), 번들 ID(`com.eonaudio.yinyeng` → `audio.eon.yinyeng`), 패키지 ID(`com.eonaudio.yinyeng.plugins` → `audio.eon.yinyeng.plugins`) 및 AQG 프로젝트/어댑터 ID를 일괄 정렬하고 `build-v018`을 재빌드해 ad-hoc 서명 후 `~/Library/Audio/Plug-Ins/`에 재설치했다.
+- 설치본 및 빌드 바이너리 SHA256 일치:
+  - VST3: `f5100efcba3c7fcdf9cc205699bd74c30cdd3473e80cc7e7c655b83923b414e5`
+  - AU: `af4a42bbc9c71ab6c4a497904f7631539f2a15f221d8c8085cab8c62077e83bd`
+- 게이트 결과: `codesign --verify --deep --strict` VST3·AU 통과, `pluginval --strictness-level 10` VST3·AU 통과(AU `Current program is -1` 경고 유지), `auval -v aufx Yy01 EONA` 통과(`AU VALIDATION SUCCEEDED.`), `linecheck` 및 `linecheck --ui` VST3·설치된 AU 모두 `LINECHECK PASSED (0 failed, 0 not verified)`(레이턴시 51샘플, 오디오 스레드 할당 0회, 24/24 프로그램 정상, VST3/AU 잔차 `-183.2 dB`/`-171.6 dB`, VST3 UI `820x560 resizable`, AU UI `820x560 fixed`), `build-v018` CTest 13/13 통과(`33.42 sec`), `tools/ui-golden.sh build-v018` 7/7 통과(`differing=0`).
+- 미검증: 실제 DAW 로드 및 프로젝트 저장·재오픈, Developer ID 서명·공증, Windows 빌드·DAW 테스트, 사람 청취.
+
 ## 2026-12-31 — Repository Cleanup & Dead-Code Removal
 
 - 미사용 Rust 포팅 워크스페이스(`rust/`, `Tests/RustParityTests.cpp`, CMake `YINYENG_DSP_RUST`/Corrosion, CI Rust 스텝)와 `Source/`에서 참조하지 않던 `eon-platform` 의존성(`cmake/Platform.cmake`, `Tests/EonCoreTests.cpp`, `YINYENG_HAVE_EON_DSP`)을 제거했다.
