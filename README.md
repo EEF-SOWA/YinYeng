@@ -31,7 +31,7 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 
 - VST3, Audio Unit (`aufx Yy01 Eons`), Standalone
 - macOS 11 이상 (명시된 최소 버전), 모노 또는 스테레오
-- 빌드에는 CMake 3.22+, Python 3, Xcode Command Line Tools가 필요합니다. 첫 configure 시 CMake가 JUCE, chowdsp_wdf, eon-platform을 다운로드합니다.
+- 빌드에는 CMake 3.22+, Python 3, Xcode Command Line Tools가 필요합니다. 첫 configure 시 CMake가 JUCE와 chowdsp_wdf를 다운로드합니다.
 
 ## 조작법
 
@@ -77,9 +77,9 @@ ctest --test-dir build --output-on-failure
 
 ## 검증
 
-2026-12-30 로컬 arm64 Release 빌드(`build-v018`, `build-rust`) 기준 확인:
+2026-12-30 로컬 arm64 Release 빌드(`build-v018`) 기준 확인:
 
-- CTest: `build-v018` 14개 중 14개 통과(19.82s), `-DYINYENG_DSP_RUST=ON`(`build-rust`) 15개 중 15개 통과(24.63s)
+- CTest: `build-v018` 통과(2026-12-31 정리 기준 13/13, 이전 기록은 `TEST_REPORT.md` 참고)
 - `tools/ui-golden.sh build-v018`: 7개 중 7개 통과(`differing=0`)
 - `codesign --verify --deep --strict`: VST3 및 AU ad-hoc 서명 통과 (`~/Library/Audio/Plug-Ins/` 설치본과 SHA256 일치)
 - `pluginval` strictness 10: VST3 및 AU 통과 (AU는 `!!! WARNING: Current program is -1... Is this correct?` 출력)
@@ -88,19 +88,6 @@ ctest --test-dir build --output-on-failure
 
 실제 DAW 로드 및 프로젝트 저장·재오픈, Developer ID 서명·공증, Windows DAW 테스트, 청취, hover/focus/clip 인터랙션 스크린샷은 포함되지 않습니다.
 일자별 엔지니어링 기록은 [`TEST_REPORT.md`](TEST_REPORT.md)와 [`docs/validation/`](docs/validation/)에 있습니다.
-
-## Rust 포팅 (진행 중)
-
-`rust/`는 `Source/DSP`를 모듈 단위로 Rust로 포팅하는 작업입니다(완료: `LevelMatcher`, `JilesAthertonTape`, `YangCompressor`). 아직 플러그인 본체에서는 사용하지 않습니다.
-`-DYINYENG_DSP_RUST=ON` 옵션(cargo 필요)은 `yinyeng-dsp-ffi` 정적 라이브러리를 빌드하고 `YinYengRustParityTests`를 추가하여, C ABI와 C++ 클래스 간 출력 및 모든 상태 필드가 비트 단위로 일치하는지 검증합니다. Rust는 multiply-add를 퓨전하지 않으므로 이 테스트는 C++ 소스 사본을 `-ffp-contract=off`로 컴파일해 비교하며, 배포용 `YinYengDSP`는 clang 기본값을 유지합니다. `JilesAthertonTape`의 경우 해당 기본값과 포팅본의 차이는 합성 프로그램·톤·버스트 입력에서 -132 dBFS 미만이지만, 부호가 교차하는 반파장(sign-alternating half-wave) 입력에서는 최대 -34 dBFS까지 발생할 수 있습니다(테스트 헤더 참고).
-Ninja 사용을 권장합니다. 기본 Unix Makefiles 제너레이터에서는 빠른 재빌드 후 패리티 테스트가 이전 Rust 정적 라이브러리를 링크하는 현상이 관찰되었습니다(make 3.81의 1초 타임스탬프 해상도 영향으로 추정).
-
-```bash
-cargo test --manifest-path rust/Cargo.toml
-cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-cmake -S . -B build-rust -G Ninja -DCMAKE_BUILD_TYPE=Release -DYINYENG_DSP_RUST=ON
-cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-failure
-```
 
 ## 라이선스
 

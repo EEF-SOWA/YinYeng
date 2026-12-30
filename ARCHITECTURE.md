@@ -101,9 +101,6 @@ parameter-level reroute that leaves stored values intact.
 
 ## Dependency contract
 
-- eon-platform is fetched at pinned tag v0.1.8 (cmake/Platform.cmake,
-  EON_PLATFORM_REF) and supplies Dsp/Oversampling.h plus the shared DSP
-  primitives under Dsp/.
 - chowdsp_wdf is fetched at pinned commit
   43bcd295e8403de913f9966f4fd7ff9d17c9f1a5 and can be disabled with
   YINYENG_ENABLE_WDF=OFF for an offline polynomial-only fallback build.

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cmath>
-#include <cstddef>
 
 namespace yinyeng::adaa_detail {
 
@@ -188,10 +187,6 @@ inline double fastLogCosh(const AdaaTables& tbl, double t) noexcept {
     return a - 0.69314718055994531;
 }
 
-inline double fastLogCosh(double t) noexcept {
-    return fastLogCosh(tables(), t);
-}
-
 inline double fastOddShapeSecond(const AdaaTables& tbl, double u) noexcept {
     const auto au = std::abs(u);
     if (au < 0.1) {
@@ -211,10 +206,6 @@ inline double fastOddShapeSecond(const AdaaTables& tbl, double u) noexcept {
         return std::copysign(val, u);
     }
     return oddShapeSecondAnalytic(u);
-}
-
-inline double fastOddShapeSecond(double u) noexcept {
-    return fastOddShapeSecond(tables(), u);
 }
 
 template <int LowBins, int HighBins, typename Fallback>
@@ -241,18 +232,10 @@ inline double fastEvenBaseSecond(const AdaaTables& tbl, double t) noexcept {
         [](double at) noexcept { return adaaEvenAntiderivatives(at, kEvenKnee).second; });
 }
 
-inline double fastEvenBaseSecond(double t) noexcept {
-    return fastEvenBaseSecond(tables(), t);
-}
-
 inline double fastEvenHotSecond(const AdaaTables& tbl, double t) noexcept {
     return fastEvenSecond<AdaaTables::kEvenHotLowBins, AdaaTables::kEvenHotHighBins>(
         t, tbl.evenHotLow, tbl.evenHotHigh,
         [](double at) noexcept { return adaaEvenAntiderivatives(at, kEvenKneeHot).second; });
-}
-
-inline double fastEvenHotSecond(double t) noexcept {
-    return fastEvenHotSecond(tables(), t);
 }
 
 } // namespace yinyeng::adaa_detail

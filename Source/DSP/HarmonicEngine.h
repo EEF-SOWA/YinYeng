@@ -51,7 +51,6 @@ public:
         state.circuitEvenLowpass2 = 0.0f;
     }
 
-    float process(float input) noexcept { return process(input, input); }
     // evenInput drives the YANG path only, so it can keep low end and attack the YIN path gives up.
     float process(float input, float evenInput) noexcept;
 
@@ -77,7 +76,6 @@ public:
         state.biasFollower = other.state.biasFollower;
         state.yangBias = other.state.yangBias;
         state.controlHold = other.state.controlHold;
-        state.cachedSmoothMag = other.state.cachedSmoothMag;
         state.cachedProgramWeight = other.state.cachedProgramWeight;
         state.cachedOddProgramWeight = other.state.cachedOddProgramWeight;
         state.cachedBiasShift = other.state.cachedBiasShift;
@@ -133,9 +131,6 @@ public:
 
     // Deterministic thermal-drift value for one sample index at sampleRate.
     static float evaluateDrift(std::uint64_t index, double sampleRate) noexcept;
-    static float evaluateDrift(std::uint64_t index) noexcept {
-        return evaluateDrift(index, 48000.0);
-    }
 
     // Supply the shared drift value for a specific index.
     void supplyDrift(std::uint64_t index, float value) noexcept {
@@ -174,7 +169,6 @@ private:
         float oddCurvature2 = 1.5707964f;
         // Persistent control-rate cache (up to 96 kHz) for slow ms-scale envelope nonlinearities.
         int controlHold = 0;
-        float cachedSmoothMag = 0.0f;
         float cachedProgramWeight = 0.35f;
         float cachedOddProgramWeight = 0.65f;
         float cachedBiasShift = 0.0f;
@@ -182,7 +176,6 @@ private:
         float cachedHotKnee = 0.0f;
         float cachedInputPeakEst = 0.0f;
         float cachedOddCurvature = 1.5707964f;
-        float cachedOddFund = 0.0f;
         float cachedCompShaper = 0.0f;
         float cachedCompTriodeDrive = 0.0f;
         // Per-sample linear ramp steps across the control interval eliminate staircase sidebands.
@@ -205,11 +198,7 @@ private:
     float yinMacro = 0.0f;
     float yangMacro = 0.0f;
     float dcBlockCoefficient = 0.0f;
-    float envelopeAttackCoefficient = 0.0f;
     float envelopeReleaseCoefficient = 0.0f;
-    float biasAttackCoefficient = 0.0f;
-    float biasReleaseCoefficient = 0.0f;
-    float biasGlideCoefficient = 0.0f;
     float oddFundCalCoefficient = 0.0f;
     // Control-rate step coefficients (exact K-sample equivalents of the per-sample constants).
     float envelopeAttackControl = 0.0f;
@@ -225,8 +214,6 @@ private:
     float slowPeakCoefficient = 0.0f;
     float transientPeakCoefficient = 0.0f;
     float envPowerCoefficient = 0.0f;
-    float gridAttackCoefficient = 0.0f;
-    float gridReleaseCoefficient = 0.0f;
     float circuitCouplingCoefficient = 0.0f;
     float circuitPlateLoadCoefficient = 0.0f;
     float circuitGridAttackCoefficient = 0.0f;
@@ -469,7 +456,6 @@ private:
     // x^2 Nyquist) with linear per-sample interpolation across the interval.
     inline void refreshLinkedControls(float rectified, float drift) noexcept {
         const auto smoothMag = std::sqrt(2.0f * std::max(state.envPower2, 0.0f));
-        state.cachedSmoothMag = smoothMag;
         if (smoothMag > state.envelope)
             state.envelope = smoothMag + envelopeAttackControl * (state.envelope - smoothMag);
         else
@@ -542,7 +528,6 @@ private:
         const auto calCoeff = useControlCoeff ? oddFundCalControl : oddFundCalCoefficient;
         state.oddFundCal = calTarget + calCoeff * (state.oddFundCal - calTarget);
         const auto oddFund = std::max(measuredOddFund, analyticOddFund * state.oddFundCal);
-        state.cachedOddFund = oddFund;
 
         const auto compEnvelope = compPeak * oddDrive;
         const auto compEnvelope2 = compEnvelope * compEnvelope;

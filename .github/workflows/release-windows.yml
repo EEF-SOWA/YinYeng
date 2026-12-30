@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # JUCE, chowdsp_wdf and eon-platform come from FetchContent.
+      # JUCE and chowdsp_wdf come from FetchContent.
       # No -G: windows-latest now ships Visual Studio 2026, so CMake picks the installed version.
       # Static MSVC runtime, so users do not need the VC++ redistributable.
       - name: Configure

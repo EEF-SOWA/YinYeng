@@ -16,7 +16,7 @@ public:
 
     // Gain to multiply into the even residual this sample.
     float nextGain(float detectorInput) noexcept;
-    // Inlined hot path preserving identical layout and bit-exact math for RustParityTests.
+    // Inlined hot path matching nextGain().
     inline float nextGainInline(float detectorInput) noexcept {
         const auto x = static_cast<double>(detectorInput);
         // Written so a NaN square takes the ceiling instead of poisoning the state.

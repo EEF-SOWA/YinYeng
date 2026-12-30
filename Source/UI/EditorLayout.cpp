@@ -20,7 +20,7 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
     content.removeFromTop(space16);
     layout.stripArea = content.removeFromBottom(m.stripHeight);
     content.removeFromBottom(space16);
-    layout.stageArea = content;
+    const auto stageArea = content;
 
     {
         // Header: taiji mark, Mincho wordmark and the vermilion seal on the left; controls right.
@@ -57,21 +57,21 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
     {
         // Symmetric three-column stage: macro columns flank the centre column.
         const auto columnWidth = juce::jlimit(centreColumnMin, m.centreColumnMax,
-                                              layout.stageArea.getWidth() * centreColumnPermille / 1000);
-        layout.centreColumn = layout.stageArea.withSizeKeepingCentre(columnWidth, layout.stageArea.getHeight());
-        const auto left = layout.stageArea.withRight(layout.centreColumn.getX());
-        const auto right = layout.stageArea.withLeft(layout.centreColumn.getRight());
+                                              stageArea.getWidth() * centreColumnPermille / 1000);
+        layout.centreColumn = stageArea.withSizeKeepingCentre(columnWidth, stageArea.getHeight());
+        const auto left = stageArea.withRight(layout.centreColumn.getX());
+        const auto right = stageArea.withLeft(layout.centreColumn.getRight());
 
         // Macro side follows both the column width and the stage height; the readout sits below the dial.
         const auto availW = juce::jmin(left.getWidth(), right.getWidth()) - space24;
         // Keep breathing room for the title above and the foot caption below the dial.
-        const auto availH = layout.stageArea.getHeight()
+        const auto availH = stageArea.getHeight()
                           - (macroTitleHeight + macroFootHeight + m.macroReadoutHeight + space12 * 4);
         const auto side = juce::jlimit(macroMinSide, m.macroMaxSide, juce::jmin(availW, availH));
         const auto macroTotal = side + m.macroReadoutHeight;
         const auto titleSpan = macroTitleHeight + macroFootHeight + space4;
-        const auto macroY = layout.stageArea.getY() + macroTitleHeight + space4
-                          + juce::jmax(0, (layout.stageArea.getHeight() - titleSpan - macroTotal) / 2);
+        const auto macroY = stageArea.getY() + macroTitleHeight + space4
+                          + juce::jmax(0, (stageArea.getHeight() - titleSpan - macroTotal) / 2);
         layout.yinMacro = { left.getCentreX() - side / 2, macroY, side, macroTotal };
         layout.yangMacro = { right.getCentreX() - side / 2, macroY, side, macroTotal };
         layout.yinTitleArea = { layout.yinMacro.getX(), layout.yinMacro.getY() - macroTitleHeight - space4, side, macroTitleHeight };
@@ -100,7 +100,7 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         layout.previewDivider = column.removeFromTop(1);
         column.removeFromTop(space12);
 
-        layout.meterCaptionRow = column.removeFromTop(m.captionHeight);
+        const auto meterCaptionRow = column.removeFromTop(m.captionHeight);
         column.removeFromTop(space4);
         column.removeFromBottom(m.levelReadoutHeight);
         column.removeFromBottom(labelGap);
@@ -119,9 +119,9 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         layout.inputMeter = { clusterX, column.getY(), m.meterWidth, column.getHeight() };
         layout.meterScale = { layout.inputMeter.getRight(), column.getY(), meterScaleWidth, column.getHeight() };
         layout.outputMeter = { layout.meterScale.getRight(), column.getY(), m.meterWidth, column.getHeight() };
-        layout.captions.push_back({ "IN", { layout.inputMeter.getX() - space8, layout.meterCaptionRow.getY(),
+        layout.captions.push_back({ "IN", { layout.inputMeter.getX() - space8, meterCaptionRow.getY(),
                                             layout.inputMeter.getWidth() + space16, m.captionHeight }, m.caption, true });
-        layout.captions.push_back({ "OUT", { layout.outputMeter.getX() - space8, layout.meterCaptionRow.getY(),
+        layout.captions.push_back({ "OUT", { layout.outputMeter.getX() - space8, meterCaptionRow.getY(),
                                              layout.outputMeter.getWidth() + space16, m.captionHeight }, m.caption, true });
     }
 

@@ -43,7 +43,6 @@ struct EditorTestAccess {
         return editor.presetBrowserController.isModified();
     }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.layout.captions; }
-    static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stageArea; }
     static float linkedYangPosition(const YinYengAudioProcessorEditor& editor) { return editor.lookAndFeel.getLinkedYangPosition(); }
     static juce::Rectangle<int> headerArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.headerArea; }
     static juce::Rectangle<int> stripArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stripArea; }
@@ -528,7 +527,7 @@ void testBalanceTextFollowsTheAudibleMacros() {
 }
 
 void testMeterHoldsTheClipIndication() {
-    YinYengMeter meter(true);
+    YinYengMeter meter;
     meter.setLevel(0.99f);
     require(!meter.isClipping(), "the meter clips below 0 dBFS");
     meter.setLevel(1.0f);
@@ -541,7 +540,7 @@ void testMeterHoldsTheClipIndication() {
 }
 
 void testMeterStopsRepaintingInSilence() {
-    YinYengMeter meter(true);
+    YinYengMeter meter;
     meter.setBounds(0, 0, 16, 200);
     meter.setVisible(true);
     auto recorder = std::make_unique<InvalidationRecorder>();
@@ -1072,7 +1071,7 @@ void testHarmonicPreviewSanitisesAndClosesTheCycle() {
 }
 
 void testMeterBedUsesTrackColour() {
-    YinYengMeter meter(true);
+    YinYengMeter meter;
     meter.setBounds(0, 0, 16, 200);
     meter.setVisible(true);
     const auto image = meter.createComponentSnapshot(meter.getLocalBounds(), true, 1.0f);

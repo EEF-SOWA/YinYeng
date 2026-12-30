@@ -1,5 +1,12 @@
 # Yin & Yeng test report
 
+## 2026-12-31 — Repository Cleanup & Dead-Code Removal
+
+- 미사용 Rust 포팅 워크스페이스(`rust/`, `Tests/RustParityTests.cpp`, CMake `YINYENG_DSP_RUST`/Corrosion, CI Rust 스텝)와 `Source/`에서 참조하지 않던 `eon-platform` 의존성(`cmake/Platform.cmake`, `Tests/EonCoreTests.cpp`, `YINYENG_HAVE_EON_DSP`)을 제거했다.
+- `Source/`·`Tests/`의 호출자 0건 데드코드(`LevelMatcher::sampleRate`, `HarmonicEngine` 1인자 `process`/`evaluateDrift`·쓰기 전용 계수 6개·`cachedSmoothMag`/`cachedOddFund`, `AdaaTables` 1인자 래퍼 4개, `PluginProcessor::getUndoManager`, `QualityPath::compensationSamples`, `YinYengMeter` 미사용 `isOutput` 인자, `EditorLayout::stageArea`/`meterCaptionRow`, 미사용 `#include` 4건)를 정리했다.
+- 오프라인 연구·청취 스크립트(`ableton/`, `quality/` 미연동 스크립트·매니페스트), 낡은 에이전트·기획 문서(`.impeccable.md`, `.continuity/`, `.codex/skills/`, `docs/plans/`, `docs/superpowers/`, `docs/ALGORITHM_ROADMAP.md`, `docs/harmonic-engine-v2/`, `docs/global-audio-quality-gate/`), 폐기 시안 이미지(`docs/ui-skins/`), 로컬 찌꺼기(`build-rust/`, `build-dsp*`, 로컬 WAV 덤프)를 정리했다. `docs/validation/`, `docs/sound-quality-review/` 텍스트·CSV 증거, `docs/INSTALL.txt`, `docs/yinyeng-ui.png`는 유지했다.
+- 회귀 검증: `build-v018` CMake 재구성·빌드(신규 경고 0건), CTest 13/13 통과(`18.75 sec`, exit `0`), `tools/ui-golden.sh build-v018` 7/7 통과(`differing=0`, exit `0`), `golden_compare.py --selftest` 통과, `tools/audio-quality-gate/tests` 13/13 통과, `quality/tests` 22/22 통과, 읽기 전용 독립 리뷰 완료.
+
 ## 2026-12-31 — Preset & Undo Second-Pass Hardening
 
 - `deleteUserPreset()`가 디스크 `.yypreset` 삭제에 실패할 때 세션 내장 `PRESETS` 사본과 선택을 보존하도록 순서를 바꿨다. `writePresetAtomically()` 임시 파일 확장자를 `.tmp`로 분리해 다른 인스턴스의 `*.yypreset` 스캔·정리 루프에 노출되지 않게 했다.

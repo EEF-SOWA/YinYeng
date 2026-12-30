@@ -31,7 +31,6 @@ struct EditorLayout {
     juce::Rectangle<int> wordmarkArea;
     juce::Rectangle<int> sealArea;
     int headerRuleY = 0;
-    juce::Rectangle<int> stageArea;
     juce::Rectangle<int> stripArea;
     juce::Rectangle<int> centreColumn;
     int stripDividerX = 0;
@@ -50,7 +49,6 @@ struct EditorLayout {
     juce::Rectangle<int> balanceValueArea;
     juce::Rectangle<int> link;
     juce::Rectangle<int> previewDivider;   // horizontal gilt rule with centred diamond
-    juce::Rectangle<int> meterCaptionRow;
     juce::Rectangle<int> inputMeter;
     juce::Rectangle<int> outputMeter;
     juce::Rectangle<int> meterScale;       // shared dB scale column between the meters

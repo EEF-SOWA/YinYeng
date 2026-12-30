@@ -115,7 +115,6 @@ public:
         juce::String userPresetName;
     };
 
-    juce::UndoManager& getUndoManager() noexcept { return undoManager; }
     bool canUndo() const noexcept;
     bool canRedo() const noexcept;
     void performUndo();
@@ -200,7 +199,6 @@ private:
         int latencySamples = 0;
         int fractionDelay = 0; // oversampled samples that make the round trip whole
         std::array<std::array<float, 8>, 2> fractionHistory {};
-        int compensationSamples = 0;
         std::size_t processCalls = 0;
         // Consecutive samples of exact-zero input with output below -100 dBFS;
         // past silenceTailSamples the DSP is skipped because its tail is gone.

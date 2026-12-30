@@ -429,10 +429,8 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         maximumFactor = juce::jmax(maximumFactor, 1 << static_cast<int>(path->activeStages));
     }
     sharedPathScratch.prepare(chunkSize, maximumFactor, channels);
-    for (auto* path : qualityPaths) {
-        path->compensationSamples = maximumLatency - path->latencySamples;
-        path->compensationDelay.prepare(channels, path->compensationSamples);
-    }
+    for (auto* path : qualityPaths)
+        path->compensationDelay.prepare(channels, maximumLatency - path->latencySamples);
 
     // Stereo component-tolerance detune: emulate the L/R part spread of a
     // real analogue unit (about 4.5% on the right channel's YANG circuit).

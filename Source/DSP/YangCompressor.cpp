@@ -1,6 +1,5 @@
 #include "DSP/YangCompressor.h"
 
-#include <algorithm>
 #include <cmath>
 
 namespace yinyeng {

@@ -6,7 +6,7 @@
 class YinYengMeter final : public juce::Component,
                            public juce::SettableTooltipClient {
 public:
-    explicit YinYengMeter(bool isOutput);
+    YinYengMeter();
     void setLevel(float linearPeak) noexcept;
     void clearPeakAndClip() noexcept;
     static float yForDb(float db, int height) noexcept;

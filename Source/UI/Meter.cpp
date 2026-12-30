@@ -3,9 +3,7 @@
 
 #include <cmath>
 
-YinYengMeter::YinYengMeter(bool isOutput) {
-    // The output flag is kept for the constructor contract; both meters share the neutral fill.
-    juce::ignoreUnused(isOutput);
+YinYengMeter::YinYengMeter() {
     setInterceptsMouseClicks(true, false);
 }
 

@@ -59,11 +59,7 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     const double controlRate = sampleRate / static_cast<double>(controlInterval);
 
     dcBlockCoefficient = onePoleCoefficient(sampleRate, kDcBlockTimeMs);
-    envelopeAttackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
     envelopeReleaseCoefficient = onePoleCoefficient(sampleRate, kEnvelopeReleaseMs);
-    biasAttackCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerAttackMs);
-    biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
-    biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
     envelopeAttackControl = onePoleCoefficient(controlRate, kEnvelopeAttackMs);
     envelopeReleaseControl = onePoleCoefficient(controlRate, kEnvelopeReleaseMs);
@@ -78,8 +74,6 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     slowPeakCoefficient = onePoleCoefficient(sampleRate, kSlowPeakMs);
     transientPeakCoefficient = onePoleCoefficient(sampleRate, kTransientPeakReleaseMs);
     envPowerCoefficient = onePoleCoefficient(sampleRate, kEnvPowerMs);
-    gridAttackCoefficient = onePoleCoefficient(sampleRate, kGridBiasAttackMs);
-    gridReleaseCoefficient = onePoleCoefficient(sampleRate, kGridBiasReleaseMs);
     circuitCouplingCoefficient = onePoleCutoffCoefficient(sampleRate, kCircuitCouplingCutoffHz);
     circuitPlateLoadCoefficient = onePoleCutoffCoefficient(sampleRate, kCircuitPlateLoadCutoffHz);
     circuitGridAttackCoefficient = onePoleCoefficient(sampleRate, kCircuitGridAttackMs);

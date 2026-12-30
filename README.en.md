@@ -34,7 +34,7 @@ See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed
 - VST3, Audio Unit (`aufx Yy01 Eons`) and Standalone
 - macOS 11 or later (declared minimum), mono or stereo
 - Building needs CMake 3.22+, Python 3 and Xcode command line tools. CMake
-  downloads JUCE, chowdsp_wdf and eon-platform on the first configure
+  downloads JUCE and chowdsp_wdf on the first configure
 
 ## Controls
 
@@ -86,9 +86,9 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the signal flow and module layout.
 
 ## Validation
 
-Checked on 2026-12-30 with local arm64 Release builds (`build-v018`, `build-rust`):
+Checked on 2026-12-30 with local arm64 Release build (`build-v018`):
 
-- CTest: `build-v018` 14 of 14 passed (19.82s); `-DYINYENG_DSP_RUST=ON` (`build-rust`) 15 of 15 passed (24.63s)
+- CTest: `build-v018` passed (13 of 13 after the 2026-12-31 cleanup; see `TEST_REPORT.md`)
 - `tools/ui-golden.sh build-v018`: 7 of 7 passed (`differing=0`)
 - `codesign --verify --deep --strict`: ad-hoc signed VST3 and AU passed (SHA256 matches copies installed in `~/Library/Audio/Plug-Ins/`)
 - `pluginval` strictness 10: VST3 and AU passed (AU emits `!!! WARNING: Current program is -1... Is this correct?`)
@@ -99,27 +99,6 @@ Real DAW loading and project save/reopen, Developer ID signing/notarization,
 Windows DAW testing, human listening, and interactive hover/focus/clip visual
 states were not part of these checks. Dated engineering notes are in
 [`TEST_REPORT.md`](TEST_REPORT.md) and [`docs/validation/`](docs/validation/).
-
-## Rust port (in progress)
-
-`rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`,
-`JilesAthertonTape`, `YangCompressor`). The plugin does not use it yet.
-`-DYINYENG_DSP_RUST=ON` (needs cargo) builds the `yinyeng-dsp-ffi` staticlib and adds
-`YinYengRustParityTests`, which checks the C ABI against the C++ classes bit for bit,
-outputs and every state field. Rust never fuses multiply-adds, so the test compiles its
-own copy of the C++ sources with `-ffp-contract=off`; the shipped `YinYengDSP` keeps
-clang's default. For `JilesAthertonTape` that default differs from the port by under
--132 dBFS on synthetic programme, tone and burst input, but by up to -34 dBFS on a
-sign-alternating half-wave (see the test header).
-Use Ninja: with the default Unix Makefiles generator the parity test was seen linking
-the previous Rust staticlib after a fast rebuild (likely make 3.81's 1 s timestamps).
-
-```bash
-cargo test --manifest-path rust/Cargo.toml
-cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-cmake -S . -B build-rust -G Ninja -DCMAKE_BUILD_TYPE=Release -DYINYENG_DSP_RUST=ON
-cmake --build build-rust --parallel && ctest --test-dir build-rust --output-on-failure
-```
 
 ## License
 

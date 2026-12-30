@@ -80,7 +80,6 @@ private:
     int targetHoldSamples = 1;
     float analysisCoefficient = 0.0f;
     float gainCoefficient = 0.0f;
-    double sampleRate = 48000.0;
 };
 
 } // namespace yinyeng

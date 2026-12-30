@@ -112,8 +112,8 @@ private:
     UndoableToggleButton linkKnob { "LINK" };
     UndoableToggleButton punish;
     juce::Label compensationReadout;
-    YinYengMeter inputMeter { false };
-    YinYengMeter outputMeter { true };
+    YinYengMeter inputMeter;
+    YinYengMeter outputMeter;
     juce::Label inputReadout;
     juce::Label outputReadout;
     juce::Label deltaReadout;

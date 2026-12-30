@@ -12,9 +12,8 @@
 #include <vector>
 
 // Gate tests on the whole Processor that guard the YIN = odd / YANG = even
-// contract (docs/plans/2026-11-23-saturation-research.md, section 1). Every
-// assertion holds on the current code; measured values sit next to each
-// threshold so a future DSP change can be judged against them.
+// contract. Every assertion holds on the current code; measured values sit
+// next to each threshold so a future DSP change can be judged against them.
 
 namespace {
 // Thresholds, each with the value measured on the current code (96 kHz, 2x0.15 / yin or yang = 1):
