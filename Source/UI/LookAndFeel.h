@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Tokens.h"
+
 #include "Palette.h"
 
 #include <array>
@@ -9,6 +11,8 @@
 class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     YinYengLookAndFeel();
+    void setMetrics(const yinyeng::ui::tokens::Metrics& sizes) noexcept { metrics = &sizes; }
+    const auto& getMetrics() const noexcept { return *metrics; }
 
     const YinYengPalette& getPalette() const noexcept { return palette; }
     // Cached 64x64 linear gradient texture (16 KiB) replacing the 4.6 ms full-frame CGGradient.
@@ -31,6 +35,7 @@ public:
                       int, int, int, int, juce::ComboBox&) override;
     void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
     void drawComboBoxTextWhenNothingSelected(juce::Graphics&, juce::ComboBox&, juce::Label&) override;
+    juce::Slider::SliderLayout getSliderLayout(juce::Slider&) override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
     juce::Font getLabelFont(juce::Label&) override;
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
@@ -53,6 +58,7 @@ public:
     static constexpr int macroYang = 2;
 
 private:
+    const yinyeng::ui::tokens::Metrics* metrics = &yinyeng::ui::tokens::small;
     struct MacroDiscCache {
         juce::Image image;
         int physW = 0;

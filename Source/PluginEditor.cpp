@@ -40,9 +40,7 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     configureFocusOrder();
     bindParameters();
     configureValueFormatting();
-    // setTextBoxStyle() recreates the macro value Labels after bindParameters() ran its refresh.
-    lastMacroLinked = -1;
-    lastMacroDimmed = -1;
+    // Formatting refreshes the stored YANG text even when LINK is already active.
     lastLinkedYinValue = -1.0;
     syncLinkedYang();
     refreshMatchReadout();
@@ -148,7 +146,6 @@ void YinYengAudioProcessorEditor::configureReadouts() {
     compensationReadout.setTitle("Auto gain compensation readout");
     compensationReadout.setTooltip("Live gain the level matcher is applying to keep loudness constant.");
     compensationReadout.setJustificationType(juce::Justification::centred);
-    compensationReadout.setFont(lookAndFeel.captionFont(textBody, true));
     compensationReadout.setText("+0.0 dB", juce::dontSendNotification);
     addAndMakeVisible(compensationReadout);
 
@@ -169,7 +166,6 @@ void YinYengAudioProcessorEditor::configureReadouts() {
         label->setComponentID(id);
         label->setTitle(id);
         label->setJustificationType(juce::Justification::centred);
-        label->setFont(lookAndFeel.captionFont(textCaption, true));
         label->setInterceptsMouseClicks(false, false);
         addAndMakeVisible(*label);
     }
@@ -252,8 +248,6 @@ void YinYengAudioProcessorEditor::configureValueFormatting() {
             return juce::jlimit(-24.0, 24.0, text.retainCharacters("0123456789.-+").getDoubleValue());
         };
     }
-    yinMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, macroMinSide, macroReadoutHeight);
-    yangMacro.setTextBoxStyle(juce::Slider::TextBoxBelow, false, macroMinSide, macroReadoutHeight);
     for (auto* anySlider : { &yinMacro, &yangMacro, &mix, &inputTrim, &outputTrim })
         anySlider->updateText();
 }
@@ -271,7 +265,6 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     slider.setTooltip(tooltip);
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setRotaryParameters(rotaryStart, rotaryEnd, true);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 96, 20);
     slider.setWantsKeyboardFocus(true);
     slider.setRepaintsOnMouseActivity(true);
     slider.setMouseDragSensitivity(220);
@@ -279,6 +272,8 @@ void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const ju
     slider.setDoubleClickReturnValue(true, 0.0);
     slider.getProperties().set("macroRole", macroRole);
     addAndMakeVisible(slider);
+    // Create the editable label after the slider inherits the editor look and feel.
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 96, small.trimReadoutHeight);
 }
 
 HarmonicPreview::Params YinYengAudioProcessorEditor::harmonicParams() const {
@@ -347,7 +342,7 @@ void YinYengAudioProcessorEditor::refreshMatchReadout() {
         return;
     lastMatchAutoGain = onInt;
     const auto colour = on ? lookAndFeel.getPalette().text
-                           : lookAndFeel.getPalette().textMuted.withAlpha(0.45f);
+                           : lookAndFeel.getPalette().textMuted.withAlpha(0.72f);
     compensationReadout.setColour(juce::Label::textColourId, colour);
 }
 
@@ -462,13 +457,24 @@ void YinYengAudioProcessorEditor::timerCallback() {
 }
 
 void YinYengAudioProcessorEditor::resized() {
+    const auto* previous = layout.hasContent() ? layout.metrics : nullptr;
     layout = EditorLayout::compute(getLocalBounds());
+    const auto& m = *layout.metrics;
+    if (previous != layout.metrics) {
+        lookAndFeel.setMetrics(m);
+        for (auto* label : { &inputReadout, &outputReadout, &deltaReadout })
+            label->setFont(lookAndFeel.captionFont(m.caption, true));
+        compensationReadout.setFont(lookAndFeel.captionFont(m.match, true));
+        for (auto* slider : { &yinMacro, &yangMacro, &inputTrim, &mix, &outputTrim })
+            if (auto* label = sliderTextBox(*slider)) {
+                label->setFont(lookAndFeel.captionFont(slider == &yinMacro || slider == &yangMacro ? m.value : m.trim, true));
+                if (auto* input = label->getCurrentTextEditor())
+                    input->applyFontToAllText(label->getFont());
+            }
+    }
 
     yinMacro.setBounds(layout.yinMacro);
     yangMacro.setBounds(layout.yangMacro);
-    for (auto* macro : { &yinMacro, &yangMacro })
-        if (auto* label = sliderTextBox(*macro))
-            label->setBounds(macro->getLocalBounds().removeFromBottom(macroReadoutHeight).reduced(space16, 0));
     linkKnob.setBounds(layout.link);
     inputMeter.setBounds(layout.inputMeter);
     outputMeter.setBounds(layout.outputMeter);
@@ -481,13 +487,9 @@ void YinYengAudioProcessorEditor::resized() {
     savePreset.setBounds(layout.savePreset);
     bypass.setBounds(layout.bypass);
 
-    const std::pair<juce::Slider*, std::size_t> trims[] = { { &inputTrim, 0 }, { &mix, 1 }, { &outputTrim, 2 } };
-    for (const auto& [slider, index] : trims) {
-        const auto& trim = layout.trims[index];
-        slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, trim.textBoxWidth, trim.textBoxHeight);
-        slider->setBounds(trim.bounds);
-    }
-
+    inputTrim.setBounds(layout.trims[0]);
+    mix.setBounds(layout.trims[1]);
+    outputTrim.setBounds(layout.trims[2]);
     punish.setBounds(layout.punish);
     analogFinish.setBounds(layout.analogFinish);
     autoGain.setBounds(layout.autoGain);

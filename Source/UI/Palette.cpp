@@ -16,7 +16,7 @@ const YinYengPalette& defaultPalette() {
         .giltRule = juce::Colour(0x48bfa575),
         .shadow = juce::Colour(0x8c000000),
         .text = juce::Colour(0xffece6da),
-        .textMuted = juce::Colour(0xff9e998c),
+        .textMuted = juce::Colour(0xffb1aa9b),
         .yin = juce::Colour(0xff6fc4b0),
         .yang = juce::Colour(0xffddb26b),
         .yinTrack = juce::Colour(0xff1b2c28),

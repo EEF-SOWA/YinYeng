@@ -54,8 +54,10 @@ int main(int argc, char** argv) {
     processor->setRateAndBufferSizeDetails(48000.0, 512);
     processor->prepareToPlay(48000.0, 512);
 
-    const std::array<Shot, 4> shots { Shot { "min", 820, 560 },
+    const std::array<Shot, 6> shots { Shot { "min", 820, 560 },
                                       Shot { "default", 820, 560 },
+                                      Shot { "medium", 980, 640 },
+                                      Shot { "200pct", 820, 560, 2.0f },
                                       Shot { "max", 1180, 760 },
                                       Shot { "150pct", 820, 560, 1.5f } };
     for (const auto& shot : shots)

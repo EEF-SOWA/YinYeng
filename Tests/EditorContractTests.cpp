@@ -137,6 +137,59 @@ void testAutoGainKeepsItsCaptionAtAllSizes() {
     }
 }
 
+void testResponsiveReadouts() {
+    using namespace yinyeng::ui::tokens;
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    const auto& lf = dynamic_cast<const YinYengLookAndFeel&>(editor.getLookAndFeel());
+    const auto check = [&](int width, int height, const Metrics& expected) {
+        editor.setSize(width, height);
+        require(&lf.getMetrics() == &expected, "incorrect font tier after resize");
+        const auto checkLabel = [&](const char* id, float size, const juce::String& text) {
+            auto* component = findByIdRecursive(editor, id);
+            require(component != nullptr, "missing readout control");
+            auto* label = dynamic_cast<juce::Label*>(component);
+            for (auto* child : component->getChildren())
+                if (auto* box = dynamic_cast<juce::Label*>(child))
+                    label = box;
+            require(label && juce::approximatelyEqual(label->getFont().getHeight(), size), "stale readout font");
+            if (dynamic_cast<juce::Slider*>(component))
+                require(label->findColour(juce::Label::outlineColourId).isTransparent(), "default slider outline leaked");
+            const auto area = label->getBorderSize().subtractedFrom(label->getLocalBounds());
+            require(juce::GlyphArrangement::getStringWidth(label->getFont(), text) <= area.getWidth()
+                        && size <= area.getHeight(), "readout needs compression");
+        };
+        checkLabel("yinMacro", expected.value, "100 %");
+        checkLabel("yangMacro", expected.value, "100 %");
+        checkLabel("input", expected.trim, "-24.0 dB");
+        checkLabel("output", expected.trim, "+24.0 dB");
+        checkLabel("mix", expected.trim, "100 %");
+        checkLabel("quality", expected.body, "NORMAL");
+        checkLabel("presetBrowser", expected.body, "SELECT PRESET");
+        checkLabel("compensationReadout", expected.match, "+24.0 dB");
+        checkLabel("outputReadout", expected.caption, "OUT -60.0 dB");
+        checkLabel("inputReadout", expected.caption, "IN -60.0 dB");
+        checkLabel("deltaReadout", expected.caption, juce::String::fromUTF8("\xce\x94 +72.0 dB"));
+        for (const auto& caption : EditorTestAccess::captions(editor)) {
+            const auto text = caption.text == "OUTPUT" ? juce::String::fromUTF8("OUT \xc2\xb7 TAPE") : caption.text;
+            require(juce::GlyphArrangement::getStringWidth(lf.captionFont(caption.size, true), text) <= caption.area.getWidth(),
+                    "caption needs compression");
+        }
+    };
+    check(820, 560, small);
+    check(939, 620, small);
+    check(940, 619, small);
+    check(940, 620, medium);
+    check(1079, 700, medium);
+    check(1080, 699, medium);
+    check(1080, 700, large);
+    check(1180, 760, large);
+    check(1180, 560, small);
+    check(820, 760, small);
+    check(980, 640, medium);
+    check(820, 560, small);
+}
+
 // The pill carries the name on its own now, so an unsqueezed caption is part of the contract.
 void testToggleCaptionsFitTheirPills() {
     for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
@@ -149,7 +202,7 @@ void testToggleCaptionsFitTheirPills() {
             auto* toggle = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, id));
             require(toggle != nullptr, "a toggle is missing");
             require(toggle->getButtonText().isNotEmpty(), "a toggle has no caption");
-            require(juce::GlyphArrangement::getStringWidth(lookAndFeel->captionFont(11.0f, true), toggle->getButtonText())
+            require(juce::GlyphArrangement::getStringWidth(lookAndFeel->captionFont(lookAndFeel->getMetrics().button, true), toggle->getButtonText())
                         <= static_cast<float>(YinYengLookAndFeel::toggleTextArea(*toggle).toNearestInt().getWidth()),
                     "a toggle caption is squeezed inside its pill");
         }
@@ -326,7 +379,8 @@ void testBalanceGaugeIsClearAndCentred() {
         require(column.contains(preview) && preview.getHeight() >= 112, "the harmonic preview well collapsed");
         require(preview.getBottom() <= row.getY() && row.getBottom() <= divider.getY(),
                 "the centre column is not stacked preview, balance row, divider");
-        require(row.getHeight() == 32 && linkBounds.getHeight() == 32, "the balance row left the 32 px control height");
+        require(row.getHeight() == linkBounds.getHeight() && row.getHeight() == findByIdRecursive(editor, "quality")->getHeight(),
+                "the balance row left the shared control height");
         require(emblem.getWidth() >= 28 && emblem.getWidth() == emblem.getHeight(), "the balance emblem collapsed");
         const int colX = column.getX(), colR = colX + column.getWidth();
         const int valueLeft = value.getX(), valueWidth = value.getWidth();
@@ -738,12 +792,12 @@ void testReadoutsUseTheDefaultPalette() {
     auto* autoGain = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "autoGain"));
     require(autoGain != nullptr, "AUTO GAIN is missing");
     require(!autoGain->getToggleState(), "setup: AUTO GAIN should default to off");
-    require(readoutColour("compensationReadout") == palette.textMuted.withAlpha(0.45f),
+    require(readoutColour("compensationReadout") == palette.textMuted.withAlpha(0.72f),
             "the MATCH readout stays bright while AUTO GAIN is off");
     autoGain->setToggleState(true, juce::sendNotificationSync);
     require(readoutColour("compensationReadout") == palette.text, "the MATCH readout did not brighten when AUTO GAIN is on");
     autoGain->setToggleState(false, juce::sendNotificationSync);
-    require(readoutColour("compensationReadout") == palette.textMuted.withAlpha(0.45f),
+    require(readoutColour("compensationReadout") == palette.textMuted.withAlpha(0.72f),
             "the MATCH readout does not dim when AUTO GAIN is turned off");
 }
 
@@ -781,6 +835,12 @@ void testMacroChangesInvalidateTheBalance() {
     yang->setValue(0.35, juce::sendNotificationSync);
     require(raw->covers(balanceEmblem) && raw->covers(balanceValue) && raw->covers(preview) && raw->covers(divider),
             "changing yang did not invalidate the balance and preview");
+
+    EditorTestAccess::tick(editor);
+    raw->reset();
+    for (int i = 0; i < 60; ++i)
+        EditorTestAccess::tick(editor);
+    require(!raw->all && raw->areas.empty(), "idle timer repainted the editor");
 
     // While linked, YIN drives the YANG knob and the preview together.
     processor.parameters.getParameter("link")->setValueNotifyingHost(1.0f);
@@ -1246,7 +1306,14 @@ void testMacroPercentIsAlwaysVisibleAndEditable() {
     // Drag updates both the readout text and the editable value.
     yin->setValue(0.42, juce::sendNotificationSync);
     require(textBox(*yin).getText().contains("42"), "the visible box does not follow a drag or host update");
+    editor.setSize(1080, 700);
     textBox(*yin).showEditor();
+    auto* input = textBox(*yin).getCurrentTextEditor();
+    require(input != nullptr, "macro editor did not open");
+    input->setText("47", false);
+    editor.setSize(820, 560);
+    require(textBox(*yin).getCurrentTextEditor() == input && input->getText() == "47"
+                && input->getFont() == textBox(*yin).getFont(), "resize lost the edit or kept the previous font");
     require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f, "the value box dimmed while editing");
     textBox(*yin).hideEditor(true);
     ticks(30);
@@ -1261,11 +1328,14 @@ void testMacroPercentIsAlwaysVisibleAndEditable() {
     // Linked YANG dims but stays present; bypass dims both.
     link->setToggleState(true, juce::sendNotificationSync);
     ticks(1);
+    editor.setSize(1180, 760);
+    require(textBox(*yang).getText() == textBox(*yin).getText(), "resizing lost linked YANG text");
     require(textBox(*yang).getAlpha() < textBox(*yin).getAlpha(), "the linked YANG box does not dim");
     require(textBox(*yang).getAlpha() > 0.3f, "the linked YANG box disappeared");
     link->setToggleState(false, juce::sendNotificationSync);
     require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f, "unlinking did not restore YIN opacity");
     bypass->setToggleState(true, juce::sendNotificationSync);
+    editor.setSize(820, 560);
     require(textBox(*yin).getAlpha() < 1.0f && textBox(*yang).getAlpha() < 1.0f,
             "bypass did not dim the percentage boxes immediately");
     require(textBox(*yin).getAlpha() > 0.3f && textBox(*yang).getAlpha() > 0.3f, "the bypassed boxes disappeared");
@@ -1279,6 +1349,7 @@ int main() {
     juce::ScopedJuceInitialiser_GUI initialiseGui;
     testEditorExposesEveryRequiredControlAtAllSizes();
     testAutoGainKeepsItsCaptionAtAllSizes();
+    testResponsiveReadouts();
     testToggleCaptionsFitTheirPills();
     testTabVisitsEveryControlAndValueBoxInOrder();
     testMacrosStayEqualAndBalancedAcrossSizes();

@@ -156,7 +156,7 @@ void HarmonicPreview::paint(juce::Graphics& g, juce::Rectangle<int> bounds,
     if (inner.getHeight() < 64 || inner.getWidth() < 80)
         return;
     auto plot = inner.removeFromTop(inner.getHeight() * 58 / 100);
-    inner.removeFromTop(space4);
+    inner.removeFromTop(space8);
     auto bars = inner;
 
     const auto plotArea = plot.toFloat().reduced(2.0f, 2.0f);
@@ -203,12 +203,12 @@ void HarmonicPreview::paint(juce::Graphics& g, juce::Rectangle<int> bounds,
     if (bars.getHeight() < 20)
         return;
     const auto barArea = bars.toFloat();
-    const auto labelHeight = 13.0f;
+    const auto labelHeight = lookAndFeel.getMetrics().caption + 2.0f;
     const auto trackTop = barArea.getY() + 1.0f;
     const auto trackBottom = barArea.getBottom() - labelHeight - 2.0f;
     const auto barWidth = juce::jlimit(6.0f, 10.0f, barArea.getWidth() / 14.0f);
     const auto step = barArea.getWidth() / 6.0f;
-    const auto font = lookAndFeel.captionFont(textCaption, true);
+    const auto font = lookAndFeel.captionFont(lookAndFeel.getMetrics().caption, true);
     for (int i = 0; i < 6; ++i) {
         const auto harmonic = i + 2;
         const auto odd = (harmonic % 2) == 1;

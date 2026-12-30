@@ -15,30 +15,26 @@ inline constexpr float radiusMedium = 6.0f;
 
 inline constexpr float focusOutline = 2.0f;
 
-// Five steps, all key text >= 10.5 px.
-inline constexpr float textCaption = 11.0f;
-inline constexpr float textLabel = 12.5f;
-inline constexpr float textBody = 13.5f;
-inline constexpr float textValue = 18.0f;
-inline constexpr float textWordmark = 22.0f;
+struct Metrics {
+    float caption, button, body, title, value, trim, scale, match, wordmark;
+    int margin, headerHeight, stripHeight, controlHeight, macroReadoutHeight, meterWidth, centreColumnMax;
+    int wordmarkWidth, macroMaxSide, captionHeight, trimReadoutHeight, levelReadoutHeight;
+};
 
-inline constexpr int headerHeight = 50;
-inline constexpr int stripHeight = 96;
-inline constexpr int controlHeight = 32;
-inline constexpr int captionHeight = 14;
-inline constexpr int trimReadoutHeight = 18;
-inline constexpr int levelReadoutHeight = 16;
-inline constexpr int macroReadoutHeight = 26;
+inline constexpr Metrics small  { 12.5f, 13, 14, 16, 22, 14, 12, 15, 22,
+                                  20, 54, 104, 34, 30, 18, 280, 232, 248, 16, 20, 18 };
+inline constexpr Metrics medium { 13.5f, 14, 15, 18, 24, 15, 13, 16, 24,
+                                  24, 58, 112, 36, 34, 20, 320, 248, 268, 18, 22, 20 };
+inline constexpr Metrics large  { 14.5f, 15, 16, 20, 26, 16, 14, 17, 26,
+                                  28, 62, 120, 40, 38, 22, 360, 264, 288, 18, 24, 22 };
 
-inline constexpr int wordmarkWidth = 232;
 inline constexpr int qualityWidth = 114;
-inline constexpr int saveWidth = 60;
+inline constexpr int saveWidth = 68;
 inline constexpr int bypassWidth = 100;
 
 inline constexpr int macroMinSide = 164;
-inline constexpr int macroMaxSide = 248;
-inline constexpr int macroTitleHeight = 22;
-inline constexpr int macroFootHeight = 16;
+inline constexpr int macroTitleHeight = 26;
+inline constexpr int macroFootHeight = 20;
 
 inline constexpr int sealWidth = 18;
 inline constexpr int sealHeight = 20;
@@ -46,15 +42,13 @@ inline constexpr int taijiMark = 22;
 
 // Centre column: harmonic preview tier above, adjacent IN/OUT level bridge below.
 inline constexpr int centreColumnMin = 268; // 820 px stage: leaves a 218 px macro well per side
-inline constexpr int centreColumnMax = 320;
-inline constexpr int centreColumnPermille = 300;
+inline constexpr int centreColumnPermille = 325;
 inline constexpr int previewMinHeight = 112;
 inline constexpr int previewMaxHeight = 184;
 inline constexpr int previewHeightPercent = 36;
 inline constexpr int balanceEmblemSize = 28;
 inline constexpr int linkMinWidth = 76;
 inline constexpr int linkMaxWidth = 92;
-inline constexpr int meterWidth = 16;
 inline constexpr int meterScaleWidth = 52;
 
 // Bottom strip: trims left, character toggles middle, AUTO GAIN + MATCH right.

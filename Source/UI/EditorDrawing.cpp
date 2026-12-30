@@ -71,8 +71,7 @@ void EditorDrawing::paintBackdrop() {
 
 void EditorDrawing::paintHeader() {
     const auto& palette = lookAndFeel.getPalette();
-    const auto row = layout.headerArea.withHeight(controlHeight)
-                         .withY(layout.wordmarkArea.getY());
+    const auto row = layout.wordmarkArea;
     const auto rowCentreY = row.toFloat().getCentreY();
     const auto markSize = static_cast<float>(taijiMark);
     const auto radius = markSize * 0.5f;
@@ -92,7 +91,7 @@ void EditorDrawing::paintHeader() {
     // Wordmark and seal share one baseline row; the seal is the only saturated vermilion in the header.
     const auto textArea = layout.wordmarkArea.withTrimmedLeft(static_cast<int>(markSize) + space12);
     g.setColour(palette.text);
-    g.setFont(lookAndFeel.wordmarkFont(textWordmark).withExtraKerningFactor(0.04f));
+    g.setFont(lookAndFeel.wordmarkFont(layout.metrics->wordmark).withExtraKerningFactor(0.04f));
     g.drawFittedText("YIN & YENG", textArea, juce::Justification::centredLeft, 1);
 
     const auto seal = layout.sealArea.toFloat();
@@ -101,8 +100,7 @@ void EditorDrawing::paintHeader() {
     g.setColour(palette.text.withAlpha(0.92f));
     g.setFont(lookAndFeel.wordmarkFont(9.5f));
     juce::Graphics::ScopedSaveState sealState(g);
-    g.setOrigin(seal.getX(), seal.getY());
-    const auto sealWidth = static_cast<int>(seal.getWidth());
+    g.setOrigin(layout.sealArea.getPosition());
     g.drawFittedText(juce::String::fromUTF8("\xe9\x99\xb0"), 0, -1, sealWidth, static_cast<int>(seal.getHeight() / 2 + 1),
                      juce::Justification::centred, 1, 0.0f);
     g.drawFittedText(juce::String::fromUTF8("\xe9\x99\xbd"), 0, static_cast<int>(seal.getHeight() / 2 - 1), sealWidth,
@@ -115,22 +113,20 @@ void EditorDrawing::paintMacroTitles() {
     auto drawTitle = [&](juce::Rectangle<int> area, const char* latin, const juce::String& glyph, juce::Colour colour) {
         if (area.isEmpty() || !clip.intersects(area))
             return;
-        const auto latinFont = lookAndFeel.captionFont(textBody, true);
-        const auto hanjaFont = lookAndFeel.wordmarkFont(textBody + 1.0f);
+        const auto latinFont = lookAndFeel.captionFont(layout.metrics->title, true);
+        const auto hanjaFont = lookAndFeel.wordmarkFont(layout.metrics->title);
         const auto latinWidth = juce::GlyphArrangement::getStringWidth(latinFont, latin);
         const auto glyphWidth = juce::GlyphArrangement::getStringWidth(hanjaFont, glyph);
         const auto gap = space4;
         const auto total = latinWidth + gap + glyphWidth;
         const auto x = static_cast<float>(area.getCentreX()) - total * 0.5f;
-        const auto baselineArea = area.toFloat();
+        const auto baseline = area.getCentreY() + juce::roundToInt((latinFont.getAscent() - latinFont.getDescent()) * 0.5f);
         g.setColour(colour.withMultipliedAlpha(alpha));
         g.setFont(latinFont);
-        g.drawText(latin, juce::Rectangle<float>(x, baselineArea.getY(), latinWidth + 1.0f, baselineArea.getHeight()).toNearestInt(),
-                   juce::Justification::centredLeft, false);
+        g.drawSingleLineText(latin, juce::roundToInt(x), baseline);
         g.setColour(colour.withAlpha(0.85f * alpha));
         g.setFont(hanjaFont);
-        g.drawText(glyph, juce::Rectangle<float>(x + latinWidth + gap, baselineArea.getY(), glyphWidth + 1.0f, baselineArea.getHeight()).toNearestInt(),
-                   juce::Justification::centredLeft, false);
+        g.drawSingleLineText(glyph, juce::roundToInt(x + latinWidth + gap), baseline);
     };
     drawTitle(layout.yinTitleArea, "YIN", juce::String::fromUTF8("\xe9\x99\xb0"), palette.yin);
     drawTitle(layout.yangTitleArea, "YANG", juce::String::fromUTF8("\xe9\x99\xbd"), palette.yang);
@@ -252,7 +248,7 @@ void EditorDrawing::paintBalance() {
     const auto textColour = dim ? palette.textMuted
                                 : (std::abs(balance) < 0.005f ? palette.text : lean);
     g.setColour(textColour);
-    g.setFont(lookAndFeel.captionFont(textLabel, true));
+    g.setFont(lookAndFeel.captionFont(layout.metrics->trim, true));
     g.drawFittedText(state.balanceText, layout.balanceValueArea, juce::Justification::centredLeft, 1, 0.8f);
 }
 
@@ -280,8 +276,8 @@ void EditorDrawing::paintMeterScale() {
     const auto yFor = [&](int db) {
         return std::round(static_cast<float>(inBounds.getY()) + YinYengMeter::yForDb(static_cast<float>(db), height));
     };
-    const auto font = lookAndFeel.captionFont(textCaption, false);
-    const auto labelHeight = static_cast<float>(textCaption) + 2.0f;
+    const auto font = lookAndFeel.captionFont(layout.metrics->scale, false);
+    const auto labelHeight = layout.metrics->scale + 2.0f;
     const auto tickInset = 10.0f;
 
     // Ticks on the shared scale column edges; the 0 dBFS line is drawn across the whole bridge after.
@@ -318,7 +314,7 @@ void EditorDrawing::paintMeterScale() {
         }
         g.drawText(labelFor(db), box, juce::Justification::centred, false);
     };
-    if (height < 150) {
+    if (yFor(-12) - yFor(0) < labelHeight + space8) {
         for (const int db : { 12, -12, -36, -60 })
             drawLabel(db, false);
     } else {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Tokens.h"
+
 #include <JuceHeader.h>
 
 #include <array>
@@ -10,17 +12,13 @@ namespace yinyeng::ui {
 // Every rectangle the editor places, paints or invalidates, derived once from
 // the editor's local bounds. The editor only applies these to its components.
 struct EditorLayout {
+    const tokens::Metrics* metrics = &tokens::small;
+
     struct Caption {
         juce::String text;
         juce::Rectangle<int> area;
-        float size = 11.0f;
+        float size = tokens::small.caption;
         bool centred = true;
-    };
-
-    struct Trim {
-        juce::Rectangle<int> bounds;
-        int textBoxWidth = 0;
-        int textBoxHeight = 0;
     };
 
     static EditorLayout compute(juce::Rectangle<int> localBounds);
@@ -70,7 +68,7 @@ struct EditorLayout {
     juce::Rectangle<int> autoGain;
     juce::Rectangle<int> compensationReadout;
     juce::Rectangle<int> outputCaptionArea;
-    std::array<Trim, 3> trims; // INPUT, MIX, OUTPUT
+    std::array<juce::Rectangle<int>, 3> trims; // INPUT, MIX, OUTPUT
 };
 
 } // namespace yinyeng::ui

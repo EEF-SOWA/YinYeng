@@ -400,7 +400,7 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
     }
 
     // Recessed circular indicator left of the centred label.
-    const auto font = captionFont(textCaption, true);
+    const auto font = captionFont(metrics->button, true);
     const auto text = button.getButtonText();
     const auto textWidth = juce::GlyphArrangement::getStringWidth(font, text);
     const auto lampSize = 7.0f;
@@ -451,7 +451,7 @@ void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
 
 void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
     label.setBounds(12, 0, box.getWidth() - 32, box.getHeight());
-    label.setFont(captionFont(textBody, true));
+    label.setFont(captionFont(metrics->body, true));
     label.setJustificationType(juce::Justification::centredLeft);
 }
 
@@ -460,6 +460,16 @@ void YinYengLookAndFeel::drawComboBoxTextWhenNothingSelected(juce::Graphics& g, 
     juce::Graphics::ScopedSaveState state(g);
     g.setOrigin(label.getPosition());
     juce::LookAndFeel_V4::drawComboBoxTextWhenNothingSelected(g, box, label);
+}
+
+juce::Slider::SliderLayout YinYengLookAndFeel::getSliderLayout(juce::Slider& slider) {
+    // Keep the editable label alive across size changes.
+    const auto macro = roleOf(slider) != macroNone;
+    juce::Slider::SliderLayout layout;
+    layout.sliderBounds = slider.getLocalBounds();
+    layout.textBoxBounds = layout.sliderBounds.removeFromBottom(macro ? metrics->macroReadoutHeight : metrics->trimReadoutHeight)
+                                               .reduced(macro ? space16 : 0, 0);
+    return layout;
 }
 
 juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
@@ -471,7 +481,7 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     label->setColour(juce::Label::textWhenEditingColourId, palette.text);
     label->setJustificationType(juce::Justification::centred);
     const auto role = roleOf(slider);
-    label->setFont(captionFont(role == macroNone ? textLabel : textValue, true));
+    label->setFont(captionFont(role == macroNone ? metrics->trim : metrics->value, true));
     label->setColour(juce::Label::textColourId, role == macroNone ? palette.text : roleTint(role, palette));
     return label;
 }
@@ -479,8 +489,8 @@ juce::Label* YinYengLookAndFeel::createSliderTextBox(juce::Slider& slider) {
 juce::Font YinYengLookAndFeel::getLabelFont(juce::Label& label) {
     // Honour explicitly assigned fonts (value readouts) and only enforce a floor.
     auto font = label.getFont();
-    if (font.getHeight() < textCaption)
-        font.setHeight(textCaption);
+    if (font.getHeight() < metrics->caption)
+        font.setHeight(metrics->caption);
     return font;
 }
 
@@ -504,17 +514,17 @@ void YinYengLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b
 }
 
 juce::Font YinYengLookAndFeel::getTextButtonFont(juce::TextButton&, int) {
-    return captionFont(textCaption, true);
+    return captionFont(metrics->button, true);
 }
 
 juce::Font YinYengLookAndFeel::getPopupMenuFont() {
-    return captionFont(textBody);
+    return captionFont(metrics->body);
 }
 
 void YinYengLookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
                                                     const juce::String& sectionName) {
     // JUCE's version calls boldened(), which drops a bundled typeface for a system one; the layout is its own.
-    g.setFont(captionFont(textCaption, true));
+    g.setFont(captionFont(metrics->button, true));
     g.setColour(findColour(juce::PopupMenu::headerTextColourId));
     g.drawFittedText(sectionName, area.getX() + 12, area.getY(), area.getWidth() - 16,
                      static_cast<int>(static_cast<float>(area.getHeight()) * 0.8f), juce::Justification::bottomLeft, 1);
@@ -530,8 +540,8 @@ void YinYengLookAndFeel::drawCornerResizer(juce::Graphics& g, int w, int h, bool
 
 juce::Font YinYengLookAndFeel::captionFont(float size, bool bold) const {
     const auto face = bold ? semiBoldFace : mediumFace;
-    const auto font = barlowFont(face, juce::jmax(textCaption, size));
-    return font.withExtraKerningFactor(size <= textCaption ? 0.06f : 0.0f);
+    const auto font = barlowFont(face, size);
+    return font.withExtraKerningFactor(size <= metrics->caption ? 0.03f : 0.0f);
 }
 
 juce::Font YinYengLookAndFeel::wordmarkFont(float size) const {
