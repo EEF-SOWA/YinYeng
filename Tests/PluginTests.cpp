@@ -1713,6 +1713,43 @@ void testOversamplingAdaptsStagesToHostRate() {
                 "adaptive oversampling latency mismatch for the host rate");
     }
 }
+void testEmptyUserPresetNamesAreRejectedInSaveAndRestore() {
+    YinYengAudioProcessor processor;
+    processor.saveUserPreset("");
+    processor.saveUserPreset("   \t  ");
+    require(processor.listUserPresets().isEmpty(), "blank user preset name was stored");
+
+    juce::ValueTree state("PARAMETERS");
+    juce::ValueTree presets("PRESETS");
+    juce::ValueTree blank("PRESET");
+    blank.setProperty("name", "", nullptr);
+    juce::ValueTree spaces("PRESET");
+    spaces.setProperty("name", "   ", nullptr);
+    juce::ValueTree valid("PRESET");
+    valid.setProperty("name", " Clean ", nullptr);
+    presets.addChild(blank, -1, nullptr);
+    presets.addChild(spaces, -1, nullptr);
+    presets.addChild(valid, -1, nullptr);
+    state.addChild(presets, -1, nullptr);
+
+    juce::MemoryBlock data;
+    const auto xml = state.createXml();
+    juce::AudioPluginInstance::copyXmlToBinary(*xml, data);
+    processor.setStateInformation(data.getData(), static_cast<int>(data.getSize()));
+
+    const auto listed = processor.listUserPresets();
+    require(listed.size() == 1 && listed[0] == "Clean",
+            "corrupt empty preset names were not stripped on state restore");
+}
+
+void testSaveUserPresetClearsFactoryPresetApplied() {
+    YinYengAudioProcessor processor;
+    processor.setCurrentProgram(2);
+    require(processor.isFactoryPresetApplied(), "setup: factory preset should be applied");
+    processor.saveUserPreset("Custom");
+    require(!processor.isFactoryPresetApplied(),
+            "saving a user preset left factoryPresetApplied set");
+}
 }
 
 
@@ -1761,6 +1798,8 @@ int main() {
     testUserPresetRecallDoesNotRestoreBypass();
     testFactoryPresetAppliedFlagFollowsRecallAndState();
     testUserPresetListGenerationBumpsOnSaveAndRestore();
+    testEmptyUserPresetNamesAreRejectedInSaveAndRestore();
+    testSaveUserPresetClearsFactoryPresetApplied();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

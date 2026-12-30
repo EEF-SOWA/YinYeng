@@ -54,5 +54,5 @@ inline constexpr int meterScaleWidth = 52;
 // Bottom strip: trims left, character toggles middle, AUTO GAIN + MATCH right.
 inline constexpr int toggleMinWidth = 92;
 inline constexpr int toggleMaxWidth = 118;
-inline constexpr int matchWidth = 204; // AUTO GAIN (104) + 8 + MATCH well (92)
+inline constexpr int matchWidth = 212; // AUTO GAIN (104) + 8 + MATCH well (100)
 } // namespace yinyeng::ui::tokens

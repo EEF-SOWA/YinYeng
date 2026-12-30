@@ -3,8 +3,9 @@
 
 #include <cmath>
 
-YinYengMeter::YinYengMeter(bool isOutput) : output(isOutput) {
-    juce::ignoreUnused(output);
+YinYengMeter::YinYengMeter(bool isOutput) {
+    // The output flag is kept for the constructor contract; both meters share the neutral fill.
+    juce::ignoreUnused(isOutput);
     setInterceptsMouseClicks(false, false);
 }
 
@@ -38,8 +39,6 @@ void YinYengMeter::paint(juce::Graphics& g) {
     const auto bounds = getLocalBounds().toFloat();
     const auto* yyLookAndFeel = dynamic_cast<const YinYengLookAndFeel*>(&getLookAndFeel());
     const auto& palette = yyLookAndFeel != nullptr ? yyLookAndFeel->getPalette() : yinyeng::ui::defaultPalette();
-    // The output flag is kept for the constructor contract; both meters now share the neutral fill.
-    juce::ignoreUnused(output);
     // IN and OUT share one neutral warm-hanji fill; only the > 0 dBFS cells turn vermilion.
     const auto fill = palette.meterFill;
     const auto track = palette.meterTrack;

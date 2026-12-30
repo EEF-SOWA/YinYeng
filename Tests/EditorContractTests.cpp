@@ -3,19 +3,16 @@
 
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
-#include "../Source/UI/EditorDrawing.h"
 #include "../Source/UI/HarmonicPreview.h"
 #include "support/Require.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <cstddef>
-#include <set>
 #include <vector>
 
 struct EditorTestAccess {
@@ -1343,6 +1340,88 @@ void testMacroPercentIsAlwaysVisibleAndEditable() {
     require(std::abs(textBox(*yin).getAlpha() - 1.0f) < 1.0e-3f && std::abs(textBox(*yang).getAlpha() - 1.0f) < 1.0e-3f,
             "the value boxes did not return to full opacity immediately");
 }
+
+void testLinkInitialStateAndYangAutomationKeepYangTextSynced() {
+    YinYengAudioProcessor processor;
+    auto& yinParam = *processor.parameters.getParameter("yin");
+    auto& yangParam = *processor.parameters.getParameter("yang");
+    auto& linkParam = *processor.parameters.getParameter("link");
+    yinParam.setValueNotifyingHost(yinParam.convertTo0to1(0.8f));
+    yangParam.setValueNotifyingHost(yangParam.convertTo0to1(0.2f));
+    linkParam.setValueNotifyingHost(1.0f);
+
+    YinYengAudioProcessorEditor editor(processor);
+    auto* yang = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yangMacro"));
+    require(yang != nullptr, "yangMacro missing");
+    juce::Label* yangBox = nullptr;
+    for (auto* child : yang->getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            yangBox = label;
+    require(yangBox != nullptr, "yangMacro text box missing");
+    require(yangBox->getText() == "80 %", "linked YANG box showed stored value before first timer tick");
+
+    // Host automation moving YANG while linked must not overwrite the linked readout.
+    yangParam.setValueNotifyingHost(yangParam.convertTo0to1(0.35f));
+    require(yangBox->getText() == "80 %", "host YANG automation overwrote linked readout");
+}
+
+void testSavingAfterFactoryPresetReclaimsOnSameProgramRestore() {
+    YinYengAudioProcessor processor;
+    processor.setCurrentProgram(2);
+    juce::MemoryBlock factoryState;
+    processor.getStateInformation(factoryState);
+
+    {
+        YinYengAudioProcessorEditor editor(processor);
+        EditorTestAccess::saveAs(editor, "Mine");
+        EditorTestAccess::tick(editor);
+        auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+        require(browser != nullptr && browser->getText() == "Mine", "saved preset not selected");
+
+        processor.setStateInformation(factoryState.getData(), static_cast<int>(factoryState.getSize()));
+        EditorTestAccess::tick(editor);
+        require(browser->getSelectedId() == 3, "same-program factory restore did not reclaim browser after saveAs");
+    }
+
+    // Reopening after saving a user preset must not display the old factory preset.
+    processor.setCurrentProgram(2);
+    processor.saveUserPreset("Mine");
+    YinYengAudioProcessorEditor reopened(processor);
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(reopened, "presetBrowser"));
+    require(browser != nullptr && browser->getSelectedId() == 0,
+            "reopened editor showed stale factory preset after saveUserPreset");
+}
+
+void testSliderTextFormattingAndParsing() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* input = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "input"));
+    require(yin != nullptr && input != nullptr, "sliders missing");
+    require(yin->getTextFromValue(0.5) == "50 %", "percent formatting mismatch");
+    require(std::abs(yin->getValueFromText("50 %") - 0.5) < 1.0e-6, "percent parsing failed");
+    require(std::abs(yin->getValueFromText("150") - 1.0) < 1.0e-6, "percent upper clamp failed");
+    require(std::abs(yin->getValueFromText("-20") - 0.0) < 1.0e-6, "percent lower clamp failed");
+    require(input->getTextFromValue(-0.04) == "0.0 dB", "near-zero dB formatting showed -0.0");
+    require(input->getTextFromValue(3.5) == "+3.5 dB", "positive dB formatting missing plus sign");
+    require(std::abs(input->getValueFromText("-6.5 dB") - (-6.5)) < 1.0e-6, "dB parsing failed");
+    require(std::abs(input->getValueFromText("+99") - 24.0) < 1.0e-6, "dB clamp failed");
+    require(std::abs(input->getValueFromText("abc") - 0.0) < 1.0e-6, "garbage text did not parse to 0");
+}
+
+void testBottomStripCharacterTogglesAreCentredBetweenDividers() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 980, 640 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        auto* punish = findByIdRecursive(editor, "punish");
+        auto* analog = findByIdRecursive(editor, "analogFinish");
+        require(punish != nullptr && analog != nullptr, "character toggles missing");
+        const auto leftGap = punish->getX() - EditorTestAccess::stripDividerX(editor);
+        const auto rightGap = EditorTestAccess::matchDividerX(editor) - analog->getRight();
+        require(std::abs(leftGap - rightGap) <= 1, "character toggles are not centred between strip dividers");
+    }
+}
 }
 
 int main() {
@@ -1382,6 +1461,10 @@ int main() {
     testHarmonicPreviewReflectsParametersAndInvalidates();
     testLevelReadoutsFollowThePeaks();
     testLinkDrivesTheYangKnob();
+    testLinkInitialStateAndYangAutomationKeepYangTextSynced();
+    testSavingAfterFactoryPresetReclaimsOnSameProgramRestore();
+    testSliderTextFormattingAndParsing();
+    testBottomStripCharacterTogglesAreCentredBetweenDividers();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

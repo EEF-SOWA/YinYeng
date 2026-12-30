@@ -11,19 +11,12 @@ namespace yinyeng::ui {
 class EditorDrawing final {
 public:
     struct State {
-        double yin = 0.0;
-        double yang = 0.0; // audible YANG: follows YIN while linked
-        bool bypassed = false;
-        bool punish = false;
-        bool analogFinish = false;
-        double inputDb = 0.0;
-        double mix = 1.0;
-        double outputDb = 0.0;
-        HarmonicPreview::Snapshot preview;
+        const HarmonicPreview::Params& params;
+        const HarmonicPreview::Snapshot& preview;
         juce::String balanceText;
     };
 
-    EditorDrawing(juce::Graphics&, const YinYengLookAndFeel&, const EditorLayout&, State state);
+    EditorDrawing(juce::Graphics&, const YinYengLookAndFeel&, const EditorLayout&, const State& state);
     void paint();
 
 private:
@@ -40,7 +33,7 @@ private:
     juce::Graphics& g;
     const YinYengLookAndFeel& lookAndFeel;
     const EditorLayout& layout;
-    State state;
+    const State& state;
     juce::Rectangle<int> clip;
 };
 

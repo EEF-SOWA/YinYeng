@@ -36,8 +36,8 @@ void fillDiamond(juce::Graphics& g, juce::Point<float> centre, float halfSide, j
 } // namespace
 
 EditorDrawing::EditorDrawing(juce::Graphics& graphics, const YinYengLookAndFeel& lf,
-                             const EditorLayout& editorLayout, State editorState)
-    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(std::move(editorState)),
+                             const EditorLayout& editorLayout, const State& editorState)
+    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(editorState),
       clip(graphics.getClipBounds()) {}
 
 void EditorDrawing::paint() {
@@ -109,7 +109,7 @@ void EditorDrawing::paintHeader() {
 
 void EditorDrawing::paintMacroTitles() {
     const auto& palette = lookAndFeel.getPalette();
-    const auto alpha = state.bypassed ? 0.55f : 1.0f;
+    const auto alpha = state.params.bypassed ? 0.55f : 1.0f;
     auto drawTitle = [&](juce::Rectangle<int> area, const char* latin, const juce::String& glyph, juce::Colour colour) {
         if (area.isEmpty() || !clip.intersects(area))
             return;
@@ -192,10 +192,10 @@ void EditorDrawing::paintStrip() {
 
 void EditorDrawing::paintBalance() {
     const auto& palette = lookAndFeel.getPalette();
-    const auto balance = static_cast<float>(state.yang - state.yin);
+    const auto balance = static_cast<float>(state.params.yang - state.params.yin);
     const auto lean = balance < 0.0f ? palette.yin : palette.yang;
     constexpr float pi = juce::MathConstants<float>::pi;
-    const auto dim = state.bypassed;
+    const auto dim = state.params.bypassed;
 
     // Compact geometric Taiji emblem: celadon and gilt opposing arcs around a sumi/porcelain disc.
     {
@@ -206,8 +206,8 @@ void EditorDrawing::paintBalance() {
         const auto arcWidth = 2.2f;
         const auto gapAngle = 0.16f;
         const auto sweepSpan = pi - 2.0f * gapAngle;
-        const auto yinVal = dim ? 0.0f : juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yin));
-        const auto yangVal = dim ? 0.0f : juce::jlimit(0.0f, 1.0f, static_cast<float>(state.yang));
+        const auto yinVal = dim ? 0.0f : juce::jlimit(0.0f, 1.0f, static_cast<float>(state.params.yin));
+        const auto yangVal = dim ? 0.0f : juce::jlimit(0.0f, 1.0f, static_cast<float>(state.params.yang));
 
         juce::Path yinTrack, yangTrack;
         yinTrack.addCentredArc(centre.x, centre.y, arcR, arcR, 0.0f, pi + gapAngle, 2.0f * pi - gapAngle, true);
@@ -253,16 +253,7 @@ void EditorDrawing::paintBalance() {
 }
 
 void EditorDrawing::paintHarmonicPreview() {
-    HarmonicPreview::Params params;
-    params.yin = state.yin;
-    params.yang = state.yang;
-    params.inputDb = state.inputDb;
-    params.mix = state.mix;
-    params.outputDb = state.outputDb;
-    params.punish = state.punish;
-    params.analogFinish = state.analogFinish;
-    params.bypassed = state.bypassed;
-    HarmonicPreview::paint(g, layout.previewWell, lookAndFeel, state.preview, params);
+    HarmonicPreview::paint(g, layout.previewWell, lookAndFeel, state.preview, state.params);
 }
 
 void EditorDrawing::paintMeterScale() {
@@ -332,7 +323,7 @@ void EditorDrawing::paintCaptions() {
         auto colour = palette.textMuted;
         auto text = caption.text;
         // OUTPUT above 0 dB drives the tape stage: the strip caption joins the gilt cue.
-        if (text == "OUTPUT" && state.outputDb > 0.05) {
+        if (text == "OUTPUT" && state.params.outputDb > 0.05) {
             colour = palette.yang;
             text = juce::String::fromUTF8("OUT \xc2\xb7 TAPE");
         }

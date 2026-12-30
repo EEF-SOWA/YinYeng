@@ -8,7 +8,6 @@
 #include "UI/Meter.h"
 #include "UI/PresetBrowser.h"
 
-#include <array>
 #include <memory>
 
 struct EditorTestAccess;

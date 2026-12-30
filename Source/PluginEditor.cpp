@@ -2,7 +2,6 @@
 #include "UI/EditorDrawing.h"
 #include "UI/Tokens.h"
 
-#include <algorithm>
 #include <cmath>
 
 using namespace yinyeng::ui;
@@ -497,17 +496,8 @@ void YinYengAudioProcessorEditor::resized() {
 }
 
 void YinYengAudioProcessorEditor::paint(juce::Graphics& g) {
-    EditorDrawing::State state;
-    state.yin = yinMacro.getValue();
-    state.yang = audibleYang();
-    state.bypassed = bypass.getToggleState();
-    state.punish = punish.getToggleState();
-    state.analogFinish = analogFinish.getToggleState();
-    state.inputDb = inputTrim.getValue();
-    state.mix = mix.getValue();
-    state.outputDb = outputTrim.getValue();
-    state.preview = previewSnapshot;
-    state.balanceText = balanceText();
+    const auto params = previewValid ? previewParams : harmonicParams();
+    const EditorDrawing::State state { params, previewSnapshot, balanceText() };
     EditorDrawing(g, lookAndFeel, layout, state).paint();
 }
 

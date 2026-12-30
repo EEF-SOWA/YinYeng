@@ -126,7 +126,7 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         const auto controlRowY = (trimCaptionRow.getBottom() + space4 + trimReadoutRow.getY() - m.controlHeight) / 2;
         // LEVEL MATCH bay: AUTO GAIN immediately left of the recessed MATCH well, with MATCH centred above it.
         const auto autoGainWidth = 104;
-        const auto wellWidth = matchWidth - autoGainWidth;
+        const auto wellWidth = matchWidth - autoGainWidth - space8;
         const auto matchBay = strip.removeFromRight(autoGainWidth + space8 + wellWidth);
         layout.matchDividerX = matchBay.getX() - space16;
         layout.autoGain = { matchBay.getX(), controlRowY, autoGainWidth, m.controlHeight };
@@ -139,7 +139,6 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         auto trimsArea = strip.removeFromLeft(trimsWidth);
         layout.stripDividerX = trimsArea.getRight() + space16;
         strip.removeFromLeft(space16);
-        strip.removeFromRight(space16);
         const auto middle = strip;
 
         auto trimCells = trimsArea;

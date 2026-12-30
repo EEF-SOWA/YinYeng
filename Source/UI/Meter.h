@@ -15,7 +15,6 @@ private:
     static constexpr int cells = 30;
     static constexpr float innerInset = 2.5f;
 
-    bool output = false;
     float level = 0.0f;
     float hold = 0.0f;
     // About one second at the editor's 30 Hz refresh.

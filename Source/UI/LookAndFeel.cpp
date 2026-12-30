@@ -340,7 +340,7 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         } else if (sliderPos > 0.0005f) {
             juce::Path value;
             value.addCentredArc(centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, angle, true);
-            g.setColour(accent.withAlpha(isOutputDrive ? (hovered ? 1.0f : 0.92f) : (hovered ? 0.85f : 0.65f)));
+            g.setColour(accent.withAlpha(hovered ? 0.85f : 0.65f));
             g.strokePath(value, juce::PathStrokeType(trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
@@ -370,7 +370,8 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 }
 
 juce::Rectangle<float> YinYengLookAndFeel::toggleTextArea(const juce::ToggleButton& button) {
-    return button.getLocalBounds().toFloat().reduced(1.0f).reduced(10.0f, 0.0f);
+    // Match drawToggleButton: 1 px frame, 6 px side padding, 7 px lamp + 7 px gap.
+    return button.getLocalBounds().toFloat().reduced(1.0f).reduced(6.0f, 0.0f).withTrimmedLeft(14.0f);
 }
 
 void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,
