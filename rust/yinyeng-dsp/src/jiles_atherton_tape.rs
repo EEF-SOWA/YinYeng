@@ -302,7 +302,8 @@ pub enum Solver {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JilesAthertonTape {
-    pub solver: Solver,
+    // Stored as i32 rather than Solver so C callers passing an unvalidated int32_t cannot trigger enum UB.
+    pub solver: i32,
     pub pre_emphasis: Biquad,
     pub de_emphasis: Biquad,
     pub record_loss: Biquad,
@@ -327,7 +328,7 @@ impl Default for JilesAthertonTape {
         // C++ builds the table at load time; building it at construction keeps it off the audio thread.
         LazyLock::force(&LANGEVIN_TABLE);
         Self {
-            solver: Solver::Rk2,
+            solver: Solver::Rk2 as i32,
             pre_emphasis: Biquad::default(),
             de_emphasis: Biquad::default(),
             record_loss: Biquad::default(),
@@ -350,6 +351,11 @@ impl Default for JilesAthertonTape {
 
 impl JilesAthertonTape {
     pub fn prepare(&mut self, sample_rate: f64) {
+        let sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            48000.0
+        };
         self.pre_emphasis = Biquad::first_order_shelf(
             EMPHASIS_ZERO_HZ,
             EMPHASIS_GAIN * EMPHASIS_ZERO_HZ,
@@ -404,7 +410,7 @@ impl JilesAthertonTape {
     }
 
     pub fn set_solver(&mut self, solver: Solver) {
-        self.solver = solver;
+        self.solver = solver as i32;
     }
 
     /// The magnetisation is rate-independent, so a quality-path takeover carries it over.
@@ -420,22 +426,23 @@ impl JilesAthertonTape {
     /// `amount` (0..1) blends input to taped; amount <= 0 (or NaN) returns input bit-exact
     /// and drops the magnetic state.
     pub fn process(&mut self, input: f32, amount: f32) -> f32 {
-        if amount.is_nan() || amount <= 0.0 {
+        if !amount.is_finite() || amount <= 0.0 {
             if !self.fresh {
                 self.reset();
             }
             return input;
         }
-        self.process_taped(input, amount)
+        self.process_taped(input, amount.min(1.0))
     }
 
     pub fn process_block(&mut self, samples: &mut [f32], amount: f32) {
-        if amount.is_nan() || amount <= 0.0 {
+        if !amount.is_finite() || amount <= 0.0 {
             if !self.fresh {
                 self.reset();
             }
             return;
         }
+        let amount = amount.min(1.0);
         for sample in samples {
             *sample = self.process_taped(*sample, amount);
         }
@@ -458,7 +465,9 @@ impl JilesAthertonTape {
         let dry = if input.is_finite() { input } else { 0.0 };
         let x = f64::from(dry);
         self.quiet_samples = if x.abs() < SILENCE_FLOOR {
-            (self.quiet_samples + 1).min(self.silence_hold_samples + 1)
+            self.quiet_samples
+                .saturating_add(1)
+                .min(self.silence_hold_samples.saturating_add(1))
         } else {
             0
         };
@@ -482,7 +491,7 @@ impl JilesAthertonTape {
             self.previous_value,
             field,
             value,
-            self.solver == Solver::Rk4,
+            self.solver == Solver::Rk4 as i32,
         );
         // The trapezoid mean keeps the irreversible part on the ADAA output's half-sample timing.
         let magnetisation =
@@ -645,6 +654,21 @@ mod tests {
         assert_ne!(target.irreversible_magnetisation(), 0.0);
         assert!(!target.fresh);
         assert!(target.process(0.3, 1.0).is_finite());
+    }
+
+    #[test]
+    fn bad_rates_and_amounts_stay_finite() {
+        for rate in [0.0, -48000.0, f64::NAN, f64::INFINITY] {
+            let mut t = prepared(rate);
+            for i in 0..512 {
+                assert!(t.process(if i < 256 { 0.5 } else { 0.0 }, 1.0).is_finite());
+            }
+        }
+        let mut t = prepared(48000.0);
+        assert!(t.process(0.5, 1.0).is_finite());
+        assert_eq!(t.process(0.25, f32::INFINITY).to_bits(), 0.25f32.to_bits());
+        assert!(t.fresh);
+        assert!(t.process(0.5, 4.0).is_finite());
     }
 
     #[test]

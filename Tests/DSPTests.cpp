@@ -1131,6 +1131,29 @@ void testComponentTolerancePreservesEvenSymmetry() {
         require(std::abs(reference.process(value) - detuned.process(value)) <= 1.0e-6f,
                 "tolerance 1.0 did not restore the reference circuit residual");
     }
+
+    // Extreme/non-finite tolerance must clamp to [0.1, 1.9] and stay finite.
+    for (float extreme : { 0.0f, 5.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(),
+                           std::numeric_limits<float>::infinity() }) {
+        detuned.setComponentTolerance(extreme);
+        for (float value : { 0.1f, 0.5f, 1.0f }) {
+            const auto out = detuned.process(value);
+            require(std::isfinite(out), "extreme component tolerance produced non-finite output");
+        }
+    }
+    yinyeng::Processor proc;
+    proc.prepare(48000.0, 256);
+    yinyeng::Parameters params;
+    params.yang = 1.0f;
+    proc.setParameters(params);
+    for (float extreme : { 0.0f, 5.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(),
+                           std::numeric_limits<float>::infinity() }) {
+        proc.setStereoComponentTolerance(extreme);
+        float l = 0.3f, r = 0.3f;
+        proc.processStereo(&l, &r, 1);
+        require(std::isfinite(l) && std::isfinite(r),
+                "processor extreme stereo tolerance produced non-finite output");
+    }
 }
 
 // A detuned right channel must change the stereo YANG residual (the analogue

@@ -14,8 +14,21 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-BUILD_DIR="${PROJECT_DIR}/build-package"
-SYMLINK_DIR="${TMPDIR:-/tmp}/yinyeng-package-source"
+# Keep the default source and build paths free of shell metacharacters (e.g. '&') that break JUCE's VST3 post-build.
+# Use a deterministic per-checkout symlink path so repeated runs reuse BUILD_DIR without a CMake source mismatch.
+NEEDS_CLEAN_PATH=0
+case "${PROJECT_DIR}" in
+    *[\&\;\(\)\$\`\|\<\>]*) NEEDS_CLEAN_PATH=1 ;;
+esac
+if [[ "${NEEDS_CLEAN_PATH}" -eq 1 ]]; then
+    PATH_HASH="$(printf '%s' "${PROJECT_DIR}" | shasum -a 256 | cut -c1-12)"
+    BUILD_DIR="${TMPDIR:-/tmp}/yinyeng-package-build-${PATH_HASH}"
+    SYMLINK_DIR="${TMPDIR:-/tmp}/yinyeng-package-src-${PATH_HASH}"
+else
+    BUILD_DIR="${PROJECT_DIR}/build-package"
+    SYMLINK_DIR=""
+fi
+STAGING_ROOT=""
 DIST_DIR="${PROJECT_DIR}/dist"
 LINK_DIR="${LINK_DIR:-${HOME}/.local/bin}"
 PRODUCT_NAME="YinYeng"
@@ -71,11 +84,19 @@ if [[ "${SIGN_MODE}" == "developer-id" && -z "${SIGN_IDENTITY}" ]]; then
     exit 2
 fi
 
+cleanup() {
+    [[ -n "${STAGING_ROOT}" ]] && rm -rf "${STAGING_ROOT}"
+    [[ -n "${SYMLINK_DIR}" ]] && rm -f "${SYMLINK_DIR}"
+}
+trap cleanup EXIT
+
 if [[ "${SKIP_BUILD}" -eq 0 ]]; then
-    # Configure through a metacharacter-free path so JUCE's generated VST3
-    # post-build commands survive the shell.
-    ln -sfn "${PROJECT_DIR}" "${SYMLINK_DIR}"
-    cmake -S "${SYMLINK_DIR}" -B "${BUILD_DIR}" \
+    SOURCE_DIR="${PROJECT_DIR}"
+    if [[ -n "${SYMLINK_DIR}" ]]; then
+        ln -sfn "${PROJECT_DIR}" "${SYMLINK_DIR}"
+        SOURCE_DIR="${SYMLINK_DIR}"
+    fi
+    cmake -S "${SOURCE_DIR}" -B "${BUILD_DIR}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DYINYENG_BUILD_PLUGIN=ON \
         -DYINYENG_ENABLE_WDF=ON \
@@ -105,14 +126,19 @@ for bundle in "${VST3_SOURCE}" "${AU_SOURCE}"; do
 done
 
 STAGING_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/yinyeng-package.XXXXXX")"
-cleanup() { rm -rf "${STAGING_ROOT}"; }
-trap cleanup EXIT
 
 STAGE_VST3_DIR="${STAGING_ROOT}/Library/Audio/Plug-Ins/VST3"
 STAGE_AU_DIR="${STAGING_ROOT}/Library/Audio/Plug-Ins/Components"
 mkdir -p "${STAGE_VST3_DIR}" "${STAGE_AU_DIR}"
 ditto "${VST3_SOURCE}" "${STAGE_VST3_DIR}/${PRODUCT_NAME}.vst3"
 ditto "${AU_SOURCE}" "${STAGE_AU_DIR}/${PRODUCT_NAME}.component"
+
+# Binary distributions must carry the AGPLv3 license and BSD-3-Clause / SIL OFL notices.
+for bundle in "${STAGE_VST3_DIR}/${PRODUCT_NAME}.vst3" \
+              "${STAGE_AU_DIR}/${PRODUCT_NAME}.component"; do
+    mkdir -p "${bundle}/Contents/Resources"
+    cp "${PROJECT_DIR}/LICENSE" "${PROJECT_DIR}/THIRD_PARTY_NOTICES.md" "${bundle}/Contents/Resources/"
+done
 
 for bundle in "${STAGE_VST3_DIR}/${PRODUCT_NAME}.vst3" \
               "${STAGE_AU_DIR}/${PRODUCT_NAME}.component"; do

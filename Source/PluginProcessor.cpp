@@ -645,7 +645,8 @@ void YinYengAudioProcessor::setCurrentProgram(int index) {
 }
 
 void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
-    if (name.isEmpty())
+    const auto trimmed = name.trim();
+    if (trimmed.isEmpty())
         return;
     const juce::ScopedLock lock(presetStateLock);
     auto presetTree = parameters.state.getChildWithName("PRESETS");
@@ -654,14 +655,15 @@ void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
         parameters.state.addChild(presetTree, -1, nullptr);
     }
     for (int index = presetTree.getNumChildren(); --index >= 0;) {
-        if (presetTree.getChild(index).getProperty("name").toString() == name)
+        if (presetTree.getChild(index).getProperty("name").toString() == trimmed)
             presetTree.removeChild(index, nullptr);
     }
     juce::ValueTree preset("PRESET");
-    preset.setProperty("name", name, nullptr);
+    preset.setProperty("name", trimmed, nullptr);
     for (const auto* id : yinyeng::params::kAll)
         preset.setProperty(id, getParam(parameters, id), nullptr);
     presetTree.addChild(preset, -1, nullptr);
+    factoryPresetApplied.store(false, std::memory_order_relaxed);
     userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -694,8 +696,11 @@ juce::StringArray YinYengAudioProcessor::listUserPresets() const {
     const auto presetTree = parameters.state.getChildWithName("PRESETS");
     for (int index = 0; index < presetTree.getNumChildren(); ++index) {
         const auto preset = presetTree.getChild(index);
-        if (preset.getType() == juce::Identifier("PRESET"))
-            names.add(preset.getProperty("name").toString());
+        if (preset.getType() == juce::Identifier("PRESET")) {
+            const auto name = preset.getProperty("name").toString().trim();
+            if (name.isNotEmpty())
+                names.add(name);
+        }
     }
     return names;
 }
@@ -743,9 +748,18 @@ juce::ValueTree YinYengAudioProcessor::validatedState(const juce::ValueTree& sta
     for (auto presetTree : sanitized) {
         if (presetTree.getType() != juce::Identifier("PRESETS"))
             continue;
-        for (auto preset : presetTree) {
+        juce::StringArray seenNames;
+        for (int index = presetTree.getNumChildren(); --index >= 0;) {
+            auto preset = presetTree.getChild(index);
             if (preset.getType() != juce::Identifier("PRESET"))
                 continue;
+            const auto name = preset.getProperty("name").toString().trim();
+            if (name.isEmpty() || seenNames.contains(name)) {
+                presetTree.removeChild(index, nullptr);
+                continue;
+            }
+            seenNames.add(name);
+            preset.setProperty("name", name, nullptr);
             for (const auto* id : yinyeng::params::kAll) {
                 if (const auto* parameter = parameters.getParameter(id)) {
                     const auto fallback = parameter->convertFrom0to1(parameter->getDefaultValue());

@@ -4,7 +4,7 @@
 //! never allocates, every pointer is null-checked, and nothing here can panic.
 //! The workspace builds with `panic = "abort"`.
 
-use yinyeng_dsp::{JilesAthertonTape, LevelMatcher, OddOrderShaper, Solver, YangCompressor};
+use yinyeng_dsp::{JilesAthertonTape, LevelMatcher, Solver, YangCompressor};
 
 /// Writes the unprepared default state into `state`.
 ///
@@ -93,88 +93,6 @@ pub unsafe extern "C" fn yy_level_matcher_compensation_db(state: *const LevelMat
     unsafe { state.as_ref() }.map_or(0.0, LevelMatcher::compensation_db)
 }
 
-/// Writes the default state into `state`.
-///
-/// # Safety
-/// `state` must be null or point to writable memory for one `YyOddOrderShaper`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yy_odd_order_shaper_init(state: *mut OddOrderShaper) {
-    if state.is_null() {
-        return;
-    }
-    // SAFETY: non-null and, per the contract, valid for one write; it may be uninitialised.
-    unsafe { state.write(OddOrderShaper::default()) };
-}
-
-/// # Safety
-/// `state` must be null or point to an initialised `YyOddOrderShaper`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yy_odd_order_shaper_prepare(state: *mut OddOrderShaper, sample_rate: f64) {
-    // SAFETY: as in yy_level_matcher_prepare.
-    if let Some(s) = unsafe { state.as_mut() } {
-        s.prepare(sample_rate);
-    }
-}
-
-/// # Safety
-/// `state` must be null or point to an initialised `YyOddOrderShaper`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yy_odd_order_shaper_reset(state: *mut OddOrderShaper) {
-    // SAFETY: as in yy_level_matcher_prepare.
-    if let Some(s) = unsafe { state.as_mut() } {
-        s.reset();
-    }
-}
-
-/// # Safety
-/// Each pointer must be null or point to an initialised `YyOddOrderShaper`; they may be equal.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yy_odd_order_shaper_copy_state(
-    dst: *mut OddOrderShaper,
-    src: *const OddOrderShaper,
-) {
-    // SAFETY: as in yy_level_matcher_copy_state.
-    let Some(other) = (unsafe { src.as_ref() }).copied() else {
-        return;
-    };
-    // SAFETY: as in yy_level_matcher_prepare.
-    if let Some(s) = unsafe { dst.as_mut() } {
-        s.copy_state_from(&other);
-    }
-}
-
-/// Processes `n` samples. `input` and `output` may be the same buffer.
-///
-/// # Safety
-/// `state` must point to an initialised `YyOddOrderShaper`; `input` and `envelope`
-/// must be readable and `output` writable for `n` floats. Any null pointer makes
-/// this a no-op.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yy_odd_order_shaper_process_block(
-    state: *mut OddOrderShaper,
-    input: *const f32,
-    envelope: *const f32,
-    output: *mut f32,
-    n: usize,
-    antialias: bool,
-) {
-    if input.is_null() || envelope.is_null() || output.is_null() {
-        return;
-    }
-    // SAFETY: as in yy_level_matcher_prepare.
-    let Some(s) = (unsafe { state.as_mut() }) else {
-        return;
-    };
-    // Raw reads and writes, not slices: in-place calls alias input and output.
-    for i in 0..n {
-        // SAFETY: i < n, and the caller guarantees n valid floats behind every pointer.
-        unsafe {
-            let y = s.process(input.add(i).read(), envelope.add(i).read(), antialias);
-            output.add(i).write(y);
-        }
-    }
-}
-
 /// Writes the unprepared default state into `state`.
 ///
 /// # Safety
@@ -239,8 +157,9 @@ pub unsafe extern "C" fn yy_tape_copy_state(
 ///
 /// # Safety
 /// `state` must point to an initialised `YyJilesAthertonTape` and `samples` must be
-/// readable and writable for `n` floats, not overlapping `state`. Any null pointer
-/// makes this a no-op.
+/// readable and writable for `n` floats, not overlapping `state`. A null `state`, or a
+/// null `samples` with `n > 0`, makes this a no-op; an empty idle block (`n == 0`,
+/// `amount <= 0` or non-finite) still resets non-fresh state to match C++.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yy_tape_process_block(
     state: *mut JilesAthertonTape,
@@ -248,16 +167,28 @@ pub unsafe extern "C" fn yy_tape_process_block(
     n: usize,
     amount: f32,
 ) {
-    if samples.is_null() {
-        return;
-    }
     // SAFETY: as in yy_level_matcher_prepare.
     let Some(t) = (unsafe { state.as_mut() }) else {
         return;
     };
-    // SAFETY: non-null, and the caller guarantees n floats that no other reference aliases.
-    let samples = unsafe { std::slice::from_raw_parts_mut(samples, n) };
-    t.process_block(samples, amount);
+    if n > 0 && samples.is_null() {
+        return;
+    }
+    if !amount.is_finite() || amount <= 0.0 {
+        if !t.fresh {
+            t.reset();
+        }
+        return;
+    }
+    if n == 0 {
+        return;
+    }
+    for i in 0..n {
+        // SAFETY: non-null, and the caller guarantees n floats that do not alias state.
+        let slot = unsafe { samples.add(i) };
+        let value = unsafe { *slot };
+        unsafe { slot.write(t.process(value, amount)) };
+    }
 }
 
 /// Writes the unprepared default state into `state`.
@@ -365,7 +296,6 @@ mod tests {
         assert_eq!(offset_of!(LevelMatcher, held_target), 24);
         assert_eq!(offset_of!(LevelMatcher, gain_coefficient), 40);
         assert_eq!(offset_of!(LevelMatcher, sample_rate), 48);
-        assert_eq!(size_of::<OddOrderShaper>(), 8);
         assert_eq!(size_of::<JilesAthertonTape>(), 472);
         assert_eq!(size_of::<YangCompressor>(), 64);
         assert_eq!(offset_of!(YangCompressor, mean_square), 40);
@@ -373,7 +303,6 @@ mod tests {
         assert_eq!(offset_of!(JilesAthertonTape, irreversible), 400);
         assert_eq!(offset_of!(JilesAthertonTape, silence_hold_samples), 448);
         assert_eq!(offset_of!(JilesAthertonTape, fresh), 464);
-        assert_eq!(align_of::<OddOrderShaper>(), 8);
     }
 
     #[test]
@@ -405,30 +334,16 @@ mod tests {
         assert_eq!(g, [0.0]);
         assert_eq!(m, LevelMatcher::default());
 
-        let mut s = OddOrderShaper { last_input: 0.5 };
-        let (x, mut y) = ([1.0f32], [0.0f32]);
+        // An empty idle block with a null buffer still resets non-fresh state, matching C++.
+        let mut t = JilesAthertonTape::default();
+        t.prepare(48000.0);
+        let mut sample = [0.5f32];
         unsafe {
-            yy_odd_order_shaper_init(std::ptr::null_mut());
-            yy_odd_order_shaper_reset(std::ptr::null_mut());
-            yy_odd_order_shaper_copy_state(&mut s, std::ptr::null());
-            yy_odd_order_shaper_process_block(
-                &mut s,
-                x.as_ptr(),
-                std::ptr::null(),
-                y.as_mut_ptr(),
-                1,
-                true,
-            );
-            yy_odd_order_shaper_process_block(
-                std::ptr::null_mut(),
-                x.as_ptr(),
-                x.as_ptr(),
-                y.as_mut_ptr(),
-                1,
-                true,
-            );
+            yy_tape_process_block(&mut t, sample.as_mut_ptr(), 1, 1.0);
+            assert!(!t.fresh);
+            yy_tape_process_block(&mut t, std::ptr::null_mut(), 0, 0.0);
         }
-        assert_eq!(y, [0.0]);
-        assert_eq!(s.last_input, 0.5);
+        assert!(t.fresh);
+        assert_eq!(t.irreversible, 0.0);
     }
 }

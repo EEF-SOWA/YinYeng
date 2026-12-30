@@ -36,7 +36,7 @@ void AnalogEvenStage::setComponentTolerance(float factor) noexcept {
     // little series resistance. Offsetting both moves the conduction knee
     // without touching the even-symmetric contract. Channel 0 keeps
     // factor == 1.0 so mono renders stay bit-identical.
-    const auto safeFactor = std::isfinite(factor) && factor > 0.0f ? factor : 1.0f;
+    const auto safeFactor = std::isfinite(factor) && factor > 0.0f ? std::clamp(factor, 0.1f, 1.9f) : 1.0f;
     source.setResistanceValue(4700.0f * (2.0f - safeFactor));
     diode.setDiodeParameters(2.52e-9f * safeFactor, 25.85e-3f, 1.0f);
     reset();

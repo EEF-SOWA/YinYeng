@@ -287,13 +287,13 @@ void testYinDrivesOddAndYangDrivesEvenHarmonics() {
             require(profile.odd > profile.even,
                     std::string("yin-dominant preset is not odd-dominant: ") + preset.name);
         } else if (dominance >= 0.15f) {
-            require(profile.odd >= profile.even - 3.0,
+            require(oddDb >= evenDb - 3.0,
                     std::string("yin-leaning preset lost the odd family: ") + preset.name);
         } else if (dominance <= -0.40f) {
             require(profile.even > profile.odd,
                     std::string("yang-dominant preset is not even-dominant: ") + preset.name);
         } else if (dominance <= -0.15f) {
-            require(profile.even >= profile.odd - 3.0,
+            require(evenDb >= oddDb - 3.0,
                     std::string("yang-leaning preset lost the even family: ") + preset.name);
         }
     }

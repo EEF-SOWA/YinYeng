@@ -9,8 +9,11 @@ PresetBrowser::PresetBrowser(YinYengAudioProcessor& p, juce::Component& owner,
     : processor(p), parent(owner), browser(combo), saveButton(save) {}
 
 PresetBrowser::~PresetBrowser() {
-    // Invalidate pending modal callbacks before the editor and its components go.
+    // Invalidate pending modal callbacks and dismiss open dialogs before the editor goes.
     masterReference.clear();
+    if (activeSaveDialog != nullptr)
+        activeSaveDialog->exitModalState(0);
+    overwriteDialog = {};
     browser.onChange = nullptr;
     saveButton.onClick = nullptr;
 }
@@ -131,9 +134,13 @@ void PresetBrowser::saveAs(const juce::String& name) {
 }
 
 void PresetBrowser::promptSave() {
+    if (activeSaveDialog != nullptr)
+        activeSaveDialog->exitModalState(0);
+    overwriteDialog = {};
     auto* dialog = new juce::AlertWindow("Save user preset",
                                          "Store the current settings as a user preset.",
                                          juce::MessageBoxIconType::NoIcon, &parent);
+    activeSaveDialog = dialog;
     dialog->addTextEditor("presetName", "", "Preset name:");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
@@ -150,15 +157,15 @@ void PresetBrowser::promptSave() {
                 self->saveAs(name);
                 return;
             }
-            juce::AlertWindow::showOkCancelBox(
+            const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
                 juce::MessageBoxIconType::WarningIcon, "Overwrite user preset",
                 "A user preset named \"" + name + "\" already exists. Overwrite it?",
-                "Overwrite", "Cancel", &self->parent,
-                juce::ModalCallbackFunction::create(
-                    [safeSelf, name](int overwrite) {
-                        if (overwrite != 0 && safeSelf != nullptr)
-                            safeSelf->saveAs(name);
-                    }));
+                "Overwrite", "Cancel", &self->parent);
+            self->overwriteDialog = juce::AlertWindow::showScopedAsync(
+                options, [safeSelf, name](int overwrite) {
+                    if (overwrite != 0 && safeSelf != nullptr)
+                        safeSelf->saveAs(name);
+                });
         }), true);
 }
 

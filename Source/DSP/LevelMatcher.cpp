@@ -26,7 +26,7 @@ float onePoleCoefficient(double sampleRate, float timeMs) noexcept {
 }
 
 void LevelMatcher::prepare(double newSampleRate) noexcept {
-    sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
+    sampleRate = std::isfinite(newSampleRate) && newSampleRate > 0.0 ? newSampleRate : 48000.0;
     analysisCoefficient = onePoleCoefficient(sampleRate, kAnalysisTimeMs);
     gainCoefficient = onePoleCoefficient(sampleRate, kGainTimeMs);
     targetHoldSamples = std::max(1, static_cast<int>(std::lround(sampleRate * kTargetHoldSeconds)));

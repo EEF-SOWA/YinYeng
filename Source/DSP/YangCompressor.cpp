@@ -24,7 +24,7 @@ double onePoleCoefficient(double sampleRate, double timeMs) noexcept {
 }
 
 void YangCompressor::prepare(double sampleRate) noexcept {
-    const auto rate = sampleRate > 0.0 ? sampleRate : 48000.0;
+    const auto rate = std::isfinite(sampleRate) && sampleRate > 0.0 ? sampleRate : 48000.0;
     detectorCoefficient = onePoleCoefficient(rate, kDetectorMs);
     attackCoefficient = onePoleCoefficient(rate, kAttackMs);
     fastReleaseCoefficient = onePoleCoefficient(rate, kFastReleaseMs);
@@ -45,6 +45,8 @@ float YangCompressor::nextGain(float detectorInput) noexcept {
 
 float YangCompressor::staticGain(float sinePeak) noexcept {
     const auto peak = static_cast<double>(sinePeak);
+    if (!std::isfinite(peak))
+        return std::isnan(peak) ? 1.0f : static_cast<float>(1.0 - kDepth);
     const auto meanSquare = 0.5 * peak * peak;
     // Mean square of a -6 dBFS-peak sine gets half the 4 dB depth.
     return static_cast<float>(1.0 - kDepth * meanSquare / (meanSquare + kThresholdMeanSquare));

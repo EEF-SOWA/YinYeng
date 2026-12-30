@@ -251,19 +251,20 @@ JilesAthertonTape::Biquad JilesAthertonTape::inverseOf(const Biquad& shelf) noex
 }
 
 void JilesAthertonTape::prepare(double sampleRate) noexcept {
-    preEmphasis = firstOrderShelf(kEmphasisZeroHz, kEmphasisGain * kEmphasisZeroHz, sampleRate);
+    const auto rate = std::isfinite(sampleRate) && sampleRate > 0.0 ? sampleRate : 48000.0;
+    preEmphasis = firstOrderShelf(kEmphasisZeroHz, kEmphasisGain * kEmphasisZeroHz, rate);
     deEmphasis = inverseOf(preEmphasis);
-    recordLoss = firstOrderShelf(kRecordLossZeroHz, kRecordLossPoleHz, sampleRate);
+    recordLoss = firstOrderShelf(kRecordLossZeroHz, kRecordLossPoleHz, rate);
     recordInverse = inverseOf(recordLoss);
     // The drive and output scale ride in the record-loss pair's numerators: no per-sample multiply.
     recordLoss.b0 *= kDrive;
     recordLoss.b1 *= kDrive;
     recordInverse.b0 *= kOutputScale;
     recordInverse.b1 *= kOutputScale;
-    gapLoss = firstOrderShelf(kGapLossZeroHz, kGapLossPoleHz, sampleRate);
+    gapLoss = firstOrderShelf(kGapLossZeroHz, kGapLossPoleHz, rate);
 
     {
-        const auto omega = 2.0 * M_PI * kHeadBumpHz / sampleRate;
+        const auto omega = 2.0 * M_PI * kHeadBumpHz / rate;
         const auto gain = std::pow(10.0, kHeadBumpDb / 40.0);
         const auto alpha = std::sin(omega) / (2.0 * kHeadBumpQ);
         const auto a0 = 1.0 + alpha / gain;
@@ -278,9 +279,9 @@ void JilesAthertonTape::prepare(double sampleRate) noexcept {
     droopCompensation.b0 = 1.0 + kDroopPole;
     droopCompensation.a1 = kDroopPole;
 
-    leakCoefficient = perSampleDecay(kLeakMs, sampleRate);
-    demagCoefficient = perSampleDecay(kDemagMs, sampleRate);
-    silenceHoldSamples = static_cast<std::size_t>(kSilenceHoldMs * 0.001 * sampleRate);
+    leakCoefficient = perSampleDecay(kLeakMs, rate);
+    demagCoefficient = perSampleDecay(kDemagMs, rate);
+    silenceHoldSamples = static_cast<std::size_t>(kSilenceHoldMs * 0.001 * rate);
     reset();
 }
 
@@ -344,29 +345,31 @@ float JilesAthertonTape::processTaped(float input, float amount) noexcept {
 }
 
 void JilesAthertonTape::process(float* samples, std::size_t count, float amount) noexcept {
-    if (!(amount > 0.0f)) {
+    if (!(amount > 0.0f) || !std::isfinite(amount)) {
         if (!fresh)
             reset();
         return;
     }
+    const auto clampedAmount = std::min(amount, 1.0f);
     for (std::size_t index = 0; index < count; ++index)
-        samples[index] = processTaped(samples[index], amount);
+        samples[index] = processTaped(samples[index], clampedAmount);
 }
 
 void JilesAthertonTape::processStereo(JilesAthertonTape& left, JilesAthertonTape& right,
                                       float* leftSamples, float* rightSamples,
                                       std::size_t count, float amount) noexcept {
-    if (!(amount > 0.0f)) {
+    if (!(amount > 0.0f) || !std::isfinite(amount)) {
         if (!left.fresh)
             left.reset();
         if (!right.fresh)
             right.reset();
         return;
     }
+    const auto clampedAmount = std::min(amount, 1.0f);
     // Interleaving two independent tape channels lets OoO cores overlap both serial biquad + RK chains.
     for (std::size_t index = 0; index < count; ++index) {
-        leftSamples[index] = left.processTaped(leftSamples[index], amount);
-        rightSamples[index] = right.processTaped(rightSamples[index], amount);
+        leftSamples[index] = left.processTaped(leftSamples[index], clampedAmount);
+        rightSamples[index] = right.processTaped(rightSamples[index], clampedAmount);
     }
 }
 

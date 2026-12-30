@@ -6,7 +6,6 @@
 // sample-alternating half-wave diverges to -34 dBFS, as arm64 and x86_64 C++ builds would).
 #include "DSP/JilesAthertonTape.h"
 #include "DSP/LevelMatcher.h"
-#include "DSP/OddOrderShaper.h"
 #include "DSP/YangCompressor.h"
 #include "support/Require.h"
 
@@ -69,7 +68,8 @@ void makePowers(std::vector<double>& dry, std::vector<double>& wet, std::size_t 
 }
 
 void testLevelMatcherParity() {
-    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0, 384000.0, 0.0, -5.0 }) {
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0, 384000.0, 0.0, -5.0,
+                               std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN() }) {
         yinyeng::LevelMatcher ref;
         ref.prepare(rate);
         YyLevelMatcher rs;
@@ -121,77 +121,6 @@ void testLevelMatcherParity() {
     }
 }
 
-// Drive-domain input: quiet and hot passages, DC, denormal range, a NaN-free hostile tail.
-std::vector<float> makeShaperInput(std::size_t n, unsigned seed) {
-    std::mt19937 rng(seed);
-    std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
-    std::vector<float> x(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto segment = (i / 7000) % 9;
-        const float t = static_cast<float>(i);
-        // Slow loud input keeps |x| large while the ADAA step sits just above its 1e-6 floor,
-        // where a rounding difference in the antiderivative is amplified most.
-        const float slow = std::sin(2.0f * 3.14159265f * 20.0f * t / 384000.0f);
-        const float dcLevel = 0.5f + 39.5f * static_cast<float>((i / 7000) % 5) / 4.0f;
-        x[i] = segment == 0   ? 0.8f * std::sin(0.031f * t) + 0.2f * noise(rng)
-               : segment == 1 ? 1.0e-3f * noise(rng)
-               : segment == 2 ? 0.0f
-               : segment == 3 ? 40.0f * noise(rng)
-               : segment == 4 ? 0.5f + 1.0e-7f * noise(rng) // tiny steps hit the midpoint branch
-               : segment == 5 ? 1.0e-35f * noise(rng)
-               : segment == 6 ? 4.0f * slow
-               : segment == 7 ? 40.0f * slow
-                              : dcLevel + 1.0e-5f * noise(rng);
-    }
-    x[n / 3] = 3.0e38f;
-    x[n / 3 + 1] = -3.0e38f;
-    return x;
-}
-
-void testOddOrderShaperParity() {
-    const auto x = makeShaperInput(400000, 11u);
-    std::vector<float> env(x.size());
-    float follower = 0.0f;
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        follower = std::max(std::abs(x[i]), follower * 0.999f);
-        env[i] = (i / 20000) % 5 == 4 ? -follower : follower; // sign-blind law sees negatives too
-    }
-
-    yinyeng::OddOrderShaper ref;
-    ref.prepare(96000.0);
-    YyOddOrderShaper rs;
-    yy_odd_order_shaper_init(&rs);
-    yy_odd_order_shaper_prepare(&rs, 96000.0);
-
-    std::vector<float> out(x);
-    std::size_t pos = 0;
-    for (std::size_t round = 0; pos < x.size(); ++round) {
-        const std::size_t sizes[] = { 0, 1, 16, 333, 4096 };
-        const auto n = std::min(sizes[round % std::size(sizes)], x.size() - pos);
-        const bool antialias = (round % 9) != 4;
-        // In place on the Rust side.
-        yy_odd_order_shaper_process_block(&rs, out.data() + pos, env.data() + pos, out.data() + pos, n, antialias);
-        for (std::size_t i = pos; i < pos + n; ++i)
-            require(sameBits(out[i], ref.process(x[i], env[i], antialias)), "OddOrderShaper output differs from C++");
-        pos += n;
-        require(sameBits(std::bit_cast<YyOddOrderShaper>(ref).lastInput, rs.lastInput),
-                "OddOrderShaper history differs from C++");
-    }
-
-    yinyeng::OddOrderShaper refCopy;
-    refCopy.copyStateFrom(ref);
-    YyOddOrderShaper rsCopy;
-    yy_odd_order_shaper_init(&rsCopy);
-    yy_odd_order_shaper_copy_state(&rsCopy, &rs);
-    float y = 0.0f;
-    yy_odd_order_shaper_process_block(&rsCopy, &x[5], &env[5], &y, 1, true);
-    require(sameBits(y, refCopy.process(x[5], env[5])), "OddOrderShaper differs after copyState");
-
-    ref.reset();
-    yy_odd_order_shaper_reset(&rs);
-    require(rs.lastInput == 0.0, "OddOrderShaper reset left history");
-}
-
 void requireStateMatches(const yinyeng::JilesAthertonTape& ref, const YyJilesAthertonTape& rs) {
     const auto st = std::bit_cast<YyJilesAthertonTape>(ref);
     const YyTapeBiquad* a[] = { &st.preEmphasis, &st.deEmphasis, &st.recordLoss, &st.recordInverse,
@@ -236,7 +165,8 @@ std::vector<float> makeTapeInput(std::size_t n, double rate, unsigned seed) {
 }
 
 void testJilesAthertonTapeParity() {
-    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) {
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0, 0.0, -48000.0,
+                               std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN() }) {
         for (const bool rk4 : { false, true }) {
             yinyeng::JilesAthertonTape ref;
             ref.prepare(rate);
@@ -246,14 +176,19 @@ void testJilesAthertonTapeParity() {
             yy_tape_prepare(&rs, rate);
             yy_tape_set_solver(&rs, rk4);
 
-            const auto x = makeTapeInput(72000, rate, static_cast<unsigned>(rate) + (rk4 ? 1u : 0u));
+            const auto safeRate = std::isfinite(rate) && rate > 0.0 ? rate : 48000.0;
+            const auto x = makeTapeInput(72000, safeRate, static_cast<unsigned>(safeRate) + (rk4 ? 1u : 0u));
             std::vector<float> out(x), refOut(x);
             std::size_t pos = 0;
             for (std::size_t round = 0; pos < x.size(); ++round) {
                 const std::size_t sizes[] = { 0, 1, 16, 333, 4096 };
                 const auto n = std::min(sizes[round % std::size(sizes)], x.size() - pos);
-                // Mostly full tape, some partial, and an occasional idle block that drops the state.
-                const float amount = round % 11 == 5 ? 0.0f : round % 3 == 1 ? 0.6f : 1.0f;
+                // Mostly full tape, some partial, out-of-range (>1), +inf, and idle blocks.
+                const float amount = round % 17 == 13  ? std::numeric_limits<float>::infinity()
+                                     : round % 13 == 7 ? 2.0f
+                                     : round % 11 == 5 ? 0.0f
+                                     : round % 3 == 1  ? 0.6f
+                                                       : 1.0f;
                 // Both sides use the block call: an idle block drops the state even when it is empty.
                 yy_tape_process_block(&rs, out.data() + pos, n, amount);
                 ref.process(refOut.data() + pos, n, amount);
@@ -262,6 +197,15 @@ void testJilesAthertonTapeParity() {
                 pos += n;
                 requireStateMatches(ref, rs);
             }
+
+            // Null buffer with n == 0 and idle amount must reset non-fresh state on both sides.
+            float warm = 0.5f, refWarm = 0.5f;
+            yy_tape_process_block(&rs, &warm, 1, 1.0f);
+            ref.process(&refWarm, 1, 1.0f);
+            require(!rs.fresh && !std::bit_cast<YyJilesAthertonTape>(ref).fresh, "tape warm-up stayed fresh");
+            yy_tape_process_block(&rs, nullptr, 0, 0.0f);
+            ref.process(nullptr, 0, 0.0f);
+            requireStateMatches(ref, rs);
 
             yinyeng::JilesAthertonTape refCopy;
             refCopy.prepare(48000.0);
@@ -317,7 +261,8 @@ std::vector<float> makeDetectorInput(std::size_t n, double rate, unsigned seed) 
 }
 
 void testYangCompressorParity() {
-    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0, 384000.0, 0.0, -1.0 }) {
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0, 384000.0, 0.0, -1.0,
+                               std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN() }) {
         yinyeng::YangCompressor ref;
         ref.prepare(rate);
         YyYangCompressor rs;
@@ -325,8 +270,10 @@ void testYangCompressorParity() {
         yy_yang_compressor_prepare(&rs, rate);
         requireStateMatches(ref, rs);
 
-        const auto x = makeDetectorInput(static_cast<std::size_t>(std::max(rate, 48000.0) * 3.0), std::max(rate, 48000.0),
-                                         static_cast<unsigned>(std::abs(rate)) + 3u);
+        const auto safeRate = std::isfinite(rate) && rate > 0.0 ? rate : 48000.0;
+        const auto x = makeDetectorInput(static_cast<std::size_t>(std::max(safeRate, 48000.0) * 3.0),
+                                         std::max(safeRate, 48000.0),
+                                         static_cast<unsigned>(safeRate) + 3u);
         std::vector<float> gains(x);
         std::size_t pos = 0;
         for (std::size_t round = 0; pos < x.size(); ++round) {
@@ -376,17 +323,6 @@ void testNullPointersAreNoOps() {
     require(g == -1.0f, "null pointer call wrote output");
     require(yy_level_matcher_compensation_db(nullptr) == 0.0f, "null state is not 0 dB");
 
-    YyOddOrderShaper shaper { 0.5 };
-    const float in = 1.0f;
-    float out = -1.0f;
-    yy_odd_order_shaper_init(nullptr);
-    yy_odd_order_shaper_prepare(nullptr, 48000.0);
-    yy_odd_order_shaper_reset(nullptr);
-    yy_odd_order_shaper_copy_state(&shaper, nullptr);
-    yy_odd_order_shaper_process_block(nullptr, &in, &in, &out, 1, true);
-    yy_odd_order_shaper_process_block(&shaper, &in, nullptr, &out, 1, true);
-    require(out == -1.0f && shaper.lastInput == 0.5, "null shaper call changed state or output");
-
     YyJilesAthertonTape tape;
     yy_tape_init(&tape);
     tape.irreversible = 0.25;
@@ -419,11 +355,9 @@ void testNullPointersAreNoOps() {
 int main() {
     static_assert(sizeof(YyLevelMatcher) == 56, "YyLevelMatcher layout differs from the Rust struct");
     static_assert(sizeof(yinyeng::LevelMatcher) == sizeof(YyLevelMatcher), "C++ LevelMatcher layout changed");
-    static_assert(sizeof(yinyeng::OddOrderShaper) == sizeof(YyOddOrderShaper), "C++ OddOrderShaper layout changed");
     static_assert(sizeof(yinyeng::JilesAthertonTape) == sizeof(YyJilesAthertonTape), "C++ JilesAthertonTape layout changed");
     static_assert(sizeof(yinyeng::YangCompressor) == sizeof(YyYangCompressor), "C++ YangCompressor layout changed");
     testLevelMatcherParity();
-    testOddOrderShaperParity();
     testJilesAthertonTapeParity();
     testYangCompressorParity();
     testNullPointersAreNoOps();

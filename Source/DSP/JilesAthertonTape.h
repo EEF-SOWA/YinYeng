@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace yinyeng {
@@ -22,12 +24,12 @@ public:
     // and drops the magnetic state, so an idle stage costs nothing.
     // Inline so the idle path costs the caller no out-of-line call per sample.
     float process(float input, float amount) noexcept {
-        if (!(amount > 0.0f)) {
+        if (!(amount > 0.0f) || !std::isfinite(amount)) {
             if (!fresh)
                 reset();
             return input;
         }
-        return processTaped(input, amount);
+        return processTaped(input, std::min(amount, 1.0f));
     }
     void process(float* samples, std::size_t count, float amount) noexcept;
     static void processStereo(JilesAthertonTape& left, JilesAthertonTape& right,

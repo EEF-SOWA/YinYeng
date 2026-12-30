@@ -47,7 +47,7 @@ pub struct YangCompressor {
 
 impl YangCompressor {
     pub fn prepare(&mut self, sample_rate: f64) {
-        let rate = if sample_rate > 0.0 {
+        let rate = if sample_rate.is_finite() && sample_rate > 0.0 {
             sample_rate
         } else {
             48000.0
@@ -129,6 +129,13 @@ impl YangCompressor {
     /// Settled gain for a steady sine of this peak amplitude (the static curve).
     pub fn static_gain(sine_peak: f32) -> f32 {
         let peak = f64::from(sine_peak);
+        if !peak.is_finite() {
+            return if peak.is_nan() {
+                1.0
+            } else {
+                (1.0 - DEPTH) as f32
+            };
+        }
         (1.0 - target_reduction(0.5 * peak * peak)) as f32
     }
 }

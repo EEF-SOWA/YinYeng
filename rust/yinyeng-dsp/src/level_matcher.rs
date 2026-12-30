@@ -52,7 +52,7 @@ impl Default for LevelMatcher {
 
 impl LevelMatcher {
     pub fn prepare(&mut self, sample_rate: f64) {
-        self.sample_rate = if sample_rate > 0.0 {
+        self.sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 {
             sample_rate
         } else {
             48000.0

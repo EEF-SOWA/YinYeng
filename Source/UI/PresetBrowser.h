@@ -47,6 +47,8 @@ private:
     std::uint32_t seenUserPresetGeneration = 0;
     // Factory recall generation captured when a user preset took over the browser.
     std::uint32_t sentinelFactoryGeneration = 0;
+    juce::Component::SafePointer<juce::AlertWindow> activeSaveDialog;
+    juce::ScopedMessageBox overwriteDialog;
     static constexpr int userPresetSentinel = -2;
     static constexpr int userPresetIdBase = 1000;
 
