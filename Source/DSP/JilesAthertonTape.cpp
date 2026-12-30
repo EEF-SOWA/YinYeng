@@ -353,4 +353,21 @@ void JilesAthertonTape::process(float* samples, std::size_t count, float amount)
         samples[index] = processTaped(samples[index], amount);
 }
 
+void JilesAthertonTape::processStereo(JilesAthertonTape& left, JilesAthertonTape& right,
+                                      float* leftSamples, float* rightSamples,
+                                      std::size_t count, float amount) noexcept {
+    if (!(amount > 0.0f)) {
+        if (!left.fresh)
+            left.reset();
+        if (!right.fresh)
+            right.reset();
+        return;
+    }
+    // Interleaving two independent tape channels lets OoO cores overlap both serial biquad + RK chains.
+    for (std::size_t index = 0; index < count; ++index) {
+        leftSamples[index] = left.processTaped(leftSamples[index], amount);
+        rightSamples[index] = right.processTaped(rightSamples[index], amount);
+    }
+}
+
 } // namespace yinyeng

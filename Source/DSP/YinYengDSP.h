@@ -134,6 +134,11 @@ private:
                               const SmoothedParameters& smoothed,
                               float invPunishGain,
                               float sagGain) noexcept;
+    template <bool YinActive, bool YangActive>
+    void shapeStereo(float inputL, float inputR,
+                     const SmoothedParameters& smoothed,
+                     float invPunishGain, float sagGain,
+                     ShapedSample& outL, ShapedSample& outR) noexcept;
     template <bool YinActive, bool YangActive, bool TapeOn>
     void processSettledLoop(float* left, float* right, std::size_t numSamples,
                             bool mono, const SmoothedParameters& smoothed) noexcept;

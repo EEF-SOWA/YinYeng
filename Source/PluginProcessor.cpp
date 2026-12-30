@@ -8,11 +8,16 @@ constexpr double kQualityTransitionSeconds = 0.015;
 constexpr double kBypassRampSeconds = 0.010;
 constexpr double kMeterDecaySeconds = 0.350;
 constexpr float kStereoComponentTolerance = 1.045f;
+// Bound internal oversampled chunks so large host buffers (2048-4096) keep scratch
+// buffers inside L1/L2 cache and cut per-instance RAM by >90%.
+constexpr int kMaxInternalChunkSize = 256;
+
+inline float readParam(const juce::RangedAudioParameter* parameter) noexcept {
+    return parameter != nullptr ? parameter->convertFrom0to1(parameter->getValue()) : 0.0f;
+}
 
 float getParam(const juce::AudioProcessorValueTreeState& state, const char* id) {
-    if (const auto* parameter = state.getParameter(id))
-        return parameter->convertFrom0to1(parameter->getValue());
-    return 0.0f;
+    return readParam(state.getParameter(id));
 }
 }
 
@@ -28,43 +33,104 @@ void YinYengAudioProcessor::IntegerDelay::reset() noexcept {
     positions.fill(0);
 }
 
-YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages)
-    : stages(oversamplingStages) {}
+void YinYengAudioProcessor::IntegerDelay::processBlock(int channel, const float* input,
+                                                       float* output, int numSamples) noexcept {
+    if (delay == 0) {
+        if (output != input)
+            std::memcpy(output, input, static_cast<std::size_t>(numSamples) * sizeof(float));
+        return;
+    }
+    auto* data = ring.getWritePointer(channel);
+    auto position = positions[static_cast<std::size_t>(channel)];
+    int done = 0;
+    while (done < numSamples) {
+        const auto chunk = juce::jmin(numSamples - done, delay - position);
+        if (output == input) {
+            for (int i = 0; i < chunk; ++i) {
+                const auto delayed = data[position + i];
+                data[position + i] = input[done + i];
+                output[done + i] = delayed;
+            }
+        } else {
+            std::memcpy(output + done, data + position, static_cast<std::size_t>(chunk) * sizeof(float));
+            std::memcpy(data + position, input + done, static_cast<std::size_t>(chunk) * sizeof(float));
+        }
+        position += chunk;
+        if (position == delay)
+            position = 0;
+        done += chunk;
+    }
+    positions[static_cast<std::size_t>(channel)] = position;
+}
 
-void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxBlockSize, int channels) {
+void YinYengAudioProcessor::IntegerDelay::pushBlock(int channel, const float* input,
+                                                    int numSamples) noexcept {
+    if (delay == 0)
+        return;
+    auto* data = ring.getWritePointer(channel);
+    auto position = positions[static_cast<std::size_t>(channel)];
+    // Only the last min(numSamples, delay) samples survive in the ring.
+    int srcOffset = 0;
+    if (numSamples >= delay) {
+        srcOffset = numSamples - delay;
+        position = (position + srcOffset) % delay;
+        numSamples = delay;
+    }
+    int done = 0;
+    while (done < numSamples) {
+        const auto chunk = juce::jmin(numSamples - done, delay - position);
+        std::memcpy(data + position, input + srcOffset + done,
+                    static_cast<std::size_t>(chunk) * sizeof(float));
+        position += chunk;
+        if (position == delay)
+            position = 0;
+        done += chunk;
+    }
+    positions[static_cast<std::size_t>(channel)] = position;
+}
+
+void YinYengAudioProcessor::SharedPathScratch::prepare(int maxChunkSize, int maxFactor, int channels) {
+    const auto upBlock = maxChunkSize * maxFactor;
+    upL.setSize(1, upBlock, false, false, true);
+    upR.setSize(1, upBlock, false, false, true);
+    tmp2x.setSize(2, maxChunkSize * 2, false, false, true);
+    tmp4x.setSize(2, maxFactor >= 8 ? maxChunkSize * 4 : 1, false, false, true);
+    downScratch.setSize(juce::jmax(2, channels), maxChunkSize, false, false, true);
+    osScratch.tmp2xL = tmp2x.getWritePointer(0);
+    osScratch.tmp2xR = tmp2x.getWritePointer(1);
+    osScratch.tmp4xL = tmp4x.getWritePointer(0);
+    osScratch.tmp4xR = tmp4x.getWritePointer(1);
+}
+
+YinYengAudioProcessor::QualityPath::QualityPath(std::size_t oversamplingStages,
+                                                yinyeng::StereoOversamplerBase& oversamplerRef,
+                                                SharedPathScratch& sharedScratch)
+    : stages(oversamplingStages), oversampler(oversamplerRef), shared(sharedScratch) {}
+
+void YinYengAudioProcessor::QualityPath::prepare(double sampleRate, int maxChunkSize, int /*channels*/) {
     // Drop one oversampling stage per doubling of the host rate above 48 kHz:
     // the internal rate stays near the tier's 48 kHz value, so the DSP sounds
     // the same at 96/192 kHz without paying for a deeper oversample.
     const int shift = juce::jmax(0, juce::roundToInt(std::log2(juce::jmax(1.0, sampleRate) / 48000.0)));
     activeStages = static_cast<std::size_t>(juce::jlimit(1, 3, static_cast<int>(stages) - shift));
-    const bool ecoStage0 = stages == 1;
-    osL.ecoStage0 = ecoStage0;
-    osR.ecoStage0 = ecoStage0;
-    osL.setStages(static_cast<int>(activeStages));
-    osR.setStages(static_cast<int>(activeStages));
-    osL.prepare(maxBlockSize);
-    osR.prepare(maxBlockSize);
-    latencySamples = static_cast<int>(std::ceil(osL.latencySamples()));
+    oversampler.setActiveStages(activeStages);
+    const auto rawLatency = oversampler.latencySamples();
+    latencySamples = static_cast<int>(std::ceil(rawLatency));
     // The oversampler round trip is fractional (e.g. 46.5 samples); delaying
     // the oversampled signal by the remainder makes it exactly latencySamples.
-    fractionDelay = static_cast<int>(std::lround((latencySamples - osL.latencySamples())
+    fractionDelay = static_cast<int>(std::lround((latencySamples - rawLatency)
                                                  * static_cast<double>(1 << activeStages)));
     jassert(fractionDelay <= static_cast<int>(fractionHistory[0].size()));
 
-    scratch.setSize(channels, maxBlockSize, false, false, true);
-    const int upBlock = maxBlockSize << static_cast<int>(activeStages);
-    upL.setSize(1, upBlock, false, false, true);
-    upR.setSize(1, upBlock, false, false, true);
     dsp.prepare(sampleRate * static_cast<double>(1u << activeStages),
-                static_cast<std::size_t>(maxBlockSize) * (1u << activeStages));
+                static_cast<std::size_t>(maxChunkSize) * (1u << activeStages));
     processCalls = 0;
     silenceTailSamples = static_cast<std::size_t>(sampleRate * 3.0);
     reset();
 }
 
 void YinYengAudioProcessor::QualityPath::reset() {
-    osL.reset();
-    osR.reset();
+    oversampler.reset();
     compensationDelay.reset();
     dsp.reset();
     for (auto& history : fractionHistory)
@@ -92,14 +158,11 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
 
     const auto* inL = input.getReadPointer(0);
     const auto* inR = channels > 1 ? input.getReadPointer(1) : inL;
-    auto* upLB = upL.getWritePointer(0);
-    auto* upRB = upR.getWritePointer(0);
-    osL.up(inL, numSamples, upLB);
-    // Right channel always runs (mirrors left on mono) so filter state stays
-    // primed across channel-count changes, matching the old JUCE behaviour.
-    osR.up(inR, numSamples, upRB);
+    auto* upLB = shared.upL.getWritePointer(0);
+    auto* upRB = shared.upR.getWritePointer(0);
+    oversampler.up(inL, inR, numSamples, upLB, upRB, shared.osScratch);
     dsp.setParameters(values);
-    dsp.processStereo(upLB, upRB, numSamples << static_cast<int>(activeStages));
+    dsp.processStereo(upLB, upRB, static_cast<std::size_t>(numSamples) << activeStages);
     if (fractionDelay > 0) {
         // Block shift instead of a per-sample shift register; fractionDelay <= 1 << activeStages <= upCount.
         const auto upCount = numSamples << static_cast<int>(activeStages);
@@ -117,15 +180,12 @@ void YinYengAudioProcessor::QualityPath::process(const juce::AudioBuffer<float>&
                 history[k] = newest[last - k];
         }
     }
-    osL.down(upLB, scratch.getWritePointer(0), numSamples);
-    // Discarded on mono; keeps osR's downsample delay line in step with osL.
-    osR.down(upRB, channels > 1 ? scratch.getWritePointer(1) : upLB, numSamples);
+    oversampler.down(upLB, upRB, shared.downScratch.getWritePointer(0),
+                     shared.downScratch.getWritePointer(1), numSamples, shared.osScratch);
 
     for (int channel = 0; channel < channels; ++channel) {
-        auto* source = scratch.getReadPointer(channel);
-        auto* destination = output.getWritePointer(channel);
-        for (int sample = 0; sample < numSamples; ++sample)
-            destination[sample] = compensationDelay.process(channel, source[sample]);
+        compensationDelay.processBlock(channel, shared.downScratch.getReadPointer(channel),
+                                       output.getWritePointer(channel), numSamples);
     }
 
     // Quiet time only counts once the output tail is below -100 dBFS: the
@@ -141,6 +201,17 @@ YinYengAudioProcessor::YinYengAudioProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
                                    .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "PARAMETERS", createParameterLayout()) {
+    yinParam = parameters.getParameter(yinyeng::params::kYin);
+    yangParam = parameters.getParameter(yinyeng::params::kYang);
+    inputParam = parameters.getParameter(yinyeng::params::kInput);
+    mixParam = parameters.getParameter(yinyeng::params::kMix);
+    outputParam = parameters.getParameter(yinyeng::params::kOutput);
+    autoGainParam = parameters.getParameter(yinyeng::params::kAutoGain);
+    qualityParam = parameters.getParameter(yinyeng::params::kQuality);
+    analogFinishParam = parameters.getParameter(yinyeng::params::kAnalogFinish);
+    bypassParam = parameters.getParameter(yinyeng::params::kBypass);
+    linkParam = parameters.getParameter(yinyeng::params::kLink);
+    punishParam = parameters.getParameter(yinyeng::params::kPunish);
     parameters.state.addChild(juce::ValueTree("PRESETS"), -1, nullptr);
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
@@ -169,13 +240,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout YinYengAudioProcessor::creat
 }
 
 void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    const auto blockSize = juce::jmax(1, samplesPerBlock);
+    const auto chunkSize = juce::jlimit(1, kMaxInternalChunkSize, juce::jmax(1, samplesPerBlock));
     const auto channels = juce::jmax(1, getTotalNumInputChannels());
     auto maximumLatency = 0;
+    auto maximumFactor = 2;
     for (auto* path : qualityPaths) {
-        path->prepare(sampleRate, blockSize, channels);
+        path->prepare(sampleRate, chunkSize, channels);
         maximumLatency = juce::jmax(maximumLatency, path->latencySamples);
+        maximumFactor = juce::jmax(maximumFactor, 1 << static_cast<int>(path->activeStages));
     }
+    sharedPathScratch.prepare(chunkSize, maximumFactor, channels);
     for (auto* path : qualityPaths) {
         path->compensationSamples = maximumLatency - path->latencySamples;
         path->compensationDelay.prepare(channels, path->compensationSamples);
@@ -188,17 +262,16 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     for (auto* path : qualityPaths)
         path->dsp.setStereoComponentTolerance(channels > 1 ? kStereoComponentTolerance : 1.0f);
 
-    inputScratch.setSize(channels, blockSize, false, false, true);
-    outputScratch.setSize(channels, blockSize, false, false, true);
-    transitionScratch.setSize(channels, blockSize, false, false, true);
-    qualityWarmupScratch.setSize(channels, blockSize, false, false, true);
-    primingScratch.setSize(channels, blockSize, false, false, true);
+    inputScratch.setSize(channels, chunkSize, false, false, true);
+    outputScratch.setSize(channels, chunkSize, false, false, true);
+    transitionScratch.setSize(channels, chunkSize, false, false, true);
+    primingScratch.setSize(channels, chunkSize, false, false, true);
     bypassDelay.prepare(channels, maximumLatency);
-    inputHistoryCapacity = blockSize; // primeQualityPath reads only the newest block
+    inputHistoryCapacity = chunkSize; // primeQualityPath reads only the newest chunk
     inputHistory.setSize(channels, inputHistoryCapacity, false, false, true);
     inputHistoryWritePosition = 0;
     inputHistorySize = 0;
-    activeQuality = qualityIndex(getParam(parameters, yinyeng::params::kQuality));
+    activeQuality = qualityIndex(readParam(qualityParam));
     transitionFrom = activeQuality;
     transitionTo = activeQuality;
     transitionSamples = juce::jmax(1, juce::roundToInt(sampleRate * kQualityTransitionSeconds));
@@ -206,7 +279,7 @@ void YinYengAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     pendingQuality = -1;
     crossfadingQuality = false;
     wetSuspendedByBypass = false;
-    bypassDryMix = getParam(parameters, yinyeng::params::kBypass) >= 0.5f ? 1.0f : 0.0f;
+    bypassDryMix = readParam(bypassParam) >= 0.5f ? 1.0f : 0.0f;
     bypassMixStep = 1.0f / static_cast<float>(juce::jmax(1, juce::roundToInt(sampleRate * kBypassRampSeconds)));
     meterDecay = std::exp(-1.0f / static_cast<float>(sampleRate * kMeterDecaySeconds));
     inputPeak.store(0.0f, std::memory_order_relaxed);
@@ -285,7 +358,7 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
 
     auto processedValues = values;
     processedValues.bypass = false;
-    const auto requestedQuality = qualityIndex(getParam(parameters, yinyeng::params::kQuality));
+    const auto requestedQuality = qualityIndex(readParam(qualityParam));
     const auto targetBypassMix = values.bypass ? 1.0f : 0.0f;
     const auto isSettledBypass = [&]() noexcept {
         return targetBypassMix == 1.0f && bypassDryMix == 1.0f
@@ -318,12 +391,9 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
     // skip the oversampled wet chain entirely (like a host-level bypass).
     if (isSettledBypass()) {
         wetSuspendedByBypass = true;
-        for (int channel = 0; channel < channels; ++channel) {
-            const auto* input = inputScratch.getReadPointer(channel);
-            auto* output = outputScratch.getWritePointer(channel);
-            for (int sample = 0; sample < samples; ++sample)
-                output[sample] = bypassDelay.process(channel, input[sample]);
-        }
+        for (int channel = 0; channel < channels; ++channel)
+            bypassDelay.processBlock(channel, inputScratch.getReadPointer(channel),
+                                     outputScratch.getWritePointer(channel), samples);
     } else {
         const auto fromQuality = crossfadingQuality ? transitionFrom : activeQuality;
         const auto toQuality = crossfadingQuality ? transitionTo : activeQuality;
@@ -355,26 +425,34 @@ void YinYengAudioProcessor::processChunk(juce::AudioBuffer<float>& buffer, int b
             }
         }
 
-        // The quality path's downsampler is outside the core DSP ceiling and can
-        // reconstruct a narrow peak a few percent above the bounded 2x signal.
-        // Catch that interpolation overshoot before the bypass blend; a true
-        // bypass therefore remains a unity dry path, while processed output keeps
-        // the same wet-branch ceiling as the standalone DSP.
-        for (int channel = 0; channel < channels; ++channel)
-            for (int sample = 0; sample < samples; ++sample)
-                outputScratch.setSample(channel, sample,
-                                        yinyeng::applyOutputCeiling(outputScratch.getSample(channel, sample)));
+        // Catch downsampler reconstruction overshoot above the 0.961 knee; skip the
+        // per-sample ceiling loop entirely when the block is already below the knee.
+        for (int channel = 0; channel < channels; ++channel) {
+            auto* data = outputScratch.getWritePointer(channel);
+            const auto range = juce::FloatVectorOperations::findMinAndMax(data, samples);
+            if (range.getStart() < -0.961f || range.getEnd() > 0.961f) {
+                for (int sample = 0; sample < samples; ++sample)
+                    data[sample] = yinyeng::applyOutputCeiling(data[sample]);
+            }
+        }
 
-        if (bypassDryMix == targetBypassMix) {
+        if (std::abs(bypassDryMix - targetBypassMix) < 1.0e-6f) {
+            bypassDryMix = targetBypassMix;
             // Settled ramp: the per-sample step is exactly zero, so the gains are constant for the block.
-            const auto processedGain = 1.0f - bypassDryMix;
-            const auto bypassGain = bypassDryMix;
-            for (int channel = 0; channel < channels; ++channel) {
-                const auto* input = inputScratch.getReadPointer(channel);
-                auto* output = outputScratch.getWritePointer(channel);
-                for (int sample = 0; sample < samples; ++sample) {
-                    const auto dry = bypassDelay.process(channel, input[sample]);
-                    output[sample] = output[sample] * processedGain + dry * bypassGain;
+            if (bypassDryMix <= 0.0f) {
+                // Keep bypassDelay aligned in case bypass engages later, without mixing dry into wet.
+                for (int channel = 0; channel < channels; ++channel)
+                    bypassDelay.pushBlock(channel, inputScratch.getReadPointer(channel), samples);
+            } else {
+                const auto processedGain = 1.0f - bypassDryMix;
+                const auto bypassGain = bypassDryMix;
+                for (int channel = 0; channel < channels; ++channel) {
+                    const auto* input = inputScratch.getReadPointer(channel);
+                    auto* output = outputScratch.getWritePointer(channel);
+                    for (int sample = 0; sample < samples; ++sample) {
+                        const auto dry = bypassDelay.process(channel, input[sample]);
+                        output[sample] = output[sample] * processedGain + dry * bypassGain;
+                    }
                 }
             }
         } else {
@@ -412,19 +490,19 @@ int YinYengAudioProcessor::qualityIndex(float value) noexcept {
 
 yinyeng::Parameters YinYengAudioProcessor::currentParameters() const {
     yinyeng::Parameters values;
-    values.yin = getParam(parameters, yinyeng::params::kYin);
-    values.yang = getParam(parameters, yinyeng::params::kYang);
+    values.yin = readParam(yinParam);
+    values.yang = readParam(yangParam);
     // Linked mode: yin drives both macros; yang's stored value is untouched
     // so unlinking restores the independent setting.
-    if (getParam(parameters, yinyeng::params::kLink) >= 0.5f)
+    if (readParam(linkParam) >= 0.5f)
         values.yang = values.yin;
-    values.inputDb = getParam(parameters, yinyeng::params::kInput);
-    values.mix = getParam(parameters, yinyeng::params::kMix);
-    values.outputDb = getParam(parameters, yinyeng::params::kOutput);
-    values.autoGain = getParam(parameters, yinyeng::params::kAutoGain) >= 0.5f;
-    values.analogFinish = getParam(parameters, yinyeng::params::kAnalogFinish) >= 0.5f;
-    values.punish = getParam(parameters, yinyeng::params::kPunish) >= 0.5f;
-    values.bypass = getParam(parameters, yinyeng::params::kBypass) >= 0.5f;
+    values.inputDb = readParam(inputParam);
+    values.mix = readParam(mixParam);
+    values.outputDb = readParam(outputParam);
+    values.autoGain = readParam(autoGainParam) >= 0.5f;
+    values.analogFinish = readParam(analogFinishParam) >= 0.5f;
+    values.punish = readParam(punishParam) >= 0.5f;
+    values.bypass = readParam(bypassParam) >= 0.5f;
     return values;
 }
 
@@ -486,7 +564,8 @@ void YinYengAudioProcessor::primeQualityPath(int quality, int channels, const yi
         for (int sample = 0; sample < samples; ++sample)
             primingScratch.setSample(channel, sample,
                                     inputHistory.getSample(channel, (readPosition + sample) % inputHistoryCapacity));
-    path.process(primingScratch, qualityWarmupScratch, samples, channels, values);
+    // transitionScratch is idle here because priming runs before any crossfade render.
+    path.process(primingScratch, transitionScratch, samples, channels, values);
 }
 
 void YinYengAudioProcessor::startQualityTransition(int requestedQuality, int channels, const yinyeng::Parameters& values) {

@@ -7,7 +7,7 @@ automation, oversampling, state serialization, and the editor.
 ```mermaid
 flowchart LR
     H[DAW / JUCE host] --> P[PluginProcessor]
-    P --> O[eon::Oversampler 2x/4x/8x, SR-adaptive]
+    P --> O[StereoOversampler 2x/4x/8x, SR-adaptive]
     O --> I[Input trim + 10 ms parameter smoothing]
     I --> B[Low-band protection: driven minus 200 Hz LP x0.72]
     B --> T[Fast/slow envelope transient control]
@@ -51,9 +51,14 @@ flowchart LR
   and level-tracked HF damping above 0 dB output, ceilings, and the level
   matcher.
 - `Source/DSP/LevelMatcher.*`: stereo-power-linked auto-gain analysis.
+- `Source/DSP/StereoOversampler.h`: allocation-free stereo polyphase
+  half-band oversampler (`StereoOversampler<1/2/3>`) with frequency-aware
+  Kaiser/Remez stages and 2-lane NEON folded evaluation, preserving exact
+  51/47/35 sample latency while sharing scratch across quality paths.
 - `Source/PluginProcessor.*`: JUCE host adapter. Holds one QualityPath
-  per quality tier, each with its own eon::Oversampler pair and
-  yinyeng::Processor (independent recursive state), latency-equalised to
+  per quality tier, each with its own `StereoOversampler` and
+  yinyeng::Processor (independent recursive state) plus shared transient
+  scratch and bounded 256-sample internal chunking, latency-equalised to
   the cross-tier max so quality switches crossfade artifact-free.
 - `Source/PluginEditor.*`: resizable minimal dark interface; LINK toggle
   routes the yin macro to both paths (DSP untouched).
@@ -64,9 +69,8 @@ flowchart LR
 ## Oversampling and quality tiers
 
 Quality paths run Eco/Normal/High = nominal 1/2/3 cascaded half-band
-stages from the pinned eon-platform eon::Oversampler (v0.1.8, folded 4-accumulator
-half-band FIR;
-eco swaps stage 0 for the cheaper 51-tap set via ecoStage0).
+stages via `Source/DSP/StereoOversampler.h` (stereo folded half-band FIR
+with Kaiser/Remez stage 0/1/2 sets; eco uses the 51-tap stage 0).
 QualityPath::prepare drops one stage per host-rate doubling above 48 kHz
 (round(log2(SR/48k)), clamped to >=1) so the 2- and 3-stage paths keep an
 internal rate near their 48 kHz value at 96/192 kHz; eco (already 1

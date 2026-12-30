@@ -172,23 +172,27 @@ inline const AdaaTables& tables() noexcept {
     return instance;
 }
 
-inline double fastLogCosh(double t) noexcept {
+inline double fastLogCosh(const AdaaTables& tbl, double t) noexcept {
     const auto a = std::abs(t);
     if (a < 4.0) [[likely]] {
         const auto pos = a * 32.0;
         const auto idx = static_cast<int>(pos);
-        return tables().logCoshLow[idx].eval(pos - static_cast<double>(idx));
+        return tbl.logCoshLow[idx].eval(pos - std::floor(pos));
     }
     if (a < 20.0) {
         const auto pos = (a - 4.0) * 8.0;
         const auto idx = static_cast<int>(pos);
-        return tables().logCoshHigh[idx].eval(pos - static_cast<double>(idx));
+        return tbl.logCoshHigh[idx].eval(pos - std::floor(pos));
     }
     // Past a = 20, exp(-2a) < 5e-18, below double machine epsilon.
     return a - 0.69314718055994531;
 }
 
-inline double fastOddShapeSecond(double u) noexcept {
+inline double fastLogCosh(double t) noexcept {
+    return fastLogCosh(tables(), t);
+}
+
+inline double fastOddShapeSecond(const AdaaTables& tbl, double u) noexcept {
     const auto au = std::abs(u);
     if (au < 0.1) {
         const auto u2 = u * u;
@@ -197,16 +201,20 @@ inline double fastOddShapeSecond(double u) noexcept {
     if (au < 4.0) [[likely]] {
         const auto pos = au * 64.0;
         const auto idx = static_cast<int>(pos);
-        const auto val = tables().oddLow[idx].eval(pos - static_cast<double>(idx));
+        const auto val = tbl.oddLow[idx].eval(pos - std::floor(pos));
         return std::copysign(val, u);
     }
     if (au < 20.0) {
         const auto pos = (au - 4.0) * 16.0;
         const auto idx = static_cast<int>(pos);
-        const auto val = tables().oddHigh[idx].eval(pos - static_cast<double>(idx));
+        const auto val = tbl.oddHigh[idx].eval(pos - std::floor(pos));
         return std::copysign(val, u);
     }
     return oddShapeSecondAnalytic(u);
+}
+
+inline double fastOddShapeSecond(double u) noexcept {
+    return fastOddShapeSecond(tables(), u);
 }
 
 template <int LowBins, int HighBins, typename Fallback>
@@ -216,29 +224,35 @@ inline double fastEvenSecond(double t, const QuinticSegment* low, const QuinticS
     if (at < 0.125) {
         const auto pos = at * static_cast<double>(LowBins * 8);
         const auto idx = static_cast<int>(pos);
-        return low[idx].eval(pos - static_cast<double>(idx));
+        return low[idx].eval(pos - std::floor(pos));
     }
     if (at < 1.0) [[likely]] {
         constexpr double kScale = static_cast<double>(HighBins) / 0.875;
         const auto pos = (at - 0.125) * kScale;
         const auto idx = static_cast<int>(pos);
-        return high[idx].eval(pos - static_cast<double>(idx));
+        return high[idx].eval(pos - std::floor(pos));
     }
     return fallback(at);
 }
 
-inline double fastEvenBaseSecond(double t) noexcept {
-    const auto& tbl = tables();
+inline double fastEvenBaseSecond(const AdaaTables& tbl, double t) noexcept {
     return fastEvenSecond<AdaaTables::kEvenBaseLowBins, AdaaTables::kEvenBaseHighBins>(
         t, tbl.evenBaseLow, tbl.evenBaseHigh,
         [](double at) noexcept { return adaaEvenAntiderivatives(at, kEvenKnee).second; });
 }
 
-inline double fastEvenHotSecond(double t) noexcept {
-    const auto& tbl = tables();
+inline double fastEvenBaseSecond(double t) noexcept {
+    return fastEvenBaseSecond(tables(), t);
+}
+
+inline double fastEvenHotSecond(const AdaaTables& tbl, double t) noexcept {
     return fastEvenSecond<AdaaTables::kEvenHotLowBins, AdaaTables::kEvenHotHighBins>(
         t, tbl.evenHotLow, tbl.evenHotHigh,
         [](double at) noexcept { return adaaEvenAntiderivatives(at, kEvenKneeHot).second; });
+}
+
+inline double fastEvenHotSecond(double t) noexcept {
+    return fastEvenHotSecond(tables(), t);
 }
 
 } // namespace yinyeng::adaa_detail

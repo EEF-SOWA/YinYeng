@@ -50,8 +50,13 @@ float onePoleCutoffCoefficient(double sampleRate, float cutoffHz) noexcept {
 
 void HarmonicEngine::prepare(double newSampleRate) noexcept {
     sampleRate = std::isfinite(newSampleRate) && newSampleRate > 0.0 ? newSampleRate : 48000.0;
-    // Force load-time ADAA table initialization off the audio thread.
-    (void) adaa_detail::tables();
+    // Force load-time ADAA table initialization off the audio thread and cache pointer.
+    adaaTables = &adaa_detail::tables();
+    // Control-rate cadence (>=96 kHz = 10.4 us, strictly above 2x20kHz x^2 Nyquist):
+    // 1 at 48k/96k, 2 at 192k, 4 at 384k.
+    controlInterval = std::max(1, static_cast<int>(std::lround(sampleRate / 96000.0)));
+    invControlInterval = 1.0f / static_cast<float>(controlInterval);
+    const double controlRate = sampleRate / static_cast<double>(controlInterval);
 
     dcBlockCoefficient = onePoleCoefficient(sampleRate, kDcBlockTimeMs);
     envelopeAttackCoefficient = onePoleCoefficient(sampleRate, kEnvelopeAttackMs);
@@ -60,6 +65,14 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     biasReleaseCoefficient = onePoleCoefficient(sampleRate, kBiasFollowerReleaseMs);
     biasGlideCoefficient = onePoleCoefficient(sampleRate, kBiasGlideMs);
     oddFundCalCoefficient = onePoleCoefficient(sampleRate, kFundCompCalMs);
+    envelopeAttackControl = onePoleCoefficient(controlRate, kEnvelopeAttackMs);
+    envelopeReleaseControl = onePoleCoefficient(controlRate, kEnvelopeReleaseMs);
+    biasAttackControl = onePoleCoefficient(controlRate, kBiasFollowerAttackMs);
+    biasReleaseControl = onePoleCoefficient(controlRate, kBiasFollowerReleaseMs);
+    biasGlideControl = onePoleCoefficient(controlRate, kBiasGlideMs);
+    oddFundCalControl = onePoleCoefficient(controlRate, kFundCompCalMs);
+    gridAttackControl = onePoleCoefficient(controlRate, kGridBiasAttackMs);
+    gridReleaseControl = onePoleCoefficient(controlRate, kGridBiasReleaseMs);
     peakPowerCoefficient1 = onePoleCoefficient(sampleRate, kPeakPower1Ms);
     peakPowerCoefficient2 = onePoleCoefficient(sampleRate, kPeakPower2Ms);
     slowPeakCoefficient = onePoleCoefficient(sampleRate, kSlowPeakMs);

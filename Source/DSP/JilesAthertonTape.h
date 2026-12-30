@@ -30,6 +30,9 @@ public:
         return processTaped(input, amount);
     }
     void process(float* samples, std::size_t count, float amount) noexcept;
+    static void processStereo(JilesAthertonTape& left, JilesAthertonTape& right,
+                              float* leftSamples, float* rightSamples,
+                              std::size_t count, float amount) noexcept;
 
     // Quality-path takeover. The magnetisation is rate-independent, so it is
     // carried over; the filters refill from the caller's primed block.

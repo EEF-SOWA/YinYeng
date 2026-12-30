@@ -2,10 +2,10 @@
 
 #include <JuceHeader.h>
 
+#include "DSP/StereoOversampler.h"
 #include "DSP/YinYengDSP.h"
 #include "ParameterIds.h"
 #include "Presets/FactoryPresets.h"
-#include "Dsp/Oversampling.h"
 
 #include <array>
 #include <atomic>
@@ -116,6 +116,8 @@ private:
     struct IntegerDelay {
         void prepare(int channels, int delaySamples);
         void reset() noexcept;
+        void processBlock(int channel, const float* input, float* output, int numSamples) noexcept;
+        void pushBlock(int channel, const float* input, int numSamples) noexcept;
         float process(int channel, float sample) noexcept {
             if (delay == 0)
                 return sample;
@@ -131,10 +133,22 @@ private:
         std::array<int, 2> positions {};
         int delay = 0;
     };
-    struct QualityPath {
-        explicit QualityPath(std::size_t stages);
+    // Transient scratch buffers shared across all quality paths (only one runs at a time).
+    struct SharedPathScratch {
+        juce::AudioBuffer<float> upL;
+        juce::AudioBuffer<float> upR;
+        juce::AudioBuffer<float> tmp2x;
+        juce::AudioBuffer<float> tmp4x;
+        juce::AudioBuffer<float> downScratch;
+        yinyeng::OversamplerScratch osScratch {};
 
-        void prepare(double sampleRate, int maxBlockSize, int channels);
+        void prepare(int maxChunkSize, int maxFactor, int channels);
+    };
+    struct QualityPath {
+        QualityPath(std::size_t stages, yinyeng::StereoOversamplerBase& oversampler,
+                    SharedPathScratch& sharedScratch);
+
+        void prepare(double sampleRate, int maxChunkSize, int channels);
         void reset();
         void process(const juce::AudioBuffer<float>& input, juce::AudioBuffer<float>& output,
                      int numSamples, int channels, const yinyeng::Parameters& values);
@@ -144,14 +158,10 @@ private:
         // one stage per doubling of the host rate above 48 kHz so the internal
         // DSP rate (and its harmonic behaviour) stays near the 48 kHz tuning.
         std::size_t activeStages = 1;
-        // eon::Oversampler (pinned eon-platform) replaces the JUCE oversampler:
-        // same polyphase half-band core in plugin and headless renderer, and a
-        // deeper stage-0 stopband (-113 dB Kaiser) than the JUCE equiripple set.
-        eon::Oversampler osL, osR;
-        juce::AudioBuffer<float> upL, upR;
+        yinyeng::StereoOversamplerBase& oversampler;
+        SharedPathScratch& shared;
         yinyeng::Processor dsp;
         IntegerDelay compensationDelay;
-        juce::AudioBuffer<float> scratch;
         int latencySamples = 0;
         int fractionDelay = 0; // oversampled samples that make the round trip whole
         std::array<std::array<float, 8>, 2> fractionHistory {};
@@ -180,14 +190,30 @@ private:
     static std::pair<float, float> crossfadeGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
 
-    QualityPath ecoPath { 1 };
-    QualityPath normalPath { 2 };
-    QualityPath highPath { 3 };
+    // Cached parameter pointers avoid APVTS string-hash lookups on every processBlock.
+    juce::RangedAudioParameter* yinParam = nullptr;
+    juce::RangedAudioParameter* yangParam = nullptr;
+    juce::RangedAudioParameter* inputParam = nullptr;
+    juce::RangedAudioParameter* mixParam = nullptr;
+    juce::RangedAudioParameter* outputParam = nullptr;
+    juce::RangedAudioParameter* autoGainParam = nullptr;
+    juce::RangedAudioParameter* qualityParam = nullptr;
+    juce::RangedAudioParameter* analogFinishParam = nullptr;
+    juce::RangedAudioParameter* bypassParam = nullptr;
+    juce::RangedAudioParameter* linkParam = nullptr;
+    juce::RangedAudioParameter* punishParam = nullptr;
+
+    SharedPathScratch sharedPathScratch;
+    yinyeng::StereoOversampler<1> ecoOversampler;
+    yinyeng::StereoOversampler<2> normalOversampler;
+    yinyeng::StereoOversampler<3> highOversampler;
+    QualityPath ecoPath { 1, ecoOversampler, sharedPathScratch };
+    QualityPath normalPath { 2, normalOversampler, sharedPathScratch };
+    QualityPath highPath { 3, highOversampler, sharedPathScratch };
     std::array<QualityPath*, 3> qualityPaths { &ecoPath, &normalPath, &highPath };
     juce::AudioBuffer<float> inputScratch;
     juce::AudioBuffer<float> outputScratch;
     juce::AudioBuffer<float> transitionScratch;
-    juce::AudioBuffer<float> qualityWarmupScratch;
     juce::AudioBuffer<float> inputHistory;
     juce::AudioBuffer<float> primingScratch;
     IntegerDelay bypassDelay;
