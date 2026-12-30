@@ -1939,6 +1939,47 @@ void testDriftIgnoresHostBlockSize() {
             "the output depends on the host block size");
 }
 
+// Ramping blocks used to hardcode the <true, true> path even after a macro
+// smoothed to zero, so the leftover samples of a ramp block carried different
+// state depending on where the block boundary fell. A later macro move then
+// exposed a different sound for the same automation at another buffer size.
+void testAutomationBlockSizeInvariance() {
+    constexpr std::size_t numSamples = 49152;
+    constexpr std::size_t rampHoldEnd = 16384;
+    constexpr std::size_t yinOnAt = 32768;
+    const auto render = [&](int blockSize) {
+        yinyeng::Processor processor;
+        processor.prepare(192000.0, 1024);
+        yinyeng::Parameters parameters;
+        parameters.yang = 0.5f;
+        std::vector<float> left(numSamples), right(numSamples);
+        for (std::size_t index = 0; index < numSamples; ++index)
+            left[index] = right[index] = 0.6f * std::sin(2.0f * static_cast<float>(M_PI) * 440.0f
+                                                          * static_cast<float>(index) / 192000.0f);
+        const auto count = static_cast<std::size_t>(blockSize);
+        for (std::size_t position = 0; position < numSamples; position += count) {
+            // Cross a block boundary so the rest of that block runs after the ramp settles.
+            if (position == rampHoldEnd)
+                parameters.outputDb = -1.0f;
+            if (position == yinOnAt)
+                parameters.yin = 0.9f;
+            processor.setParameters(parameters);
+            processor.processStereo(left.data() + position, right.data() + position,
+                                    std::min(count, numSamples - position));
+        }
+        return left;
+    };
+    const auto reference = render(1024);
+    for (const int blockSize : { 128, 256, 512 }) {
+        const auto other = render(blockSize);
+        float peak = 0.0f;
+        for (std::size_t index = 0; index < numSamples; ++index)
+            peak = std::max(peak, std::abs(other[index] - reference[index]));
+        std::cout << "  automation block " << blockSize << " vs 1024 peak diff=" << peak << '\n';
+        require(peak < 1.0e-5f, "parameter automation depends on the host block size");
+    }
+}
+
 // The drive and triode stages use this series instead of the ln cosh divided
 // difference, so it must match that exact mean wherever it is used.
 void testTanhSeriesMatchesTheExactIntervalMean() {
@@ -2600,6 +2641,7 @@ int main() {
     testWetPathPeakIsBoundedWithoutAutoGain();
     testContinuousParameterAutomationIsSmoothed();
     testDriftIgnoresHostBlockSize();
+    testAutomationBlockSizeInvariance();
     testTanhSeriesMatchesTheExactIntervalMean();
     testAdaaIsWellConditionedAtTurningPoints();
     testColourCeilingFollowsTheMacros();

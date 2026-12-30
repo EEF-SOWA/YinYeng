@@ -52,8 +52,8 @@ void HarmonicEngine::prepare(double newSampleRate) noexcept {
     sampleRate = std::isfinite(newSampleRate) && newSampleRate > 0.0 ? newSampleRate : 48000.0;
     // Force load-time ADAA table initialization off the audio thread and cache pointer.
     adaaTables = &adaa_detail::tables();
-    // Control-rate cadence (>=96 kHz = 10.4 us, strictly above 2x20kHz x^2 Nyquist):
-    // 1 at 48k/96k, 2 at 192k, 4 at 384k.
+    // Control-rate cadence: 1 interval at <= 96 kHz (44.1 kHz hosts run 88.2 kHz),
+    // 2 at 176.4/192 kHz, 4 at 352.8/384 kHz. Each stays above 2x20kHz x^2 Nyquist.
     controlInterval = std::max(1, static_cast<int>(std::lround(sampleRate / 96000.0)));
     invControlInterval = 1.0f / static_cast<float>(controlInterval);
     const double controlRate = sampleRate / static_cast<double>(controlInterval);

@@ -172,7 +172,7 @@ private:
         float in2 = 0.0f;
         float oddCurvature1 = 1.5707964f;
         float oddCurvature2 = 1.5707964f;
-        // Persistent control-rate cache (~48 kHz) for slow ms-scale envelope nonlinearities.
+        // Persistent control-rate cache (up to 96 kHz) for slow ms-scale envelope nonlinearities.
         int controlHold = 0;
         float cachedSmoothMag = 0.0f;
         float cachedProgramWeight = 0.35f;
@@ -185,7 +185,7 @@ private:
         float cachedOddFund = 0.0f;
         float cachedCompShaper = 0.0f;
         float cachedCompTriodeDrive = 0.0f;
-        // Per-sample linear ramp steps across the 96 kHz control interval eliminate staircase sidebands.
+        // Per-sample linear ramp steps across the control interval eliminate staircase sidebands.
         float stepOddCurvature = 0.0f;
         float stepCompShaper = 0.0f;
         float stepCompTriodeDrive = 0.0f;
@@ -465,7 +465,7 @@ private:
         return 0.5 * (adaa_detail::fastLogCosh(tbl, t + c) + adaa_detail::fastLogCosh(tbl, c - t));
     }
 
-    // Updates slow stereo-linked envelope & bias controls at >=96 kHz (strictly above 2x20kHz
+    // Updates slow stereo-linked envelope & bias controls at 88.2-96 kHz (above 2x20kHz
     // x^2 Nyquist) with linear per-sample interpolation across the interval.
     inline void refreshLinkedControls(float rectified, float drift) noexcept {
         const auto smoothMag = std::sqrt(2.0f * std::max(state.envPower2, 0.0f));
@@ -524,7 +524,7 @@ private:
         }
     }
 
-    // Updates slow per-channel YIN compensation controls at >=96 kHz (or immediately on burst).
+    // Updates slow per-channel YIN compensation controls at 88.2-96 kHz (or immediately on burst).
     inline void refreshYinControls(float oddDrive, float sech2Bias, bool useControlCoeff) noexcept {
         const auto inputPeakEst = std::sqrt(2.0f * std::max(state.inputPower2, 0.0f));
         state.cachedInputPeakEst = inputPeakEst;

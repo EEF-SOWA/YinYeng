@@ -1043,10 +1043,23 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
             engine.supplyDrift(driftIdx, static_cast<float>(driftCacheStart + driftCacheStep * offset));
         }
 
-        const auto leftShaped = shapeChannel<true, true>(safeLeftInput, 0, smoothed, invPunishGain, sagGain);
-        const auto rightShaped = mono
-            ? leftShaped
-            : shapeChannel<true, true>(safeRightInput, 1, smoothed, invPunishGain, sagGain);
+        ShapedSample leftShaped, rightShaped;
+        const auto shapeSample = [&]<bool YinActive, bool YangActive>() noexcept {
+            leftShaped = shapeChannel<YinActive, YangActive>(safeLeftInput, 0, smoothed, invPunishGain, sagGain);
+            rightShaped = mono
+                ? leftShaped
+                : shapeChannel<YinActive, YangActive>(safeRightInput, 1, smoothed, invPunishGain, sagGain);
+        };
+        if (smoothed.yin > 0.0f) {
+            if (smoothed.yang > 0.0f)
+                shapeSample.template operator()<true, true>();
+            else
+                shapeSample.template operator()<true, false>();
+        } else if (smoothed.yang > 0.0f) {
+            shapeSample.template operator()<false, true>();
+        } else {
+            shapeSample.template operator()<false, false>();
+        }
         linkedDriveMagnitude = mono
             ? leftShaped.driveMagnitude
             : std::max(leftShaped.driveMagnitude, rightShaped.driveMagnitude);
