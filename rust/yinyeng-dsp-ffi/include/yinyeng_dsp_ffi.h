@@ -36,21 +36,6 @@ void yy_level_matcher_process_block (YyLevelMatcher* state, const double* drySqu
 // Returns 0 dB for a null state.
 float yy_level_matcher_compensation_db (const YyLevelMatcher* state);
 
-// Port of yinyeng::OddOrderShaper (Source/DSP/OddOrderShaper.*). Same field, same default after init.
-typedef struct YyOddOrderShaper
-{
-    double lastInput;
-} YyOddOrderShaper;
-
-void yy_odd_order_shaper_init (YyOddOrderShaper* state);
-void yy_odd_order_shaper_prepare (YyOddOrderShaper* state, double sampleRate);
-void yy_odd_order_shaper_reset (YyOddOrderShaper* state);
-void yy_odd_order_shaper_copy_state (YyOddOrderShaper* dst, const YyOddOrderShaper* src);
-// output[i] = process(input[i], envelope[i], antialias). input and output may be the same
-// buffer. Any null pointer makes the call a no-op.
-void yy_odd_order_shaper_process_block (YyOddOrderShaper* state, const float* input, const float* envelope,
-                                        float* output, size_t n, bool antialias);
-
 // Port of yinyeng::JilesAthertonTape (Source/DSP/JilesAthertonTape.*). Same fields, same defaults after init.
 typedef struct YyTapeBiquad
 {
@@ -85,7 +70,8 @@ void yy_tape_reset (YyJilesAthertonTape* state);
 void yy_tape_set_solver (YyJilesAthertonTape* state, bool rk4);
 // Carries the magnetisation only (a quality-path takeover).
 void yy_tape_copy_state (YyJilesAthertonTape* dst, const YyJilesAthertonTape* src);
-// In place: samples[i] = process(samples[i], amount). Any null pointer makes the call a no-op.
+// In place: samples[i] = process(samples[i], amount). A null state or null samples with n > 0
+// is a no-op; an empty idle block (n == 0, amount <= 0 or non-finite) still resets non-fresh state.
 void yy_tape_process_block (YyJilesAthertonTape* state, float* samples, size_t n, float amount);
 
 // Port of yinyeng::YangCompressor (Source/DSP/YangCompressor.*). Same fields, same defaults after init.

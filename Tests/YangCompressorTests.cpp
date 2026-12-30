@@ -428,6 +428,20 @@ void measureCpu() {
     require(std::isfinite(sink), "cpu sink not finite");
     std::cout << "cpu: " << best << " ns/sample (10 s at 96 kHz, best of 5)\n";
 }
+void testInvalidRatesAndStaticCurveExtremes() {
+    for (const double badRate : { 0.0, -48000.0, std::numeric_limits<double>::quiet_NaN(),
+                                  std::numeric_limits<double>::infinity() }) {
+        yinyeng::YangCompressor compressor;
+        compressor.prepare(badRate);
+        for (int i = 0; i < 4800; ++i)
+            require(std::isfinite(compressor.nextGain(1.0f)), "bad sample rate produced non-finite gain");
+        require(compressor.currentGain() < 0.9f, "bad sample rate froze YangCompressor");
+    }
+    const auto infGain = yinyeng::YangCompressor::staticGain(std::numeric_limits<float>::infinity());
+    const auto nanGain = yinyeng::YangCompressor::staticGain(std::numeric_limits<float>::quiet_NaN());
+    require(std::isfinite(infGain) && infGain > 0.6f && infGain < 0.7f, "staticGain(+Inf) did not saturate cleanly");
+    require(std::isfinite(nanGain) && nanGain == 1.0f, "staticGain(NaN) was not unity");
+}
 }
 
 int main() {
@@ -438,6 +452,7 @@ int main() {
     testBlockSizesAndReset();
     testRipple();
     testStaticCurve();
+    testInvalidRatesAndStaticCurveExtremes();
     testAttackAndRelease();
     testKick();
     testResidualHarmonics();

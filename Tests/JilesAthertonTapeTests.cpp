@@ -465,6 +465,24 @@ void benchmark() {
         std::cout << '\n';
     }
 }
+void testBadSampleRatesAndAmountsStayFinite() {
+    for (const double badRate : { 0.0, -48000.0, std::numeric_limits<double>::quiet_NaN(),
+                                  std::numeric_limits<double>::infinity() }) {
+        JilesAthertonTape tape;
+        tape.prepare(badRate);
+        for (int i = 0; i < 512; ++i) {
+            const auto out = tape.process(i < 256 ? 0.5f : 0.0f, 1.0f);
+            require(std::isfinite(out), "tape produced non-finite output after invalid prepare rate");
+        }
+    }
+    JilesAthertonTape tape;
+    tape.prepare(48000.0);
+    require(std::isfinite(tape.process(0.5f, 1.0f)), "warm-up failed");
+    require(sameBits(tape.process(0.25f, std::numeric_limits<float>::infinity()), 0.25f),
+            "infinite amount did not bypass bit-exact");
+    require(tape.getIrreversibleMagnetisation() == 0.0, "infinite amount kept magnetic state");
+    require(std::isfinite(tape.process(0.5f, 4.0f)), "over-unity amount was not finite");
+}
 } // namespace
 
 int main() {
@@ -472,6 +490,7 @@ int main() {
     testSilenceReturnsToExactZero();
     testFiniteForHugeInputsAndLongDc();
     testPrepareAtSupportedRates();
+    testBadSampleRatesAndAmountsStayFinite();
     testBlockSizesAreBitIdentical();
     testResetRestoresFreshState();
     testOddSymmetry();

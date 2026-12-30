@@ -72,22 +72,6 @@ inline float fastTanh(float x) noexcept {
     return p / q;
 }
 
-// Clamped x^1.1 on (0, 1] returning [0.15, 1.0], matching clamp(pow(x, 1.1f), 0.15f, 1.0f).
-// Fits (sqrt(x))^2.2 in s = sqrt(x) - 1 on [0.175, 1.0]: max abs error 3e-7, exact at 1.0.
-inline float fastPow11Clamped(float x) noexcept {
-    if (x >= 1.0f)
-        return 1.0f;
-    // 0.15^(1/1.1) = 0.178234615...; anything below clamps straight to 0.15.
-    if (x <= 0.17823462f)
-        return 0.15f;
-    const auto s = std::sqrt(x) - 1.0f;
-    const auto s2 = s * s;
-    const auto poly = (2.19999981e+00f + 1.31998336e+00f * s)
-        + s2 * ((8.77175629e-02f - 1.94566045e-02f * s)
-                + s2 * (9.03489010e-04f - 9.56044253e-03f * s));
-    return std::clamp(1.0f + s * poly, 0.15f, 1.0f);
-}
-
 // Inline log1p(x) for x >= 0: avoids libm calls on the audio hot path.
 // Max relative error < 1e-6 across [0, 1e6], exact 0 at <= 0 or NaN.
 inline float fastLog1p(float x) noexcept {

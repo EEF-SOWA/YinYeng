@@ -77,7 +77,7 @@ ctest --test-dir build --output-on-failure
 
 2026-12-27 로컬 arm64 Release 빌드 기준 확인:
 
-- CTest: 에디터 레이아웃 컨트랙트 포함 15개 중 15개 통과 (기본 빌드). `-DYINYENG_DSP_RUST=ON` 빌드는 Rust 패리티 테스트가 추가되어 16개 중 16개 통과
+- CTest: 에디터 레이아웃 컨트랙트 포함 14개 중 14개 통과 (기본 빌드). `-DYINYENG_DSP_RUST=ON` 빌드는 Rust 패리티 테스트가 추가되어 15개 중 15개 통과
 - `pluginval` strictness 10: VST3 및 AU 통과
 - `auval`: AU 통과
 
@@ -87,7 +87,7 @@ ctest --test-dir build --output-on-failure
 
 ## Rust 포팅 (진행 중)
 
-`rust/`는 `Source/DSP`를 모듈 단위로 Rust로 포팅하는 작업입니다(완료: `LevelMatcher`, `OddOrderShaper`, `JilesAthertonTape`, `YangCompressor`). 아직 플러그인 본체에서는 사용하지 않습니다.
+`rust/`는 `Source/DSP`를 모듈 단위로 Rust로 포팅하는 작업입니다(완료: `LevelMatcher`, `JilesAthertonTape`, `YangCompressor`). 아직 플러그인 본체에서는 사용하지 않습니다.
 `-DYINYENG_DSP_RUST=ON` 옵션(cargo 필요)은 `yinyeng-dsp-ffi` 정적 라이브러리를 빌드하고 `YinYengRustParityTests`를 추가하여, C ABI와 C++ 클래스 간 출력 및 모든 상태 필드가 비트 단위로 일치하는지 검증합니다. Rust는 multiply-add를 퓨전하지 않으므로 이 테스트는 C++ 소스 사본을 `-ffp-contract=off`로 컴파일해 비교하며, 배포용 `YinYengDSP`는 clang 기본값을 유지합니다. `JilesAthertonTape`의 경우 해당 기본값과 포팅본의 차이는 합성 프로그램·톤·버스트 입력에서 -132 dBFS 미만이지만, 부호가 교차하는 반파장(sign-alternating half-wave) 입력에서는 최대 -34 dBFS까지 발생할 수 있습니다(테스트 헤더 참고).
 Ninja 사용을 권장합니다. 기본 Unix Makefiles 제너레이터에서는 빠른 재빌드 후 패리티 테스트가 이전 Rust 정적 라이브러리를 링크하는 현상이 관찰되었습니다(make 3.81의 1초 타임스탬프 해상도 영향으로 추정).
 

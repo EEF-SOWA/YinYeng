@@ -94,6 +94,18 @@ void testGainReachesItsTargetAtEveryRate() {
         }
     }
 }
+void testInvalidSampleRatesFallback() {
+    for (const double badRate : { 0.0, -48000.0, std::numeric_limits<double>::quiet_NaN(),
+                                  std::numeric_limits<double>::infinity() }) {
+        yinyeng::LevelMatcher matcher;
+        matcher.prepare(badRate);
+        for (int i = 0; i < 4800; ++i) {
+            observeSamples(matcher, 0.2f, 0.4f);
+            require(std::isfinite(matcher.processGain(true)), "bad sample rate produced non-finite gain");
+        }
+        require(matcher.currentGain() < 0.99f, "bad sample rate froze LevelMatcher gain");
+    }
+}
 }
 
 int main() {
@@ -102,6 +114,7 @@ int main() {
     testSilenceProducesFiniteUnityGain();
     testRecoversAfterLargeFiniteSample();
     testGainReachesItsTargetAtEveryRate();
+    testInvalidSampleRatesFallback();
     std::cout << "PASS: bounded perceived level matching\n";
     return 0;
 }

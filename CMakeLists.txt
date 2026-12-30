@@ -54,6 +54,9 @@ add_library(YinYengDSP STATIC
 )
 target_include_directories(YinYengDSP PUBLIC Source)
 target_compile_features(YinYengDSP PUBLIC cxx_std_20)
+target_compile_definitions(YinYengDSP PUBLIC $<$<CXX_COMPILER_ID:MSVC>:_USE_MATH_DEFINES>)
+# Propagate /utf-8 PUBLICly so PluginEditor.cpp and tests linking YinYengDSP also get it on MSVC.
+target_compile_options(YinYengDSP PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_compile_options(YinYengDSP PRIVATE ${YINYENG_WARN_FLAGS})
 
 # Rust port of the DSP core (rust/). OFF by default so builds without cargo are
@@ -172,11 +175,6 @@ if(YINYENG_BUILD_TESTS)
     target_compile_options(YinYengYangCompressorTests PRIVATE ${YINYENG_WARN_FLAGS})
     add_test(NAME YinYengYangCompressorTests COMMAND YinYengYangCompressorTests)
 
-    add_executable(YinYengOddOrderShaperTests Tests/OddOrderShaperTests.cpp Source/DSP/OddOrderShaper.cpp)
-    target_link_libraries(YinYengOddOrderShaperTests PRIVATE YinYengDSP)
-    target_compile_options(YinYengOddOrderShaperTests PRIVATE ${YINYENG_WARN_FLAGS})
-    add_test(NAME YinYengOddOrderShaperTests COMMAND YinYengOddOrderShaperTests)
-
     add_executable(YinYengLevelMatcherTests Tests/LevelMatcherTests.cpp)
     target_link_libraries(YinYengLevelMatcherTests PRIVATE YinYengDSP)
     target_compile_options(YinYengLevelMatcherTests PRIVATE ${YINYENG_WARN_FLAGS})
@@ -187,12 +185,14 @@ if(YINYENG_BUILD_TESTS)
         # compiles its own copy of the C++ sources without fused multiply-adds (Rust never
         # fuses), so the reference has the same rounding; the shipped YinYengDSP keeps its codegen.
         add_executable(YinYengRustParityTests Tests/RustParityTests.cpp
-            Source/DSP/LevelMatcher.cpp Source/DSP/OddOrderShaper.cpp Source/DSP/JilesAthertonTape.cpp
+            Source/DSP/LevelMatcher.cpp Source/DSP/JilesAthertonTape.cpp
             Source/DSP/YangCompressor.cpp)
         target_include_directories(YinYengRustParityTests PRIVATE Source)
         target_compile_features(YinYengRustParityTests PRIVATE cxx_std_20)
+        target_compile_definitions(YinYengRustParityTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_USE_MATH_DEFINES>)
         target_link_libraries(YinYengRustParityTests PRIVATE yinyeng_dsp_rust)
         target_compile_options(YinYengRustParityTests PRIVATE ${YINYENG_WARN_FLAGS}
+            $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
             $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
         add_test(NAME YinYengRustParityTests COMMAND YinYengRustParityTests)
     endif()

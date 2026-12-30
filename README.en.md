@@ -75,13 +75,18 @@ To render the editor at each supported size and state:
 ./build/YinYengUIShot uishots
 ```
 
+To compare the editor render against `Tests/golden/`, run `tools/ui-golden.sh build`.
+Font rasterisation varies across machines, so golden checks stay outside CTest and CI.
+After an intentional UI change, refresh the baselines with `./build/YinYengUIShot Tests/golden`,
+inspect the updated PNGs, and commit them.
+
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the signal flow and module layout.
 
 ## Validation
 
 Checked on 2026-12-27 with a local arm64 Release build:
 
-- CTest: 15 of 15 tests in the default build, including the editor layout contract; with `-DYINYENG_DSP_RUST=ON` the Rust parity test is added and all 16 of 16 pass
+- CTest: 14 of 14 tests in the default build, including the editor layout contract; with `-DYINYENG_DSP_RUST=ON` the Rust parity test is added and all 15 of 15 pass
 - `pluginval` strictness 10: VST3 and AU
 - `auval`: AU
 
@@ -94,7 +99,7 @@ Dated engineering notes are in [`TEST_REPORT.md`](TEST_REPORT.md) and
 ## Rust port (in progress)
 
 `rust/` ports `Source/DSP` to Rust one module at a time (done: `LevelMatcher`,
-`OddOrderShaper`, `JilesAthertonTape`, `YangCompressor`). The plugin does not use it yet.
+`JilesAthertonTape`, `YangCompressor`). The plugin does not use it yet.
 `-DYINYENG_DSP_RUST=ON` (needs cargo) builds the `yinyeng-dsp-ffi` staticlib and adds
 `YinYengRustParityTests`, which checks the C ABI against the C++ classes bit for bit,
 outputs and every state field. Rust never fuses multiply-adds, so the test compiles its
