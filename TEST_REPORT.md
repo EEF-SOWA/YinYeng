@@ -1,5 +1,50 @@
 # Yin & Yeng test report
 
+## 2026-12-30 — Commercial-Grade Upgrade
+
+상용 UX·안정성 마감 작업을 `1bff6c4` 기준으로 반영했다. 공개 APVTS 파라미터 ID·순서·범위·기본값, `aufx Yy01 Eons`, `com.eonaudio.yinyeng`, 기존 XML 상태 키(`PARAMETERS`, `PARAM`, `PRESETS`, `PRESET`, `selectedFactoryPreset`, `factoryPresetApplied`)는 유지했다.
+
+### 주요 변경
+
+- DSP: `ANALOG`(`analogFinish`) 토글에 스무딩(`analogFinishSmoother`, `finishActive`)을 추가하고 scalar/NEON 경로와 무음 스킵 경로를 정렬해 클릭 없는 전환을 검증했다.
+- 프로세서: `%`/`dB` 파라미터 포맷·파싱(`AudioParameterFloatAttributes`, `-0.0 dB` 방지), APVTS와 분리된 메시지 스레드 전용 `UndoManager`(`SnapshotUndoAction`/`GestureUndoAction`, `pendingUndoClearGeneration`), `A/B` 비교·복사(`<AB_COMPARE>`), 창 크기 기억(`editorWidth`/`editorHeight`), `.yypreset` 디스크 전역 사용자 프리셋(저장·덮어쓰기·삭제, `YINYENG_USER_PRESET_DIR` 지원 및 테스트용 `none`), `Default (Init)`(bypass 유지)을 추가했다.
+- UI: 벡터 `juce::Path` 아이콘 기반 헤더 캡슐(`‹ | PRESET | ›`, `SAVE`, `↩ | ↪`, `A/B | →`, `BYPASS`), 프리셋 수정 표시 점, 다크 테마 `AlertWindow`, 미터 `+12/0` 간격 보호 및 클릭 홀드 초기화, `RotarySlider` `Alt+클릭` 초기화·우클릭 메뉴, `Cmd+Z`/`Shift+Cmd+Z`/`Ctrl+Y` 단축키를 반영했다. 골든 이미지 7장 및 `docs/yinyeng-ui.png`를 갱신했다.
+
+### 검증 결과
+
+| 검증 | 결과 |
+|---|---|
+| `build-v018` CTest | 14/14 통과 (`19.82 sec`, exit `0`) |
+| `build-rust` CTest (`-DYINYENG_DSP_RUST=ON`) | 15/15 통과 (`24.63 sec`, exit `0`) |
+| `tools/ui-golden.sh build-v018` | 7/7 통과 (`differing=0`, `worst_delta=0`, exit `0`) |
+| `codesign --verify --deep --strict` (VST3/AU ad-hoc) | 통과 (exit `0`) |
+| `pluginval --strictness-level 10` VST3 | `SUCCESS` (exit `0`) |
+| `pluginval --strictness-level 10` AU | `SUCCESS` (exit `0`; `!!! WARNING: Current program is -1... Is this correct?`) |
+| `auval -v aufx Yy01 Eons` | `AU VALIDATION SUCCEEDED.` (exit `0`) |
+| `linecheck` (빌드 VST3 & 설치된 AU) | `LINECHECK PASSED (0 failed, 0 not verified)` (exit `0`, WARN 0건) |
+| `linecheck --ui` (빌드 VST3 & 설치된 AU) | `LINECHECK PASSED (0 failed, 0 not verified)` (exit `0`, WARN 0건) |
+| 독립 코드 리뷰 (`git diff 1bff6c4`) | Critical 1건(`UndoManager` APVTS 레이스) 및 Should-fix 7건 수정 후 재확인 완료 |
+| 시각 UI 루브릭 검수 (7장) | `4.67/5.0` (Hierarchy 5, Legibility 5, Consistency 4, Material & detail 5, State feedback 4, Identity 5) |
+
+주요 `linecheck` 수치:
+
+- 레이턴시: VST3/AU 모두 `reported 51, impulse peak at 51 samples`
+- 오디오 스레드 할당: VST3/AU 모두 `0 allocations across 100 blocks`
+- 리콜·바이패스·크로스 포맷 잔차: recall `-171.6 dB`, bypass `-183.2 dB`, VST3 vs AU default `-183.2 dB` / changed `-171.6 dB` (limit `-80.0`)
+- CPU (`48 kHz/64`): VST3 mean `0.4%` p99 `0.5%`, AU mean `0.4%` p99 `1.4%` (`linecheck --ui` 실행 시 VST3 mean `0.5%` p99 `1.6%`, AU mean `0.4%` p99 `0.6%`)
+- 프로그램·UI: `24/24 programs finite, restored 0`; VST3 `820x560 resizable` (`820x560 .. 1025x700`, restored `820x560`), AU `820x560 fixed`
+
+설치 및 바이너리 SHA256 (`build-v018`과 `~/Library/Audio/Plug-Ins/` 일치):
+
+- VST3: `aa7ea12a8c333f77f137664fc087c390278f80c24ab4d9cbfc6714f1107a3d5c` (백업: `~/Library/Audio/Plug-Ins/VST3/YinYeng.vst3.old-20261230-111449`)
+- AU: `56f8ef709459c887368c9c9935f8952dbfc41fd23fbcbe068ebeae2907fcf28e` (백업: `~/Library/Audio/Plug-Ins/Components/YinYeng.component.old-20261230-111449`)
+
+참고 및 미검증 항목:
+
+- `build-v018/final-build.log` 경고 27건은 기존 `chowdsp_wdf`, `PluginProcessor.h:27:80`, `PluginEditor.h:60:28` 경고만 확인됐다.
+- 소소한 비차단 잔여 사항: 토글/콤보 클릭·더블클릭 초기화·`Enter Value...` 텍스트 편집은 현재 undo 트랜잭션을 만들지 않음; `deleteDialog`는 프리셋 스텝 시 자동 닫히지 않음; `820x560`에서 wordmark-seal 간격 `5 px`(`980`/`1180`은 `9 px`); `PRESET` 캡션이 `<` 위 좌측 정렬; `bypass.png`에서 활성 `AUTO GAIN` 테두리가 밝게 유지됨.
+- 미수행/미검증: 실제 DAW 로드 및 프로젝트 저장·재오픈, Apple Developer ID 서명·공증, Windows DAW 테스트, 사람 청취, hover/focus/clip 인터랙션 스크린샷, `linecheck`의 `Not covered` 범위. `rust/` 변경이 없어 `cargo test`/`cargo clippy`는 이번 최종 라운드에서 재실행하지 않았다.
+
 ## 2026-09-02 — Global Audio Quality Gate MVP
 
 YinYeng 전용 테스트 코드를 복사하지 않고 다른 오디오 프로젝트에서도 재사용할 수 있는

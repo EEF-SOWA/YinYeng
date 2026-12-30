@@ -88,19 +88,24 @@ void EditorDrawing::paintHeader() {
     g.setColour(palette.text);
     g.fillEllipse(juce::Rectangle<float>(eyeSize, eyeSize).withCentre({ markCentre.x, markCentre.y + radius * 0.5f }));
 
-    // Wordmark and seal share one baseline row; the seal is the only saturated vermilion in the header.
-    const auto textArea = layout.wordmarkArea.withTrimmedLeft(static_cast<int>(markSize) + space12);
+    // Wordmark and seal share one baseline row; anchor the seal at a fixed 8 px gap after the text.
+    const auto textArea = layout.wordmarkArea.withTrimmedLeft(static_cast<int>(markSize) + space8);
+    const auto wordFont = lookAndFeel.wordmarkFont(layout.metrics->wordmark).withExtraKerningFactor(0.03f);
     g.setColour(palette.text);
-    g.setFont(lookAndFeel.wordmarkFont(layout.metrics->wordmark).withExtraKerningFactor(0.04f));
+    g.setFont(wordFont);
     g.drawFittedText("YIN & YENG", textArea, juce::Justification::centredLeft, 1);
 
-    const auto seal = layout.sealArea.toFloat();
+    const auto renderedWordW = static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(wordFont, "YIN & YENG")));
+    const auto sealX = juce::jmin(layout.wordmarkArea.getRight() - sealWidth - space4,
+                                  textArea.getX() + renderedWordW + space8);
+    const auto sealBounds = juce::Rectangle<int>(sealX, layout.sealArea.getY(), sealWidth, sealHeight);
+    const auto seal = sealBounds.toFloat();
     g.setColour(palette.alert.withAlpha(0.85f));
     g.fillRoundedRectangle(seal, 2.0f);
     g.setColour(palette.text.withAlpha(0.92f));
     g.setFont(lookAndFeel.wordmarkFont(9.5f));
     juce::Graphics::ScopedSaveState sealState(g);
-    g.setOrigin(layout.sealArea.getPosition());
+    g.setOrigin(sealBounds.getPosition());
     g.drawFittedText(juce::String::fromUTF8("\xe9\x99\xb0"), 0, -1, sealWidth, static_cast<int>(seal.getHeight() / 2 + 1),
                      juce::Justification::centred, 1, 0.0f);
     g.drawFittedText(juce::String::fromUTF8("\xe9\x99\xbd"), 0, static_cast<int>(seal.getHeight() / 2 - 1), sealWidth,
@@ -140,13 +145,14 @@ void EditorDrawing::paintStageChrome() {
         const auto headerLeft = static_cast<float>(layout.headerArea.getX());
         const auto headerRight = static_cast<float>(layout.headerArea.getRight());
         const auto ruleY = static_cast<float>(layout.headerRuleY);
-        // 1 px gilt rule under the header with an architectural whitespace break around x = 68..74 %.
-        const auto breakStart = headerLeft + (headerRight - headerLeft) * 0.68f;
-        const auto breakEnd = headerLeft + (headerRight - headerLeft) * 0.74f;
+        // 1 px gilt rule under the header with a centred diamond break aligned to the stage axis.
+        const auto midX = 0.5f * (headerLeft + headerRight);
+        const auto breakStart = midX - space16;
+        const auto breakEnd = midX + space16;
         g.setColour(palette.giltRule);
         g.fillRect(headerLeft, ruleY, breakStart - headerLeft, 1.0f);
         g.fillRect(breakEnd, ruleY, headerRight - breakEnd, 1.0f);
-        fillDiamond(g, { headerLeft + (headerRight - headerLeft) * 0.71f, ruleY + 0.5f }, 3.0f, palette.giltRule);
+        fillDiamond(g, { midX, ruleY + 0.5f }, 3.0f, palette.giltRule);
     }
 
     // Gilt separator with centred diamond between the harmonic preview tier and the level bridge.
@@ -256,6 +262,48 @@ void EditorDrawing::paintHarmonicPreview() {
     HarmonicPreview::paint(g, layout.previewWell, lookAndFeel, state.preview, state.params);
 }
 
+std::vector<std::pair<int, juce::Rectangle<int>>> EditorDrawing::meterScaleLabelBoxes(
+    juce::Rectangle<int> meterBounds, juce::Rectangle<int> scaleBounds, float scaleFontSize) {
+    const auto height = meterBounds.getHeight();
+    const auto yFor = [&](int db) {
+        return std::round(static_cast<float>(meterBounds.getY()) + YinYengMeter::yForDb(static_cast<float>(db), height));
+    };
+    const auto labelHeight = scaleFontSize + 2.0f;
+    const auto tickInset = 10.0f;
+    const auto boxFor = [&](int db) {
+        const auto centred = yFor(db);
+        const auto midY = juce::jlimit(static_cast<float>(scaleBounds.getY()) + labelHeight * 0.5f - 1.0f,
+                                       static_cast<float>(scaleBounds.getBottom()) - labelHeight * 0.5f + 1.0f, centred);
+        return juce::Rectangle<int>(static_cast<int>(scaleBounds.getX() + tickInset),
+                                    static_cast<int>(std::round(midY - labelHeight * 0.5f)),
+                                    static_cast<int>(scaleBounds.getWidth() - tickInset * 2.0f),
+                                    static_cast<int>(labelHeight));
+    };
+    const auto hasClearance = [&](juce::Rectangle<int> candidate, const std::vector<std::pair<int, juce::Rectangle<int>>>& placed) {
+        const auto padded = candidate.expanded(0, 3);
+        for (const auto& entry : placed)
+            if (padded.intersects(entry.second))
+                return false;
+        return true;
+    };
+
+    std::vector<std::pair<int, juce::Rectangle<int>>> boxes;
+    const auto zeroBox = boxFor(0);
+    boxes.emplace_back(0, zeroBox);
+    const auto plusTwelve = boxFor(12);
+    if (plusTwelve.getBottom() + 3 <= zeroBox.getY())
+        boxes.emplace_back(12, plusTwelve);
+    const bool sparse = (yFor(-12) - yFor(0)) < (labelHeight + space8);
+    const std::initializer_list<int> candidates = sparse ? std::initializer_list<int> { -12, -36, -60 }
+                                                         : std::initializer_list<int> { -12, -24, -36, -48, -60 };
+    for (const int db : candidates) {
+        const auto candidate = boxFor(db);
+        if (hasClearance(candidate, boxes))
+            boxes.emplace_back(db, candidate);
+    }
+    return boxes;
+}
+
 void EditorDrawing::paintMeterScale() {
     const auto& palette = lookAndFeel.getPalette();
     const auto& inBounds = layout.inputMeter;
@@ -268,8 +316,6 @@ void EditorDrawing::paintMeterScale() {
         return std::round(static_cast<float>(inBounds.getY()) + YinYengMeter::yForDb(static_cast<float>(db), height));
     };
     const auto font = lookAndFeel.captionFont(layout.metrics->scale, false);
-    const auto labelHeight = layout.metrics->scale + 2.0f;
-    const auto tickInset = 10.0f;
 
     // Ticks on the shared scale column edges; the 0 dBFS line is drawn across the whole bridge after.
     for (int db = -60; db <= 12; db += 12) {
@@ -285,34 +331,24 @@ void EditorDrawing::paintMeterScale() {
     g.fillRect(lineLeft, zeroLineY - 0.5f, lineRight - lineLeft, 1.0f);
 
     const auto labelFor = [](int db) { return db > 0 ? "+" + juce::String(db) : juce::String(db); };
-    const auto drawLabel = [&](int db, bool emphasised) {
-        const auto centred = yFor(db);
-        const auto midY = juce::jlimit(static_cast<float>(scale.getY()) + labelHeight * 0.5f - 1.0f,
-                                       static_cast<float>(scale.getBottom()) - labelHeight * 0.5f + 1.0f, centred);
-        const auto box = juce::Rectangle<int>(static_cast<int>(scale.getX() + tickInset),
-                                               static_cast<int>(std::round(midY - labelHeight * 0.5f)),
-                                               static_cast<int>(scale.getWidth() - tickInset * 2.0f),
-                                               static_cast<int>(labelHeight));
-        if (emphasised) {
-            // Small background pill so the 0 dBFS line cleanly meets the label without striking through it.
-            g.setColour(palette.background);
-            g.fillRoundedRectangle(box.toFloat().reduced(2.0f, 1.0f).expanded(3.0f, 0.0f), 3.0f);
-            g.setColour(palette.text);
-            g.setFont(font);
-        } else {
-            g.setColour(palette.textMuted);
-            g.setFont(font);
-        }
+    const auto boxes = meterScaleLabelBoxes(inBounds, scale, layout.metrics->scale);
+    for (const auto& [db, box] : boxes) {
+        if (db == 0)
+            continue;
+        g.setColour(palette.textMuted);
+        g.setFont(font);
         g.drawText(labelFor(db), box, juce::Justification::centred, false);
-    };
-    if (yFor(-12) - yFor(0) < labelHeight + space8) {
-        for (const int db : { 12, -12, -36, -60 })
-            drawLabel(db, false);
-    } else {
-        for (const int db : { 12, -12, -24, -36, -48, -60 })
-            drawLabel(db, false);
     }
-    drawLabel(0, true);
+    for (const auto& [db, box] : boxes) {
+        if (db != 0)
+            continue;
+        // Small background pill so the 0 dBFS line cleanly meets the label without striking through it.
+        g.setColour(palette.background);
+        g.fillRoundedRectangle(box.toFloat().reduced(2.0f, 1.0f).expanded(3.0f, 0.0f), 3.0f);
+        g.setColour(palette.text);
+        g.setFont(font);
+        g.drawText(labelFor(db), box, juce::Justification::centred, false);
+    }
 }
 
 void EditorDrawing::paintCaptions() {
@@ -326,6 +362,8 @@ void EditorDrawing::paintCaptions() {
         if (text == "OUTPUT" && state.params.outputDb > 0.05) {
             colour = palette.yang;
             text = juce::String::fromUTF8("OUT \xc2\xb7 TAPE");
+        } else if (state.params.bypassed && (text == "ODD HARMONICS" || text == "EVEN HARMONICS")) {
+            colour = colour.withMultipliedAlpha(0.55f);
         }
         g.setColour(colour);
         g.setFont(lookAndFeel.captionFont(caption.size, true));

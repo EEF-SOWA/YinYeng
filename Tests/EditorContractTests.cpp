@@ -3,6 +3,7 @@
 
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
+#include "../Source/UI/EditorDrawing.h"
 #include "../Source/UI/HarmonicPreview.h"
 #include "support/Require.h"
 
@@ -19,6 +20,15 @@ struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
     static void saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) {
         editor.presetBrowserController.saveAs(name);
+    }
+    static void stepPreset(YinYengAudioProcessorEditor& editor, int delta) {
+        editor.presetBrowserController.stepPreset(delta);
+    }
+    static void deleteActiveUserPreset(YinYengAudioProcessorEditor& editor) {
+        editor.presetBrowserController.deleteActiveUserPreset();
+    }
+    static bool isPresetModified(const YinYengAudioProcessorEditor& editor) {
+        return editor.presetBrowserController.isModified();
     }
     static const auto& captions(const YinYengAudioProcessorEditor& editor) { return editor.layout.captions; }
     static juce::Rectangle<int> stageArea(const YinYengAudioProcessorEditor& editor) { return editor.layout.stageArea; }
@@ -91,7 +101,9 @@ void collectVisibleLeaves(juce::Component& root, std::vector<juce::Component*>& 
 const std::vector<juce::String>& requiredIds() {
     static const std::vector<juce::String> ids {
         "yinMacro", "yangMacro", "input", "mix", "output", "autoGain", "quality",
-        "analogFinish", "bypass", "link", "punish", "presetBrowser", "inputMeter", "outputMeter", "compensationReadout",
+        "analogFinish", "bypass", "link", "punish", "presetPrev", "presetBrowser", "presetNext",
+        "savePreset", "undoButton", "redoButton", "abToggle", "abCopy",
+        "inputMeter", "outputMeter", "compensationReadout",
         "inputReadout", "outputReadout", "deltaReadout"
     };
     return ids;
@@ -210,10 +222,16 @@ void testToggleCaptionsFitTheirPills() {
 void testTabVisitsEveryControlAndValueBoxInOrder() {
     YinYengAudioProcessor processor;
     YinYengAudioProcessorEditor editor(processor);
+    // Enable both undo and redo so Tab traverses every header control in order.
+    processor.setCurrentProgram(1);
+    processor.setCurrentProgram(2);
+    processor.performUndo();
+    EditorTestAccess::tick(editor);
     const std::vector<juce::String> expected { "yinMacro", "yinMacro value", "yangMacro", "yangMacro value", "link",
                                                "input", "input value", "mix", "mix value", "output", "output value",
                                                "punish", "analogFinish", "autoGain", "quality",
-                                               "presetBrowser", "savePreset", "bypass" };
+                                               "presetPrev", "presetBrowser", "presetNext", "savePreset",
+                                               "undoButton", "redoButton", "abToggle", "abCopy", "bypass" };
     std::vector<juce::String> visited;
     for (auto* component : editor.createKeyboardFocusTraverser()->getAllComponents(&editor)) {
         auto* slider = dynamic_cast<juce::Slider*>(component->getParentComponent());
@@ -336,7 +354,8 @@ void testHeaderControlsShareOneRow() {
         require(header.contains(EditorTestAccess::sealArea(editor)), "the vermilion seal left the header");
         require(EditorTestAccess::sealArea(editor).getRight() <= reference->getX(), "the seal collides with QUALITY");
         auto previousRight = wordmark.getRight();
-        for (const auto* id : { "quality", "presetBrowser", "savePreset", "bypass" }) {
+        for (const auto* id : { "quality", "presetPrev", "presetBrowser", "presetNext", "savePreset",
+                                "undoButton", "redoButton", "abToggle", "abCopy", "bypass" }) {
             auto* control = findByIdRecursive(editor, id);
             require(control != nullptr, "a header control is missing");
             const auto bounds = control->getBounds();
@@ -1422,9 +1441,191 @@ void testBottomStripCharacterTogglesAreCentredBetweenDividers() {
         require(std::abs(leftGap - rightGap) <= 1, "character toggles are not centred between strip dividers");
     }
 }
+
+void testHeaderButtonsMeetMinimumClickTarget() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 940, 620 }, { 980, 640 }, { 1080, 700 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        for (const auto* id : { "presetPrev", "presetNext", "savePreset", "undoButton", "redoButton", "abToggle", "abCopy", "bypass" }) {
+            auto* button = findByIdRecursive(editor, id);
+            require(button != nullptr, "header button missing");
+            require(button->getWidth() >= 32 && button->getHeight() >= 32,
+                    "a header button fell below the 32x32 click target minimum");
+        }
+    }
+}
+
+void testMeterScaleLabelsNeverCrowdAtAnySize() {
+    for (const auto& size : { juce::Point<int> { 820, 560 }, { 820, 760 }, { 980, 640 }, { 1180, 560 }, { 1180, 760 } }) {
+        YinYengAudioProcessor processor;
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(size.x, size.y);
+        auto* inMeter = findByIdRecursive(editor, "inputMeter");
+        const auto& lf = dynamic_cast<const YinYengLookAndFeel&>(editor.getLookAndFeel());
+        require(inMeter != nullptr, "inputMeter missing");
+        const auto boxes = yinyeng::ui::EditorDrawing::meterScaleLabelBoxes(
+            inMeter->getBounds(), EditorTestAccess::meterScale(editor), lf.getMetrics().scale);
+        bool sawZero = false;
+        for (std::size_t i = 0; i < boxes.size(); ++i) {
+            if (boxes[i].first == 0)
+                sawZero = true;
+            for (std::size_t j = i + 1; j < boxes.size(); ++j)
+                require(!boxes[i].second.expanded(0, 2).intersects(boxes[j].second),
+                        "meter scale labels crowd or overlap");
+        }
+        require(sawZero, "meter scale omitted 0 dBFS");
+    }
+}
+
+void testPresetStepInitAndModifiedIndicator() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* bypass = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "bypass"));
+    require(browser != nullptr && yin != nullptr && bypass != nullptr, "preset controls missing");
+
+    EditorTestAccess::stepPreset(editor, 1);
+    require(processor.isFactoryPresetApplied() && processor.getCurrentProgram() == 0,
+            "stepPreset(+1) did not select first factory preset");
+    require(!EditorTestAccess::isPresetModified(editor), "freshly loaded preset marked modified");
+
+    yin->setValue(0.95, juce::sendNotificationSync);
+    EditorTestAccess::tick(editor);
+    require(EditorTestAccess::isPresetModified(editor)
+                && static_cast<bool>(browser->getProperties().getWithDefault("presetModified", false)),
+            "editing a parameter did not set the preset modified indicator");
+
+    EditorTestAccess::stepPreset(editor, -1);
+    require(processor.getCurrentProgram() == processor.getNumPrograms() - 1,
+            "stepPreset(-1) did not wrap around to last factory preset");
+    require(!EditorTestAccess::isPresetModified(editor), "stepping to another preset kept modified flag");
+
+    // Default (Init) resets sound parameters while leaving host bypass alone.
+    bypass->setToggleState(true, juce::sendNotificationSync);
+    browser->setSelectedId(900, juce::sendNotificationSync);
+    require(!processor.isFactoryPresetApplied() && browser->getSelectedId() == 0,
+            "Default (Init) did not clear preset selection");
+    require(std::abs(yin->getValue()) < 1.0e-4 && bypass->getToggleState(),
+            "Default (Init) did not reset sound or cleared bypass");
+
+    // Save, recall, delete active user preset.
+    EditorTestAccess::saveAs(editor, "TempUser");
+    require(browser->getText() == "TempUser" && !EditorTestAccess::isPresetModified(editor),
+            "saveAs did not select clean user preset");
+    EditorTestAccess::deleteActiveUserPreset(editor);
+    require(!processor.listUserPresets().contains("TempUser") && browser->getSelectedId() == 0,
+            "deleteActiveUserPreset did not remove and deselect the user preset");
+}
+
+void testUndoRedoAndABControlsAndIdleQuietness() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* undo = dynamic_cast<juce::TextButton*>(findByIdRecursive(editor, "undoButton"));
+    auto* redo = dynamic_cast<juce::TextButton*>(findByIdRecursive(editor, "redoButton"));
+    auto* ab = dynamic_cast<juce::TextButton*>(findByIdRecursive(editor, "abToggle"));
+    auto* abCopy = dynamic_cast<juce::TextButton*>(findByIdRecursive(editor, "abCopy"));
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    require(undo != nullptr && redo != nullptr && ab != nullptr && abCopy != nullptr && yin != nullptr,
+            "undo/redo or A/B header controls missing");
+    require(!undo->isEnabled() && !redo->isEnabled(), "fresh editor enabled undo/redo");
+
+    processor.setCurrentProgram(1);
+    EditorTestAccess::tick(editor);
+    require(undo->isEnabled(), "undoButton did not enable after preset recall");
+    require(editor.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0)),
+            "Cmd+Z shortcut was not handled");
+    require(redo->isEnabled() && std::abs(yin->getValue()) < 1.0e-4, "Cmd+Z did not undo");
+    require(editor.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)),
+            "Shift+Cmd+Z shortcut was not handled");
+    require(yin->getValue() > 0.5, "Shift+Cmd+Z did not redo");
+
+    require(ab->onClick != nullptr && abCopy->onClick != nullptr, "A/B controls have no click handlers");
+    ab->onClick();
+    require(ab->getToggleState() && processor.isSlotBActive(), "abToggle did not switch to slot B");
+    require(abCopy->getTooltip().contains("slot B"), "abCopy tooltip did not follow slot B");
+    abCopy->onClick();
+
+    // 60 steady idle ticks must produce zero repaints on header controls.
+    std::vector<InvalidationRecorder*> recorders;
+    for (juce::Component* c : { static_cast<juce::Component*>(undo), static_cast<juce::Component*>(redo),
+                                static_cast<juce::Component*>(ab), static_cast<juce::Component*>(abCopy) }) {
+        auto rec = std::make_unique<InvalidationRecorder>();
+        recorders.push_back(rec.get());
+        c->setCachedComponentImage(rec.release());
+    }
+    // setCachedComponentImage() itself schedules a repaint; clear it before sampling idle ticks.
+    for (auto* rec : recorders)
+        rec->reset();
+    for (int tick = 0; tick < 60; ++tick)
+        EditorTestAccess::tick(editor);
+    for (auto* rec : recorders)
+        require(!rec->all && rec->areas.empty(), "header control repainted while idle");
+    for (juce::Component* c : { static_cast<juce::Component*>(undo), static_cast<juce::Component*>(redo),
+                                static_cast<juce::Component*>(ab), static_cast<juce::Component*>(abCopy) })
+        c->setCachedComponentImage(nullptr);
+}
+
+void testEditorSizePersistsAcrossReopen() {
+    YinYengAudioProcessor processor;
+    {
+        YinYengAudioProcessorEditor editor(processor);
+        editor.setSize(1040, 680);
+    }
+    YinYengAudioProcessorEditor reopened(processor);
+    require(reopened.getWidth() == 1040 && reopened.getHeight() == 680,
+            "reopened editor did not restore saved window size");
+}
+
+void testAlertWindowAndTextEditorUseDarkTheme() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto& lf = dynamic_cast<YinYengLookAndFeel&>(editor.getLookAndFeel());
+    const auto& palette = lf.getPalette();
+    require(lf.findColour(juce::AlertWindow::backgroundColourId) == palette.panel, "AlertWindow bg mismatch");
+    require(lf.findColour(juce::AlertWindow::textColourId) == palette.text, "AlertWindow text mismatch");
+    require(lf.findColour(juce::TextEditor::backgroundColourId) == palette.surfaceWell, "TextEditor bg mismatch");
+    require(lf.findColour(juce::TextEditor::textColourId) == palette.text, "TextEditor text mismatch");
+    require(lf.getAlertWindowTitleFont().getTypefaceName() == lf.captionFont(16.0f, true).getTypefaceName(),
+            "AlertWindow title font is not bundled Barlow");
+}
+
+void testMeterClickClearsClipAndHasTooltip() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* meter = dynamic_cast<YinYengMeter*>(findByIdRecursive(editor, "outputMeter"));
+    require(meter != nullptr && meter->getTooltip().isNotEmpty(), "outputMeter tooltip missing");
+    meter->setLevel(1.0f);
+    require(meter->isClipping() && meter->getHold() > 0.5f, "meter did not register clip and peak hold");
+    meter->setLevel(0.0f);
+    meter->clearPeakAndClip();
+    require(!meter->isClipping() && meter->getHold() < 0.85f, "clearPeakAndClip did not clear clip/hold");
+}
+
+void testAltClickResetsRotarySlider() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* mix = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "mix"));
+    require(mix != nullptr, "mix slider missing");
+    mix->setValue(0.25, juce::sendNotificationSync);
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    const juce::MouseEvent altClick(source, mix->getLocalBounds().getCentre().toFloat(),
+                                    juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier),
+                                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, mix, mix,
+                                    juce::Time::getCurrentTime(), mix->getLocalBounds().getCentre().toFloat(),
+                                    juce::Time::getCurrentTime(), 1, false);
+    mix->mouseDown(altClick);
+    require(std::abs(mix->getValue() - 1.0) < 1.0e-4, "Alt-click did not reset mix to default 1.0");
+}
 }
 
 int main() {
+#ifdef _WIN32
+    _putenv_s("YINYENG_USER_PRESET_DIR", "none");
+#else
+    setenv("YINYENG_USER_PRESET_DIR", "none", 1);
+#endif
     juce::ScopedJuceInitialiser_GUI initialiseGui;
     testEditorExposesEveryRequiredControlAtAllSizes();
     testAutoGainKeepsItsCaptionAtAllSizes();
@@ -1465,6 +1666,14 @@ int main() {
     testSavingAfterFactoryPresetReclaimsOnSameProgramRestore();
     testSliderTextFormattingAndParsing();
     testBottomStripCharacterTogglesAreCentredBetweenDividers();
+    testHeaderButtonsMeetMinimumClickTarget();
+    testMeterScaleLabelsNeverCrowdAtAnySize();
+    testPresetStepInitAndModifiedIndicator();
+    testUndoRedoAndABControlsAndIdleQuietness();
+    testEditorSizePersistsAcrossReopen();
+    testAlertWindowAndTextEditorUseDarkTheme();
+    testMeterClickClearsClipAndHasTooltip();
+    testAltClickResetsRotarySlider();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

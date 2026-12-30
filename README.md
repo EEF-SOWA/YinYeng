@@ -24,7 +24,7 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 - 3단계 오버샘플링을 지원하는 안티에일리어싱(ADAA) 드라이브
 - Auto Gain으로 처리된 출력 레벨을 입력 레벨에 자동으로 맞춥니다.
 - 중앙 밸런스 게이지와 클립 홀드 지원 피크 미터
-- 24개의 팩토리 프리셋과 세션에 저장되는 사용자 프리셋
+- 24개의 팩토리 프리셋, 디스크에 저장·삭제되는 전역 사용자 프리셋, A/B 비교 및 Undo/Redo
 - 단일 다크 테마의 미니멀 에디터
 
 ## 지원 포맷 및 요구 사항
@@ -49,6 +49,8 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 | BYPASS | On/off | 레이턴시 보정 바이패스 |
 | PUNISH (逆鱗) | On/off | 하모닉 스테이지를 12 dB 더 강하게 드라이브하고 추가된 컬러를 되감음 |
 | QUALITY | Eco, Normal, High | 오버샘플링 단계. 모든 단계가 동일한 레이턴시 보고: 48 kHz 기준 51샘플 |
+
+헤더에서는 프리셋 `‹ / ›` 이동, `Default (Init)`, 수정 표시 점, 전역 `.yypreset` 사용자 프리셋 저장·덮어쓰기·삭제(`~/Library/Application Support/EON Audio/YinYeng/Presets` 사용), `A/B` 비교·복사, `Undo/Redo`(`Cmd+Z` / `Shift+Cmd+Z` / `Ctrl+Y`)를 제공합니다. 노브는 `Alt+클릭`으로 기본값 초기화, 우클릭 메뉴(`Reset to Default`, `Enter Value...`, `Copy Value`, `Paste Value`)를 지원하며 창 크기는 세션 상태에 저장됩니다. 미터 클릭 시 피크/클립 홀드가 초기화되고, DAW에는 `YIN`/`YANG`/`MIX`가 `%`, `INPUT`/`OUTPUT`이 `dB` 형식으로 표시됩니다.
 
 ## 빌드 및 테스트
 
@@ -75,14 +77,16 @@ ctest --test-dir build --output-on-failure
 
 ## 검증
 
-2026-12-27 로컬 arm64 Release 빌드 기준 확인:
+2026-12-30 로컬 arm64 Release 빌드(`build-v018`, `build-rust`) 기준 확인:
 
-- CTest: 에디터 레이아웃 컨트랙트 포함 14개 중 14개 통과 (기본 빌드). `-DYINYENG_DSP_RUST=ON` 빌드는 Rust 패리티 테스트가 추가되어 15개 중 15개 통과
-- `pluginval` strictness 10: VST3 및 AU 통과
-- `auval`: AU 통과
+- CTest: `build-v018` 14개 중 14개 통과(19.82s), `-DYINYENG_DSP_RUST=ON`(`build-rust`) 15개 중 15개 통과(24.63s)
+- `tools/ui-golden.sh build-v018`: 7개 중 7개 통과(`differing=0`)
+- `codesign --verify --deep --strict`: VST3 및 AU ad-hoc 서명 통과 (`~/Library/Audio/Plug-Ins/` 설치본과 SHA256 일치)
+- `pluginval` strictness 10: VST3 및 AU 통과 (AU는 `!!! WARNING: Current program is -1... Is this correct?` 출력)
+- `auval -v aufx Yy01 Eons`: `AU VALIDATION SUCCEEDED.`
+- `linecheck` 및 `linecheck --ui`: VST3·설치된 AU 모두 `LINECHECK PASSED (0 failed, 0 not verified)` (레이턴시 51샘플, 오디오 스레드 할당 0회, 24/24 프로그램 정상, VST3 UI `820x560 resizable`, AU UI `820x560 fixed`)
 
-이전 설치본이 실수로 테스트되지 않도록 AU 검사는 임시 서브타입으로 등록한 번들 사본에서 실행했습니다.
-이 빌드에 대한 DAW 로딩 및 청취 테스트는 포함되지 않았습니다.
+실제 DAW 로드 및 프로젝트 저장·재오픈, Developer ID 서명·공증, Windows DAW 테스트, 청취, hover/focus/clip 인터랙션 스크린샷은 포함되지 않습니다.
 일자별 엔지니어링 기록은 [`TEST_REPORT.md`](TEST_REPORT.md)와 [`docs/validation/`](docs/validation/)에 있습니다.
 
 ## Rust 포팅 (진행 중)

@@ -30,6 +30,25 @@ juce::Font minchoFont(const juce::Typeface::Ptr& face, float size) {
     return juce::Font(juce::FontOptions(face).withHeight(size).withAscentOverride(0.88f).withDescentOverride(0.12f));
 }
 
+// Capsule edge: 0 = standalone, 1 = left end, 2 = middle, 3 = right end.
+juce::Rectangle<float> capsuleBounds(juce::Rectangle<int> localBounds, int edge) noexcept {
+    auto b = localBounds.toFloat().reduced(0.0f, 1.0f);
+    if (edge == 0 || edge == 1)
+        b.removeFromLeft(1.0f);
+    if (edge == 0 || edge == 3)
+        b.removeFromRight(1.0f);
+    return b;
+}
+
+juce::Path capsulePath(juce::Rectangle<float> bounds, float radius, int edge) {
+    const auto roundLeft = (edge == 0 || edge == 1);
+    const auto roundRight = (edge == 0 || edge == 3);
+    juce::Path path;
+    path.addRoundedRectangle(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
+                             radius, radius, roundLeft, roundRight, roundLeft, roundRight);
+    return path;
+}
+
 constexpr int kMacroTickCount = 21;
 constexpr float kDefaultRotaryStart = juce::MathConstants<float>::pi * 1.25f;
 constexpr float kDefaultRotaryEnd   = juce::MathConstants<float>::pi * 2.75f;
@@ -118,6 +137,16 @@ void YinYengLookAndFeel::applyPalette() {
     setColour(juce::ToggleButton::textColourId, palette.text);
     setColour(juce::TextButton::buttonColourId, palette.control);
     setColour(juce::TextButton::textColourOffId, palette.text);
+    setColour(juce::AlertWindow::backgroundColourId, palette.panel);
+    setColour(juce::AlertWindow::textColourId, palette.text);
+    setColour(juce::AlertWindow::outlineColourId, palette.giltRule);
+    setColour(juce::TextEditor::backgroundColourId, palette.surfaceWell);
+    setColour(juce::TextEditor::textColourId, palette.text);
+    setColour(juce::TextEditor::outlineColourId, palette.hairlineStrong);
+    setColour(juce::TextEditor::focusedOutlineColourId, palette.yin);
+    setColour(juce::TextEditor::highlightColourId, palette.yin.withAlpha(0.35f));
+    setColour(juce::TextEditor::highlightedTextColourId, palette.text);
+    setColour(juce::CaretComponent::caretColourId, palette.text);
 }
 
 void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
@@ -425,42 +454,51 @@ void YinYengLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton&
 
 void YinYengLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool,
                                       int, int, int, int, juce::ComboBox& box) {
-    const auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
+    const auto edge = static_cast<int>(box.getProperties().getWithDefault("capsuleEdge", 0));
+    const auto bounds = capsuleBounds({ 0, 0, width, height }, edge);
     const auto hovered = box.isMouseOver(true);
+    const auto fillPath = capsulePath(bounds, radiusMedium, edge);
     if (box.isEnabled())
         g.setGradientFill(juce::ColourGradient(hovered ? palette.controlHover : palette.controlTop,
                                                bounds.getTopLeft(), palette.control, bounds.getBottomLeft(), false));
     else
         g.setColour(palette.panel);
-    g.fillRoundedRectangle(bounds, radiusMedium);
+    g.fillPath(fillPath);
     g.setColour(hovered ? palette.hairlineStrong : palette.hairline);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), radiusMedium, 1.0f);
+    g.strokePath(capsulePath(bounds.reduced(0.5f), radiusMedium, edge), juce::PathStrokeType(1.0f));
     if (box.hasKeyboardFocus(false)) {
         g.setColour(palette.text);
-        g.drawRoundedRectangle(bounds.reduced(2.0f), radiusMedium, 1.5f);
+        g.strokePath(capsulePath(bounds.reduced(2.0f), radiusMedium, edge), juce::PathStrokeType(1.5f));
+    }
+
+    if (static_cast<bool>(box.getProperties().getWithDefault("presetModified", false))) {
+        g.setColour(palette.yang);
+        g.fillEllipse(juce::Rectangle<float>(4.5f, 4.5f).withCentre({ bounds.getRight() - 22.0f, bounds.getCentreY() }));
     }
 
     juce::Path arrow;
-    const auto cx = bounds.getRight() - 14.0f;
+    const auto cx = bounds.getRight() - 12.0f;
     const auto cy = bounds.getCentreY();
-    arrow.startNewSubPath(cx - 3.8f, cy - 1.8f);
-    arrow.lineTo(cx, cy + 2.2f);
-    arrow.lineTo(cx + 3.8f, cy - 1.8f);
+    arrow.startNewSubPath(cx - 3.6f, cy - 1.8f);
+    arrow.lineTo(cx, cy + 2.0f);
+    arrow.lineTo(cx + 3.6f, cy - 1.8f);
     g.setColour(palette.textMuted);
     g.strokePath(arrow, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void YinYengLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
-    label.setBounds(12, 0, box.getWidth() - 32, box.getHeight());
+    const auto modified = static_cast<bool>(box.getProperties().getWithDefault("presetModified", false));
+    label.setBounds(10, 0, juce::jmax(1, box.getWidth() - (modified ? 38 : 26)), box.getHeight());
     label.setFont(captionFont(metrics->body, true));
     label.setJustificationType(juce::Justification::centredLeft);
 }
 
 void YinYengLookAndFeel::drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label& label) {
-    // JUCE draws this at the box origin, which would misalign it with a selected item.
-    juce::Graphics::ScopedSaveState state(g);
-    g.setOrigin(label.getPosition());
-    juce::LookAndFeel_V4::drawComboBoxTextWhenNothingSelected(g, box, label);
+    // Draw at the label origin with muted text so placeholder contrast stays >= 4.5:1.
+    g.setColour(palette.textMuted);
+    g.setFont(label.getFont());
+    g.drawFittedText(box.getTextWhenNothingSelected(), label.getBounds(),
+                     label.getJustificationType(), 1);
 }
 
 juce::Slider::SliderLayout YinYengLookAndFeel::getSliderLayout(juce::Slider& slider) {
@@ -497,7 +535,9 @@ juce::Font YinYengLookAndFeel::getLabelFont(juce::Label& label) {
 
 void YinYengLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour&,
                                               bool highlighted, bool down) {
-    const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    const auto edge = static_cast<int>(button.getProperties().getWithDefault("capsuleEdge", 0));
+    const auto bounds = capsuleBounds(button.getLocalBounds(), edge);
+    const auto path = capsulePath(bounds, radiusMedium, edge);
     if (button.isEnabled()) {
         const auto top = down ? palette.control : (highlighted ? palette.controlHover : palette.controlTop);
         const auto bottom = down ? palette.panel : palette.control;
@@ -505,13 +545,91 @@ void YinYengLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b
     } else {
         g.setColour(palette.panel);
     }
-    g.fillRoundedRectangle(bounds, radiusMedium);
+    g.fillPath(path);
     g.setColour(highlighted && button.isEnabled() ? palette.hairlineStrong : palette.hairline);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), radiusMedium, 1.0f);
+    g.strokePath(capsulePath(bounds.reduced(0.5f), radiusMedium, edge), juce::PathStrokeType(1.0f));
     if (button.hasKeyboardFocus(false)) {
         g.setColour(palette.text);
-        g.drawRoundedRectangle(bounds.reduced(2.0f), radiusMedium, 1.5f);
+        g.strokePath(capsulePath(bounds.reduced(2.0f), radiusMedium, edge), juce::PathStrokeType(1.5f));
     }
+}
+
+void YinYengLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
+                                        bool highlighted, bool down) {
+    const auto role = button.getProperties().getWithDefault("iconRole", "").toString();
+    const auto bounds = button.getLocalBounds().toFloat();
+    const auto centre = bounds.getCentre();
+    const auto enabled = button.isEnabled();
+    const auto ink = palette.text.withAlpha(enabled ? (highlighted || down ? 1.0f : 0.90f) : 0.30f);
+
+    if (role == "prev" || role == "next") {
+        juce::Path chevron;
+        const auto dx = role == "prev" ? 2.4f : -2.4f;
+        chevron.startNewSubPath(centre.x + dx, centre.y - 4.4f);
+        chevron.lineTo(centre.x - dx, centre.y);
+        chevron.lineTo(centre.x + dx, centre.y + 4.4f);
+        g.setColour(ink);
+        g.strokePath(chevron, juce::PathStrokeType(1.5f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+        return;
+    }
+    if (role == "undo" || role == "redo") {
+        const auto sign = role == "undo" ? 1.0f : -1.0f;
+        juce::Path arrow;
+        // Curved return arc + arrowhead, mirrored cleanly for redo.
+        arrow.startNewSubPath(centre.x + sign * 5.0f, centre.y + 3.8f);
+        arrow.cubicTo(centre.x + sign * 5.0f, centre.y - 3.6f,
+                      centre.x - sign * 1.5f, centre.y - 3.8f,
+                      centre.x - sign * 5.2f, centre.y - 0.8f);
+        juce::Path head;
+        head.startNewSubPath(centre.x - sign * 5.4f, centre.y - 4.8f);
+        head.lineTo(centre.x - sign * 5.5f, centre.y - 0.6f);
+        head.lineTo(centre.x - sign * 1.4f, centre.y - 0.4f);
+        g.setColour(ink);
+        g.strokePath(arrow, juce::PathStrokeType(1.45f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath(head, juce::PathStrokeType(1.45f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+        return;
+    }
+    if (role == "ab") {
+        const auto isB = button.getToggleState();
+        const auto font = captionFont(metrics->button, true);
+        g.setFont(font);
+        const auto inner = bounds.reduced(5.0f, 3.0f);
+        const auto halfW = inner.getWidth() * 0.42f;
+        const auto aBox = juce::Rectangle<float>(inner.getX(), inner.getY(), halfW, inner.getHeight());
+        const auto bBox = juce::Rectangle<float>(inner.getRight() - halfW, inner.getY(), halfW, inner.getHeight());
+        g.setColour(palette.textMuted.withAlpha(0.45f));
+        g.drawText("/", inner, juce::Justification::centred, false);
+        g.setColour(isB ? palette.textMuted.withAlpha(0.45f) : palette.text);
+        g.drawText("A", aBox, juce::Justification::centred, false);
+        g.setColour(isB ? palette.text : palette.textMuted.withAlpha(0.45f));
+        g.drawText("B", bBox, juce::Justification::centred, false);
+        const auto activeBox = isB ? bBox : aBox;
+        const auto underlineY = juce::jmin(inner.getBottom() - 4.0f,
+                                           inner.getCentreY() + font.getDescent() + 3.0f);
+        g.setColour(isB ? palette.yang : palette.activeNeutral);
+        g.fillRoundedRectangle(activeBox.getCentreX() - 4.5f, underlineY, 9.0f, 2.0f, 1.0f);
+        return;
+    }
+    if (role == "abCopy") {
+        juce::Path icon;
+        // Origin tick + rightward transfer arrow.
+        icon.startNewSubPath(centre.x - 5.2f, centre.y - 3.6f);
+        icon.lineTo(centre.x - 5.2f, centre.y + 3.6f);
+        icon.startNewSubPath(centre.x - 3.2f, centre.y);
+        icon.lineTo(centre.x + 5.2f, centre.y);
+        icon.startNewSubPath(centre.x + 2.0f, centre.y - 3.2f);
+        icon.lineTo(centre.x + 5.2f, centre.y);
+        icon.lineTo(centre.x + 2.0f, centre.y + 3.2f);
+        g.setColour(enabled ? (highlighted || down ? palette.text : palette.textMuted) : palette.textMuted.withAlpha(0.30f));
+        g.strokePath(icon, juce::PathStrokeType(1.45f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+        return;
+    }
+
+    g.setFont(getTextButtonFont(button, button.getHeight()));
+    g.setColour(enabled ? (button.getToggleState() ? findColour(juce::TextButton::textColourOnId)
+                                                   : findColour(juce::TextButton::textColourOffId))
+                        : palette.textMuted.withAlpha(0.45f));
+    g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(2, 0), juce::Justification::centred, 1);
 }
 
 juce::Font YinYengLookAndFeel::getTextButtonFont(juce::TextButton&, int) {
@@ -529,6 +647,18 @@ void YinYengLookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juc
     g.setColour(findColour(juce::PopupMenu::headerTextColourId));
     g.drawFittedText(sectionName, area.getX() + 12, area.getY(), area.getWidth() - 16,
                      static_cast<int>(static_cast<float>(area.getHeight()) * 0.8f), juce::Justification::bottomLeft, 1);
+}
+
+juce::Font YinYengLookAndFeel::getAlertWindowTitleFont() {
+    return captionFont(metrics->title, true);
+}
+
+juce::Font YinYengLookAndFeel::getAlertWindowMessageFont() {
+    return captionFont(metrics->body, false);
+}
+
+juce::Font YinYengLookAndFeel::getAlertWindowFont() {
+    return captionFont(metrics->body, false);
 }
 
 void YinYengLookAndFeel::drawCornerResizer(juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging) {

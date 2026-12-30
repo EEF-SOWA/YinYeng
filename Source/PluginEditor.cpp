@@ -26,11 +26,61 @@ bool sameParams(const HarmonicPreview::Params& a, const HarmonicPreview::Params&
 }
 } // namespace
 
+void YinYengAudioProcessorEditor::RotarySlider::mouseDown(const juce::MouseEvent& event) {
+    const auto applyWithGesture = [](RotarySlider& slider, double newValue) {
+        if (slider.onGestureBegin != nullptr)
+            slider.onGestureBegin();
+        if (slider.parameter != nullptr)
+            slider.parameter->beginChangeGesture();
+        slider.setValue(newValue, juce::sendNotificationSync);
+        if (slider.parameter != nullptr)
+            slider.parameter->endChangeGesture();
+        if (slider.onGestureEnd != nullptr)
+            slider.onGestureEnd();
+    };
+    if (isEnabled()) {
+        if (event.mods.isAltDown() && !event.mods.isPopupMenu() && isDoubleClickReturnEnabled()) {
+            applyWithGesture(*this, getDoubleClickReturnValue());
+            return;
+        }
+        if (event.mods.isPopupMenu()) {
+            const auto clipboard = juce::SystemClipboard::getTextFromClipboard();
+            const auto hasDigit = clipboard.containsAnyOf("0123456789");
+            juce::PopupMenu menu;
+            menu.addItem(1, "Reset to Default", isDoubleClickReturnEnabled());
+            menu.addItem(2, "Enter Value...");
+            menu.addSeparator();
+            menu.addItem(3, "Copy Value");
+            menu.addItem(4, "Paste Value", hasDigit);
+            const auto safeSelf = juce::Component::SafePointer<RotarySlider>(this);
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
+                               [safeSelf, clipboard, applyWithGesture](int result) {
+                                   if (safeSelf == nullptr)
+                                       return;
+                                   if (result == 1)
+                                       applyWithGesture(*safeSelf, safeSelf->getDoubleClickReturnValue());
+                                   else if (result == 2) {
+                                       if (auto* box = sliderTextBox(*safeSelf))
+                                           box->showEditor();
+                                   } else if (result == 3) {
+                                       juce::SystemClipboard::copyTextToClipboard(
+                                           safeSelf->getTextFromValue(safeSelf->getValue()));
+                                   } else if (result == 4) {
+                                       applyWithGesture(*safeSelf, safeSelf->getValueFromText(clipboard));
+                                   }
+                               });
+            return;
+        }
+    }
+    juce::Slider::mouseDown(event);
+}
+
 //==============================================================================
 YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& p)
     : juce::AudioProcessorEditor(&p), processor(p),
-      presetBrowserController(p, *this, presetBrowser, savePreset) {
+      presetBrowserController(p, *this, presetBrowser, savePreset, presetPrev, presetNext) {
     setOpaque(true);
+    setWantsKeyboardFocus(true);
     setLookAndFeel(&lookAndFeel);
     tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 520);
 
@@ -43,13 +93,17 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     lastLinkedYinValue = -1.0;
     syncLinkedYang();
     refreshMatchReadout();
+    syncHeaderActionStates();
     connectCallbacks();
     presetBrowserController.refreshSelection();
 
+    const auto savedSize = processor.getSavedEditorSize();
     setResizable(true, true);
-    setResizeLimits(820, 560, 1180, 760);
+    setResizeLimits(YinYengAudioProcessor::kMinEditorWidth, YinYengAudioProcessor::kMinEditorHeight,
+                    YinYengAudioProcessor::kMaxEditorWidth, YinYengAudioProcessor::kMaxEditorHeight);
     getConstrainer()->setFixedAspectRatio(0.0);
-    setSize(820, 560);
+    setSize(savedSize.x, savedSize.y);
+    persistEditorSize = true;
     startTimerHz(30);
 }
 
@@ -91,19 +145,69 @@ void YinYengAudioProcessorEditor::configureControls() {
     quality.setWantsKeyboardFocus(true);
     addAndMakeVisible(quality);
 
+    presetPrev.setComponentID("presetPrev");
+    presetPrev.setTitle("Previous preset");
+    presetPrev.setTooltip("Step to the previous factory or user preset.");
+    presetPrev.getProperties().set("capsuleEdge", 1);
+    presetPrev.getProperties().set("iconRole", "prev");
+    presetPrev.setWantsKeyboardFocus(true);
+    addAndMakeVisible(presetPrev);
+
     presetBrowser.setComponentID("presetBrowser");
     presetBrowser.setTitle("Preset browser");
     presetBrowser.setTooltip("Factory presets grouped by source, plus your saved user presets under USER.");
+    presetBrowser.getProperties().set("capsuleEdge", 2);
     presetBrowser.setWantsKeyboardFocus(true);
     presetBrowser.setTextWhenNothingSelected("SELECT PRESET");
     addAndMakeVisible(presetBrowser);
     presetBrowserController.initialise();
 
+    presetNext.setComponentID("presetNext");
+    presetNext.setTitle("Next preset");
+    presetNext.setTooltip("Step to the next factory or user preset.");
+    presetNext.getProperties().set("capsuleEdge", 3);
+    presetNext.getProperties().set("iconRole", "next");
+    presetNext.setWantsKeyboardFocus(true);
+    addAndMakeVisible(presetNext);
+
     savePreset.setComponentID("savePreset");
     savePreset.setTitle("Save user preset");
-    savePreset.setTooltip("Store the current settings as a user preset. Saved presets appear under USER and travel with the session.");
+    savePreset.setTooltip("Store the current settings as a user preset. Saved presets are stored on disk and travel with the session.");
     savePreset.setWantsKeyboardFocus(true);
     addAndMakeVisible(savePreset);
+
+    undoButton.setComponentID("undoButton");
+    undoButton.setTitle("Undo");
+    undoButton.setTooltip("Undo the last parameter or preset change (Cmd+Z / Ctrl+Z).");
+    undoButton.getProperties().set("capsuleEdge", 1);
+    undoButton.getProperties().set("iconRole", "undo");
+    undoButton.setWantsKeyboardFocus(true);
+    addAndMakeVisible(undoButton);
+
+    redoButton.setComponentID("redoButton");
+    redoButton.setTitle("Redo");
+    redoButton.setTooltip("Redo the last undone change (Shift+Cmd+Z / Ctrl+Y).");
+    redoButton.getProperties().set("capsuleEdge", 3);
+    redoButton.getProperties().set("iconRole", "redo");
+    redoButton.setWantsKeyboardFocus(true);
+    addAndMakeVisible(redoButton);
+
+    abToggle.setComponentID("abToggle");
+    abToggle.setTitle("A/B compare");
+    abToggle.setTooltip("Switch between comparison slots A and B (host bypass is unaffected).");
+    abToggle.getProperties().set("capsuleEdge", 1);
+    abToggle.getProperties().set("iconRole", "ab");
+    abToggle.setClickingTogglesState(false);
+    abToggle.setWantsKeyboardFocus(true);
+    addAndMakeVisible(abToggle);
+
+    abCopy.setComponentID("abCopy");
+    abCopy.setTitle("Copy A/B slot");
+    abCopy.setTooltip("Copy slot A settings to slot B.");
+    abCopy.getProperties().set("capsuleEdge", 3);
+    abCopy.getProperties().set("iconRole", "abCopy");
+    abCopy.setWantsKeyboardFocus(true);
+    addAndMakeVisible(abCopy);
 
     autoGain.setComponentID(yinyeng::params::kAutoGain);
     autoGain.setTitle("Auto gain compensation");
@@ -151,11 +255,13 @@ void YinYengAudioProcessorEditor::configureReadouts() {
     inputMeter.setComponentID("inputMeter");
     inputMeter.setTitle("Input level meter");
     inputMeter.setName("Input level meter");
+    inputMeter.setTooltip("Input peak level meter (-60 to +12 dBFS). Click to clear peak hold and clip indicator.");
     addAndMakeVisible(inputMeter);
 
     outputMeter.setComponentID("outputMeter");
     outputMeter.setTitle("Output level meter");
     outputMeter.setName("Output level meter");
+    outputMeter.setTooltip("Output peak level meter (-60 to +12 dBFS). Click to clear peak hold and clip indicator.");
     addAndMakeVisible(outputMeter);
 
     const std::pair<juce::Label*, const char*> levelReadouts[] = { { &inputReadout, "inputReadout" },
@@ -181,7 +287,9 @@ void YinYengAudioProcessorEditor::configureReadouts() {
 void YinYengAudioProcessorEditor::configureFocusOrder() {
     // Tab follows the signal path, then the header.
     juce::Component* const focusOrder[] = { &yinMacro, &yangMacro, &linkKnob, &inputTrim, &mix, &outputTrim, &punish,
-                                            &analogFinish, &autoGain, &quality, &presetBrowser, &savePreset, &bypass };
+                                            &analogFinish, &autoGain, &quality, &presetPrev, &presetBrowser,
+                                            &presetNext, &savePreset, &undoButton, &redoButton, &abToggle, &abCopy,
+                                            &bypass };
     int focusIndex = 0;
     for (auto* control : focusOrder)
         control->setExplicitFocusOrder(++focusIndex);
@@ -194,6 +302,22 @@ void YinYengAudioProcessorEditor::bindParameters() {
     inputAttachment  = std::make_unique<SliderAttachment>(state, yinyeng::params::kInput, inputTrim);
     mixAttachment    = std::make_unique<SliderAttachment>(state, yinyeng::params::kMix, mix);
     outputAttachment = std::make_unique<SliderAttachment>(state, yinyeng::params::kOutput, outputTrim);
+    const std::pair<RotarySlider*, const char*> rotaryParams[] = {
+        { &yinMacro, yinyeng::params::kYin }, { &yangMacro, yinyeng::params::kYang },
+        { &inputTrim, yinyeng::params::kInput }, { &mix, yinyeng::params::kMix },
+        { &outputTrim, yinyeng::params::kOutput }
+    };
+    for (const auto& [slider, id] : rotaryParams) {
+        slider->parameter = state.getParameter(id);
+        slider->onGestureBegin = [this] { processor.beginUndoGesture(); };
+        slider->onGestureEnd = [this] {
+            processor.endUndoGesture();
+            syncHeaderActionStates();
+            presetBrowserController.refreshSelection();
+        };
+        slider->onDragStart = slider->onGestureBegin;
+        slider->onDragEnd = slider->onGestureEnd;
+    }
     // Seed from the restored value so opening above 0 dB and lowering it still repaints the caption.
     tapeCaptionShown = outputTrim.getValue() > 0.05;
     qualityAttachment = std::make_unique<ComboBoxAttachment>(state, yinyeng::params::kQuality, quality);
@@ -253,6 +377,67 @@ void YinYengAudioProcessorEditor::configureValueFormatting() {
 
 void YinYengAudioProcessorEditor::connectCallbacks() {
     presetBrowserController.connect();
+    abToggle.onClick = [this] {
+        processor.toggleABSlot();
+        syncHeaderActionStates();
+        presetBrowserController.refreshSelection();
+    };
+    abCopy.onClick = [this] {
+        processor.copyActiveSlotToOther();
+        syncHeaderActionStates();
+    };
+    undoButton.onClick = [this] {
+        processor.performUndo();
+        syncHeaderActionStates();
+        presetBrowserController.refreshSelection();
+    };
+    redoButton.onClick = [this] {
+        processor.performRedo();
+        syncHeaderActionStates();
+        presetBrowserController.refreshSelection();
+    };
+}
+
+bool YinYengAudioProcessorEditor::keyPressed(const juce::KeyPress& key) {
+    const auto mods = key.getModifiers();
+    const auto cmd = mods.isCommandDown() || mods.isCtrlDown();
+    if (cmd && (key.getKeyCode() == 'z' || key.getKeyCode() == 'Z')) {
+        if (mods.isShiftDown())
+            processor.performRedo();
+        else
+            processor.performUndo();
+        syncHeaderActionStates();
+        presetBrowserController.refreshSelection();
+        return true;
+    }
+    if (cmd && !mods.isShiftDown() && (key.getKeyCode() == 'y' || key.getKeyCode() == 'Y')) {
+        processor.performRedo();
+        syncHeaderActionStates();
+        presetBrowserController.refreshSelection();
+        return true;
+    }
+    return false;
+}
+
+void YinYengAudioProcessorEditor::syncHeaderActionStates() {
+    const auto undoInt = processor.canUndo() ? 1 : 0;
+    if (undoInt != lastCanUndo) {
+        lastCanUndo = undoInt;
+        undoButton.setEnabled(undoInt == 1);
+    }
+    const auto redoInt = processor.canRedo() ? 1 : 0;
+    if (redoInt != lastCanRedo) {
+        lastCanRedo = redoInt;
+        redoButton.setEnabled(redoInt == 1);
+    }
+    const auto slotBInt = processor.isSlotBActive() ? 1 : 0;
+    if (slotBInt != lastSlotB) {
+        lastSlotB = slotBInt;
+        abToggle.setToggleState(slotBInt == 1, juce::dontSendNotification);
+        abToggle.repaint();
+        abCopy.setTooltip(slotBInt == 1 ? "Copy slot B settings to slot A."
+                                        : "Copy slot A settings to slot B.");
+    }
 }
 
 void YinYengAudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& componentId,
@@ -322,6 +507,10 @@ void YinYengAudioProcessorEditor::refreshMacroState() {
             repaint(layout.yinTitleArea);
         if (!layout.yangTitleArea.isEmpty())
             repaint(layout.yangTitleArea);
+        if (!layout.yinFootArea.isEmpty())
+            repaint(layout.yinFootArea);
+        if (!layout.yangFootArea.isEmpty())
+            repaint(layout.yangFootArea);
     }
 }
 
@@ -449,6 +638,7 @@ void YinYengAudioProcessorEditor::timerCallback() {
                                     juce::dontSendNotification);
     }
     presetBrowserController.refreshSelection();
+    syncHeaderActionStates();
     syncLinkedYang();
     refreshOutputTapeCaption();
     refreshMatchReadout();
@@ -458,6 +648,8 @@ void YinYengAudioProcessorEditor::timerCallback() {
 void YinYengAudioProcessorEditor::resized() {
     const auto* previous = layout.hasContent() ? layout.metrics : nullptr;
     layout = EditorLayout::compute(getLocalBounds());
+    if (persistEditorSize)
+        processor.setSavedEditorSize(getWidth(), getHeight());
     const auto& m = *layout.metrics;
     if (previous != layout.metrics) {
         lookAndFeel.setMetrics(m);
@@ -482,8 +674,14 @@ void YinYengAudioProcessorEditor::resized() {
     deltaReadout.setBounds(layout.deltaReadout);
 
     quality.setBounds(layout.quality);
+    presetPrev.setBounds(layout.presetPrev);
     presetBrowser.setBounds(layout.presetBrowser);
+    presetNext.setBounds(layout.presetNext);
     savePreset.setBounds(layout.savePreset);
+    undoButton.setBounds(layout.undoButton);
+    redoButton.setBounds(layout.redoButton);
+    abToggle.setBounds(layout.abToggle);
+    abCopy.setBounds(layout.abCopy);
     bypass.setBounds(layout.bypass);
 
     inputTrim.setBounds(layout.trims[0]);

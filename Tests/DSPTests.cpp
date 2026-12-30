@@ -1725,6 +1725,78 @@ void testAnalogFinishToggleAppliesLiveAfterAudioStarted() {
             "analog finish toggle via Parameters diverged from setAnalogFinish");
 }
 
+void testAnalogFinishToggleIsClickFreeAndBlockSizeInvariant() {
+    constexpr float sampleRateHz = 48000.0f;
+    constexpr std::size_t seg = 2048;
+    constexpr std::size_t total = seg * 3;
+    const auto renderWithChunk = [&](std::size_t chunkSize, bool toggle, bool silent) {
+        yinyeng::Processor processor;
+        processor.prepare(sampleRateHz, std::max<std::size_t>(chunkSize, 512));
+        yinyeng::Parameters params;
+        params.yin = 0.85f;
+        params.yang = 0.75f;
+        params.mix = 1.0f;
+        params.autoGain = false;
+        params.analogFinish = false;
+        processor.setParameters(params);
+
+        std::vector<float> left(total, 0.0f), right(total, 0.0f);
+        if (!silent) {
+            for (std::size_t i = 0; i < total; ++i) {
+                const auto t = static_cast<float>(i) / sampleRateHz;
+                left[i] = 0.25f * (std::sin(2.0f * static_cast<float>(M_PI) * 1000.0f * t)
+                                   + std::sin(2.0f * static_cast<float>(M_PI) * 4000.0f * t));
+                right[i] = left[i];
+            }
+        }
+        std::size_t pos = 0;
+        while (pos < total) {
+            if (toggle && pos == seg) {
+                params.analogFinish = true;
+                processor.setParameters(params);
+            } else if (toggle && pos == seg * 2) {
+                params.analogFinish = false;
+                processor.setParameters(params);
+            }
+            auto nextEdge = pos < seg ? seg : (pos < seg * 2 ? seg * 2 : total);
+            const auto n = std::min(chunkSize, nextEdge - pos);
+            processor.processStereo(left.data() + pos, right.data() + pos, n);
+            pos += n;
+        }
+        return left;
+    };
+
+    const auto baseline = renderWithChunk(512, false, false);
+    const auto toggled512 = renderWithChunk(512, true, false);
+    const auto toggled64 = renderWithChunk(64, true, false);
+    const auto toggled1 = renderWithChunk(1, true, false);
+
+    float maxDelta = 0.0f;
+    for (std::size_t i = 0; i < total; ++i) {
+        require(std::isfinite(toggled512[i]), "analog finish toggle produced non-finite output");
+        maxDelta = std::max(maxDelta, std::abs(toggled512[i] - toggled64[i]));
+        maxDelta = std::max(maxDelta, std::abs(toggled512[i] - toggled1[i]));
+    }
+    require(maxDelta < 1.0e-5f, "analog finish toggle was not block-size invariant");
+
+    // Compare sample-to-sample step jump at both toggle edges against the continuous baseline.
+    float baselineMaxStep = 0.0f;
+    float toggleMaxStep = 0.0f;
+    for (const std::size_t edge : { seg, seg * 2 }) {
+        for (std::size_t i = edge; i < edge + 8; ++i) {
+            baselineMaxStep = std::max(baselineMaxStep, std::abs(baseline[i] - baseline[i - 1]));
+            toggleMaxStep = std::max(toggleMaxStep, std::abs(toggled512[i] - toggled512[i - 1]));
+        }
+    }
+    require(toggleMaxStep <= baselineMaxStep * 1.15f + 1.0e-4f,
+            "analog finish toggle introduced a step click");
+
+    // Digital silence stays exact zero across both transitions.
+    const auto silentOut = renderWithChunk(64, true, true);
+    for (float sample : silentOut)
+        require(sample == 0.0f, "analog finish toggle broke exact digital silence");
+}
+
 // Renders the two channels with independent amplitudes so a level difference
 // between left and right can be exercised without the mono helper's two
 // identical channels.
@@ -2633,6 +2705,7 @@ int main() {
     testYangKneeFollowsTheProgram();
     testYangKneeRampKeepsAdaaSmooth();
     testAnalogFinishToggleAppliesLiveAfterAudioStarted();
+    testAnalogFinishToggleIsClickFreeAndBlockSizeInvariant();
     testHarmonicGrowthIsBoundedAtHighLevel();
     testHarmonicDensityTracksInputLevel();
     testOddDensityKeepsRisingPastTheOldClamp();

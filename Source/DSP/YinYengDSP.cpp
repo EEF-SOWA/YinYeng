@@ -367,6 +367,7 @@ void Processor::setParameters(const Parameters& newParameters) {
         }
         outputGainSmoother.setTarget(outputGainTarget, smoothingSamples);
         punishSmoother.setTarget(parameters.punish ? kPunishGain : 1.0f, smoothingSamples);
+        analogFinishSmoother.setTarget(parameters.analogFinish ? 1.0f : 0.0f, smoothingSamples);
     }
 }
 
@@ -374,10 +375,17 @@ void Processor::skipSilence(std::size_t numSamples) noexcept {
     if (!smoothersInitialized)
         initializeSmoothers();
     for (auto* smoother : { &yinSmoother, &yangSmoother, &inputGainSmoother,
-                           &mixSmoother, &outputGainSmoother, &punishSmoother }) {
+                           &mixSmoother, &outputGainSmoother, &punishSmoother,
+                           &analogFinishSmoother }) {
         const auto count = std::min(numSamples, smoother->remaining);
         for (std::size_t i = 0; i < count; ++i)
             smoother->next();
+    }
+    if (analogFinishSmoother.settled() && analogFinishSmoother.current == 0.0f) {
+        for (auto& state : shapingStates) {
+            state.finishActive = false;
+            state.finishLowpass = 0.0f;
+        }
     }
     for (auto& engine : harmonicEngines) {
         engine.skipDrift(numSamples);
@@ -400,6 +408,9 @@ void Processor::initializeSmoothers() noexcept {
     outputGainTarget = dbToGain(cachedOutputDb);
     outputGainSmoother.setCurrentAndTarget(outputGainTarget);
     punishSmoother.setCurrentAndTarget(parameters.punish ? kPunishGain : 1.0f);
+    analogFinishSmoother.setCurrentAndTarget(parameters.analogFinish ? 1.0f : 0.0f);
+    for (auto& state : shapingStates)
+        state.finishActive = parameters.analogFinish;
     smoothersInitialized = true;
     analogFinish = parameters.analogFinish;
 }
@@ -414,7 +425,8 @@ Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {
         inputGainSmoother.next(),
         mixSmoother.next(),
         outputGainSmoother.next(),
-        punishSmoother.next()
+        punishSmoother.next(),
+        analogFinishSmoother.next()
     };
 }
 
@@ -492,7 +504,11 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
             * std::clamp((bassShare - kBassShareNone) * kInvBassShareSpan, 0.0f, 1.0f);
         residual += bassBoost * (shaping.residualLow - shaping.residualSub);
 
-        if (analogFinish) [[unlikely]] {
+        if (smoothed.analogFinishMix > 0.0f) [[unlikely]] {
+            if (!shaping.finishActive) {
+                shaping.finishLowpass = residual;
+                shaping.finishActive = true;
+            }
             const auto cutoffMix = std::min(shaping.slowEnvelope * 2.5f, 1.0f);
             const auto dampingCoefficient = finishOpenCoefficient
                 * fastExp(finishCutoffLogRatio * cutoffMix);
@@ -504,7 +520,12 @@ inline YINYENG_DSP_FORCE_INLINE Processor::ShapedSample Processor::shapeChannel(
             rng = rng * 1664525u + 1013904223u;
             damped += (static_cast<float>(rng >> 8) * (1.0f / 8388608.0f) - 1.0f)
                     * finishNoiseAmplitude * noiseGate;
-            residual = damped;
+            residual = smoothed.analogFinishMix < 1.0f
+                ? residual + smoothed.analogFinishMix * (damped - residual)
+                : damped;
+        } else if (shaping.finishActive) [[unlikely]] {
+            shaping.finishActive = false;
+            shaping.finishLowpass = 0.0f;
         }
 
         shaping.plateLowpass = residual + plateLowpassCoefficient * (shaping.plateLowpass - residual);
@@ -631,8 +652,13 @@ inline YINYENG_DSP_FORCE_INLINE void Processor::shapeStereo(float inputL, float 
                                            vdup_n_f32(1.0f));
     resV = vfma_f32(resV, vmul_n_f32(bassNormV, kLowResidualBoost), vsub_f32(rlV, rsV));
 
-    if (analogFinish) [[unlikely]] {
+    if (smoothed.analogFinishMix > 0.0f) [[unlikely]] {
+        const auto finishMix = smoothed.analogFinishMix;
         auto applyFinish = [&](float r, ShapingState& st) noexcept {
+            if (!st.finishActive) {
+                st.finishLowpass = r;
+                st.finishActive = true;
+            }
             const auto cutoffMix = std::min(st.slowEnvelope * 2.5f, 1.0f);
             const auto dampingCoefficient = finishOpenCoefficient * fastExp(finishCutoffLogRatio * cutoffMix);
             st.finishLowpass = dampingCoefficient * st.finishLowpass + (1.0f - dampingCoefficient) * r;
@@ -641,11 +667,16 @@ inline YINYENG_DSP_FORCE_INLINE void Processor::shapeStereo(float inputL, float 
             st.noiseState = st.noiseState * 1664525u + 1013904223u;
             damped += (static_cast<float>(st.noiseState >> 8) * (1.0f / 8388608.0f) - 1.0f)
                     * finishNoiseAmplitude * noiseGate;
-            return damped;
+            return finishMix < 1.0f ? r + finishMix * (damped - r) : damped;
         };
         const float afArr[2] = { applyFinish(vget_lane_f32(resV, 0), stL),
                                  applyFinish(vget_lane_f32(resV, 1), stR) };
         resV = vld1_f32(afArr);
+    } else if (stL.finishActive || stR.finishActive) [[unlikely]] {
+        stL.finishActive = false;
+        stL.finishLowpass = 0.0f;
+        stR.finishActive = false;
+        stR.finishLowpass = 0.0f;
     }
 
     const float plArr[2] = { stL.plateLowpass, stR.plateLowpass };
@@ -965,7 +996,8 @@ void Processor::processStereo(float* left, float* right, std::size_t numSamples)
     const auto mono = left == right;
     const auto settled = smoothersInitialized && yinSmoother.settled() && yangSmoother.settled()
         && inputGainSmoother.settled() && mixSmoother.settled()
-        && outputGainSmoother.settled() && punishSmoother.settled();
+        && outputGainSmoother.settled() && punishSmoother.settled()
+        && analogFinishSmoother.settled();
 
     if (settled) [[likely]] {
         const auto smoothed = nextSmoothedParameters();

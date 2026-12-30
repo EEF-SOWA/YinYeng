@@ -6,7 +6,19 @@
 YinYengMeter::YinYengMeter(bool isOutput) {
     // The output flag is kept for the constructor contract; both meters share the neutral fill.
     juce::ignoreUnused(isOutput);
-    setInterceptsMouseClicks(false, false);
+    setInterceptsMouseClicks(true, false);
+}
+
+void YinYengMeter::clearPeakAndClip() noexcept {
+    if (clipFrames == 0 && juce::exactlyEqual(hold, level))
+        return;
+    hold = level;
+    clipFrames = 0;
+    repaint();
+}
+
+void YinYengMeter::mouseDown(const juce::MouseEvent&) {
+    clearPeakAndClip();
 }
 
 void YinYengMeter::setLevel(float linearPeak) noexcept {

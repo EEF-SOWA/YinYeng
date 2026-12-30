@@ -26,7 +26,7 @@ See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed
 - Antialiased (ADAA) drive with three oversampling tiers
 - Auto Gain matches the processed level to the input
 - Centre balance gauge and peak meters with clip hold
-- 24 factory presets, plus user presets saved with the session
+- 24 factory presets, disk-backed global user presets with delete, A/B compare, and Undo/Redo
 - Minimal single dark-theme editor
 
 ## Formats and requirements
@@ -52,6 +52,8 @@ See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed
 | BYPASS | On/off | Latency-aligned bypass |
 | PUNISH (逆鱗) | On/off | Drives the harmonic stage 12 dB harder and trims the added color back |
 | QUALITY | Eco, Normal, High | Oversampling tier. All tiers report the same latency: 51 samples at 48 kHz |
+
+The header provides `‹ / ›` preset stepping, `Default (Init)`, a modified indicator dot, disk-backed `.yypreset` user presets (save, overwrite, and delete under `~/Library/Application Support/EON Audio/YinYeng/Presets`), `A/B` compare/copy, and `Undo/Redo` (`Cmd+Z` / `Shift+Cmd+Z` / `Ctrl+Y`). Rotary knobs support `Alt+click` reset and a right-click menu (`Reset to Default`, `Enter Value...`, `Copy Value`, `Paste Value`), the editor remembers its window size in state, clicking a meter clears peak/clip hold, and host readouts format `YIN`/`YANG`/`MIX` as `%` and `INPUT`/`OUTPUT` as `dB`.
 
 ## Build and test
 
@@ -84,17 +86,19 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the signal flow and module layout.
 
 ## Validation
 
-Checked on 2026-12-27 with a local arm64 Release build:
+Checked on 2026-12-30 with local arm64 Release builds (`build-v018`, `build-rust`):
 
-- CTest: 14 of 14 tests in the default build, including the editor layout contract; with `-DYINYENG_DSP_RUST=ON` the Rust parity test is added and all 15 of 15 pass
-- `pluginval` strictness 10: VST3 and AU
-- `auval`: AU
+- CTest: `build-v018` 14 of 14 passed (19.82s); `-DYINYENG_DSP_RUST=ON` (`build-rust`) 15 of 15 passed (24.63s)
+- `tools/ui-golden.sh build-v018`: 7 of 7 passed (`differing=0`)
+- `codesign --verify --deep --strict`: ad-hoc signed VST3 and AU passed (SHA256 matches copies installed in `~/Library/Audio/Plug-Ins/`)
+- `pluginval` strictness 10: VST3 and AU passed (AU emits `!!! WARNING: Current program is -1... Is this correct?`)
+- `auval -v aufx Yy01 Eons`: `AU VALIDATION SUCCEEDED.`
+- `linecheck` and `linecheck --ui`: VST3 and installed AU both returned `LINECHECK PASSED (0 failed, 0 not verified)` (51-sample latency, 0 audio-thread allocations, 24/24 programs finite, VST3 UI `820x560 resizable`, AU UI `820x560 fixed`)
 
-The AU checks ran on a copy of the bundle registered under a temporary subtype,
-so that an older installed build was not tested by mistake.
-Loading in a DAW and listening to this build were not part of these checks.
-Dated engineering notes are in [`TEST_REPORT.md`](TEST_REPORT.md) and
-[`docs/validation/`](docs/validation/).
+Real DAW loading and project save/reopen, Developer ID signing/notarization,
+Windows DAW testing, human listening, and interactive hover/focus/clip visual
+states were not part of these checks. Dated engineering notes are in
+[`TEST_REPORT.md`](TEST_REPORT.md) and [`docs/validation/`](docs/validation/).
 
 ## Rust port (in progress)
 

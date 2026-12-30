@@ -27,22 +27,31 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         const auto rowY = layout.headerArea.getY() + m.captionHeight + space4;
         layout.headerRuleY = layout.headerArea.getBottom() + space8;
         layout.wordmarkArea = layout.headerArea.withHeight(m.controlHeight).withY(rowY).withWidth(m.wordmarkWidth);
-        layout.sealArea = { layout.wordmarkArea.getRight() - sealWidth - space8,
+        layout.sealArea = { layout.wordmarkArea.getRight() - sealWidth - space4,
                             rowY + (m.controlHeight - sealHeight) / 2, sealWidth, sealHeight };
 
         auto controls = layout.headerArea.withHeight(m.controlHeight).withY(rowY);
-        controls.removeFromLeft(m.wordmarkWidth + space12);
-        layout.bypass = controls.removeFromRight(bypassWidth);
-        controls.removeFromRight(space12);
-        layout.savePreset = controls.removeFromRight(saveWidth);
-        controls.removeFromRight(space8);
-        layout.quality = controls.removeFromLeft(qualityWidth);
-        controls.removeFromLeft(space12);
+        controls.removeFromLeft(m.wordmarkWidth + m.headerGap);
+        layout.quality = controls.removeFromLeft(m.qualityWidth);
+        controls.removeFromLeft(m.headerGap);
+
+        layout.bypass = controls.removeFromRight(m.bypassWidth);
+        controls.removeFromRight(m.headerGap);
+        layout.abCopy = controls.removeFromRight(m.iconButtonWidth);
+        layout.abToggle = controls.removeFromRight(m.abWidth);
+        controls.removeFromRight(m.headerGap);
+        layout.redoButton = controls.removeFromRight(m.iconButtonWidth);
+        layout.undoButton = controls.removeFromRight(m.iconButtonWidth);
+        controls.removeFromRight(m.headerGap);
+        layout.savePreset = controls.removeFromRight(m.saveWidth);
+        controls.removeFromRight(m.headerGap);
+        layout.presetNext = controls.removeFromRight(m.iconButtonWidth);
+        layout.presetPrev = controls.removeFromLeft(m.iconButtonWidth);
         layout.presetBrowser = controls;
         layout.captions.push_back({ "QUALITY", { layout.quality.getX(), layout.quality.getY() - m.captionHeight - space4,
                                                  layout.quality.getWidth(), m.captionHeight }, m.caption, false });
-        layout.captions.push_back({ "PRESET", { layout.presetBrowser.getX(), layout.presetBrowser.getY() - m.captionHeight - space4,
-                                                layout.presetBrowser.getWidth(), m.captionHeight }, m.caption, false });
+        layout.captions.push_back({ "PRESET", { layout.presetPrev.getX(), layout.presetBrowser.getY() - m.captionHeight - space4,
+                                                layout.presetNext.getRight() - layout.presetPrev.getX(), m.captionHeight }, m.caption, false });
     }
 
     {
@@ -131,7 +140,7 @@ EditorLayout EditorLayout::compute(juce::Rectangle<int> localBounds) {
         layout.matchDividerX = matchBay.getX() - space16;
         layout.autoGain = { matchBay.getX(), controlRowY, autoGainWidth, m.controlHeight };
         layout.compensationReadout = { layout.autoGain.getRight() + space8, controlRowY, wellWidth, m.controlHeight };
-        layout.captions.push_back({ "MATCH", { layout.compensationReadout.getX(), controlRowY - m.captionHeight - space4,
+        layout.captions.push_back({ "MATCH", { layout.compensationReadout.getX(), trimCaptionRow.getY(),
                                                layout.compensationReadout.getWidth(), m.captionHeight }, m.caption, true });
         strip.removeFromRight(space16);
 

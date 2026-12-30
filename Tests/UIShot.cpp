@@ -3,6 +3,7 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include <array>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 
@@ -45,6 +46,11 @@ bool renderShot(juce::AudioProcessor& processor, const juce::File& directory,
 } // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    _putenv_s("YINYENG_USER_PRESET_DIR", "none");
+#else
+    setenv("YINYENG_USER_PRESET_DIR", "none", 1);
+#endif
     juce::ScopedJuceInitialiser_GUI initialiseGui;
     const auto directory = argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[1])
                                     : juce::File::getCurrentWorkingDirectory();

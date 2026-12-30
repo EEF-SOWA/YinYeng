@@ -59,8 +59,14 @@ struct EditorLayout {
     juce::Rectangle<int> deltaReadout;
 
     juce::Rectangle<int> quality;
+    juce::Rectangle<int> presetPrev;
     juce::Rectangle<int> presetBrowser;
+    juce::Rectangle<int> presetNext;
     juce::Rectangle<int> savePreset;
+    juce::Rectangle<int> undoButton;
+    juce::Rectangle<int> redoButton;
+    juce::Rectangle<int> abToggle;
+    juce::Rectangle<int> abCopy;
     juce::Rectangle<int> bypass;
 
     juce::Rectangle<int> punish;

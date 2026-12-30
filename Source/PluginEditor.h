@@ -8,6 +8,7 @@
 #include "UI/Meter.h"
 #include "UI/PresetBrowser.h"
 
+#include <functional>
 #include <memory>
 
 struct EditorTestAccess;
@@ -20,8 +21,17 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
+    class RotarySlider final : public juce::Slider {
+    public:
+        void mouseDown(const juce::MouseEvent&) override;
+        juce::RangedAudioParameter* parameter = nullptr;
+        std::function<void()> onGestureBegin;
+        std::function<void()> onGestureEnd;
+    };
+
     friend struct EditorTestAccess;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
@@ -40,6 +50,7 @@ private:
     void refreshPreview();
     void refreshMacroState();
     void refreshMatchReadout();
+    void syncHeaderActionStates();
     juce::String balanceText() const;
     void repaintBalance();
     void refreshOutputTapeCaption();
@@ -50,15 +61,21 @@ private:
     YinYengLookAndFeel lookAndFeel;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
-    juce::Slider yinMacro;
-    juce::Slider yangMacro;
-    juce::Slider inputTrim;
-    juce::Slider mix;
-    juce::Slider outputTrim;
+    RotarySlider yinMacro;
+    RotarySlider yangMacro;
+    RotarySlider inputTrim;
+    RotarySlider mix;
+    RotarySlider outputTrim;
     juce::ComboBox quality;
     juce::ToggleButton analogFinish;
+    juce::TextButton presetPrev;
     juce::ComboBox presetBrowser;
+    juce::TextButton presetNext;
     juce::TextButton savePreset { "SAVE" };
+    juce::TextButton undoButton;
+    juce::TextButton redoButton;
+    juce::TextButton abToggle;
+    juce::TextButton abCopy;
     yinyeng::ui::PresetBrowser presetBrowserController;
     juce::ToggleButton autoGain { "AUTO GAIN" };
     juce::ToggleButton bypass { "BYPASS" };
@@ -83,6 +100,9 @@ private:
     int lastMatchAutoGain = -1;
     int lastMacroLinked = -1;
     int lastMacroDimmed = -1;
+    int lastCanUndo = -1;
+    int lastCanRedo = -1;
+    int lastSlotB = -1;
     double lastLinkedYinValue = -1.0;
 
     std::unique_ptr<SliderAttachment> yinAttachment;
@@ -101,6 +121,7 @@ private:
     HarmonicPreview::Snapshot previewSnapshot;
     HarmonicPreview::Params previewParams;
     bool previewValid = false;
+    bool persistEditorSize = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessorEditor)
 };

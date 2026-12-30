@@ -60,6 +60,8 @@ public:
     void setAnalogFinish(bool enable) noexcept {
         analogFinish = enable;
         parameters.analogFinish = enable;
+        if (smoothersInitialized)
+            analogFinishSmoother.setTarget(enable ? 1.0f : 0.0f, smoothingSamples);
     }
 
     // Test hook: gates the wave-2b flux injection so its contribution can
@@ -80,6 +82,8 @@ public:
             shapingStates[channel].slowEnvelope = other.shapingStates[channel].slowEnvelope;
             shapingStates[channel].lowEnvelope = other.shapingStates[channel].lowEnvelope;
             shapingStates[channel].fluxDcBlock = other.shapingStates[channel].fluxDcBlock;
+            shapingStates[channel].finishLowpass = other.shapingStates[channel].finishLowpass;
+            shapingStates[channel].finishActive = other.shapingStates[channel].finishActive;
         }
         sagEnvelope = other.sagEnvelope;
         tapeEnvelope = other.tapeEnvelope;
@@ -114,6 +118,7 @@ private:
         float mix = 1.0f;
         float outputGain = 1.0f;
         float punishGain = 1.0f;
+        float analogFinishMix = 0.0f;
     };
 
     struct ShapedSample {
@@ -175,6 +180,7 @@ private:
         // and a fixed-seed noise generator. Exact zeros keep digital silence
         // bit-silent even with the finish enabled.
         float finishLowpass = 0.0f;
+        bool finishActive = false;
         // Post-tape HF damping lowpass per branch, so dry and wet keep separate paths into the mix.
         float tapeDryLowpass = 0.0f;
         float tapeWetLowpass = 0.0f;
@@ -258,6 +264,7 @@ private:
     LinearSmoother mixSmoother;
     LinearSmoother outputGainSmoother;
     LinearSmoother punishSmoother;
+    LinearSmoother analogFinishSmoother;
 };
 
 } // namespace yinyeng

@@ -1750,10 +1750,154 @@ void testSaveUserPresetClearsFactoryPresetApplied() {
     require(!processor.isFactoryPresetApplied(),
             "saving a user preset left factoryPresetApplied set");
 }
+
+void testHostParameterFormattingAndParsing() {
+    YinYengAudioProcessor processor;
+    auto& yin = parameterWithId(processor, "yin");
+    auto& input = parameterWithId(processor, "input");
+    auto& output = parameterWithId(processor, "output");
+    require(yin.getText(0.62f, 0) == "62 %", "yin host text formatting mismatch");
+    require(std::abs(yin.getValueForText("62 %") - 0.62f) < 1.0e-4f, "yin host text parsing mismatch");
+    require(input.getLabel().isEmpty() && output.getLabel().isEmpty(),
+            "trim parameters should not duplicate dB label");
+    require(input.getText(input.convertTo0to1(3.5f), 0) == "+3.5 dB", "input host text mismatch");
+    require(output.getText(output.convertTo0to1(-0.001f), 0) == "0.0 dB", "near-zero output showed sign");
+    require(output.getText(output.convertTo0to1(-0.04f), 0) == "0.0 dB", "rounding boundary -0.04 dB showed -0.0");
+    require(std::abs(input.convertFrom0to1(input.getValueForText("-6.5 dB")) - (-6.5f)) < 1.0e-2f,
+            "input host text parsing mismatch");
+    require(std::abs(input.convertFrom0to1(input.getValueForText("+99")) - 24.0f) < 1.0e-2f,
+            "input host text clamp mismatch");
+}
+
+void testUndoRedoTransactionsAndStateClear() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    YinYengAudioProcessor processor;
+    require(!processor.canUndo() && !processor.canRedo(), "fresh processor has undo history");
+    processor.setCurrentProgram(1);
+    const auto bodyYin = parameterWithId(processor, "yin").convertFrom0to1(parameterWithId(processor, "yin").getValue());
+    require(bodyYin > 0.5f && processor.canUndo(), "preset recall did not record an undo transaction");
+    processor.performUndo();
+    const auto undoneYin = parameterWithId(processor, "yin").convertFrom0to1(parameterWithId(processor, "yin").getValue());
+    require(std::abs(undoneYin) < 1.0e-4f && processor.canRedo(), "undo did not revert preset recall");
+    processor.performRedo();
+    const auto redoneYin = parameterWithId(processor, "yin").convertFrom0to1(parameterWithId(processor, "yin").getValue());
+    require(std::abs(redoneYin - bodyYin) < 1.0e-4f, "redo did not re-apply preset recall");
+
+    // Undoing an A/B switch restores both parameters and the active slot indicator.
+    processor.toggleABSlot();
+    require(processor.isSlotBActive(), "setup: toggleABSlot did not switch to B");
+    processor.performUndo();
+    require(!processor.isSlotBActive(), "undo of A/B switch did not restore slot A");
+
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    require(!processor.canUndo() && !processor.canRedo(), "state restore did not clear undo history");
+}
+
+void testABCompareToggleCopyAndStateRoundTrip() {
+    YinYengAudioProcessor processor;
+    setParameter(processor, "yin", 0.72f);
+    setParameter(processor, "yang", 0.14f);
+    setParameter(processor, "bypass", 1.0f);
+    require(!processor.isSlotBActive(), "processor did not start on slot A");
+
+    // First toggle copies A -> B so B never jumps to defaults unexpectedly.
+    processor.toggleABSlot();
+    require(processor.isSlotBActive(), "toggleABSlot did not enter slot B");
+    require(std::abs(parameterWithId(processor, "yin").convertFrom0to1(parameterWithId(processor, "yin").getValue()) - 0.72f) < 1.0e-3f,
+            "first switch to slot B did not seed from slot A");
+
+    setParameter(processor, "yin", 0.21f);
+    setParameter(processor, "bypass", 0.0f);
+    processor.toggleABSlot();
+    require(!processor.isSlotBActive(), "second toggleABSlot did not return to slot A");
+    require(std::abs(parameterWithId(processor, "yin").convertFrom0to1(parameterWithId(processor, "yin").getValue()) - 0.72f) < 1.0e-3f,
+            "slot A did not restore its Yin value");
+    require(parameterWithId(processor, "bypass").getValue() < 0.5f, "A/B toggle overwrote host bypass");
+
+    juce::MemoryBlock data;
+    processor.getStateInformation(data);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(data.getData(), static_cast<int>(data.getSize()));
+    restored.toggleABSlot();
+    require(restored.isSlotBActive(), "restored state did not switch to slot B");
+    require(std::abs(parameterWithId(restored, "yin").convertFrom0to1(parameterWithId(restored, "yin").getValue()) - 0.21f) < 1.0e-3f,
+            "restored slot B lost its saved Yin value");
+
+    restored.copyActiveSlotToOther();
+    restored.toggleABSlot();
+    require(std::abs(parameterWithId(restored, "yin").convertFrom0to1(parameterWithId(restored, "yin").getValue()) - 0.21f) < 1.0e-3f,
+            "copyActiveSlotToOther did not overwrite slot A");
+}
+
+void testEditorSizePersistsAndClampsInState() {
+    YinYengAudioProcessor processor;
+    processor.setSavedEditorSize(1040, 680);
+    require(processor.getSavedEditorSize() == juce::Point<int>(1040, 680), "saved editor size mismatch");
+    processor.setSavedEditorSize(5000, 100);
+    require(processor.getSavedEditorSize() == juce::Point<int>(YinYengAudioProcessor::kMaxEditorWidth,
+                                                               YinYengAudioProcessor::kMinEditorHeight),
+            "saved editor size did not clamp");
+
+    processor.setSavedEditorSize(990, 650);
+    juce::MemoryBlock data;
+    processor.getStateInformation(data);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(data.getData(), static_cast<int>(data.getSize()));
+    require(restored.getSavedEditorSize() == juce::Point<int>(990, 650), "editor size did not persist across state");
+}
+
+void testDiskUserPresetsPersistAcrossInstancesAndDeleteSafely() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-test-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    {
+        YinYengAudioProcessor first;
+        first.setUserPresetDirectory(tempDir);
+        setParameter(first, "yin", 0.55f);
+        first.saveUserPreset("Vox/Warm..1");
+        setParameter(first, "yin", 0.15f);
+        first.saveUserPreset("vox/warm..1");
+
+        // Second fresh instance reads both case-distinct presets from disk without session state.
+        YinYengAudioProcessor second;
+        second.setUserPresetDirectory(tempDir);
+        const auto names = second.listUserPresets();
+        require(names.contains("Vox/Warm..1") && names.contains("vox/warm..1"),
+                "disk presets did not survive case/path sanitization across instances");
+        require(second.loadUserPreset("Vox/Warm..1"), "could not load disk preset");
+        require(std::abs(parameterWithId(second, "yin").convertFrom0to1(parameterWithId(second, "yin").getValue()) - 0.55f) < 1.0e-3f,
+                "disk preset recalled wrong Yin value");
+
+        require(second.deleteUserPreset("Vox/Warm..1"), "deleteUserPreset failed");
+        require(!second.listUserPresets().contains("Vox/Warm..1"), "deleted preset still listed");
+        require(second.listUserPresets().contains("vox/warm..1"), "deleting one case removed the other");
+    }
+    tempDir.deleteRecursively();
+}
+
+void testResetParametersToDefaultPreservesBypass() {
+    YinYengAudioProcessor processor;
+    setParameter(processor, "yin", 0.8f);
+    setParameter(processor, "yang", 0.6f);
+    setParameter(processor, "bypass", 1.0f);
+    processor.setCurrentProgram(3);
+    processor.resetParametersToDefault();
+    require(!processor.isFactoryPresetApplied(), "reset left factoryPresetApplied set");
+    require(std::abs(parameterWithId(processor, "yin").getValue()) < 1.0e-4f, "reset did not zero yin");
+    require(std::abs(parameterWithId(processor, "yang").getValue()) < 1.0e-4f, "reset did not zero yang");
+    require(parameterWithId(processor, "bypass").getValue() >= 0.5f, "reset cleared host bypass");
+}
 }
 
 
 int main() {
+#ifdef _WIN32
+    _putenv_s("YINYENG_USER_PRESET_DIR", "none");
+#else
+    setenv("YINYENG_USER_PRESET_DIR", "none", 1);
+#endif
     testExactPublicHostParameterIds();
     testNativeHostBypassUsesPublicBypassParameter();
     testForeignStateIsRejected();
@@ -1800,6 +1944,12 @@ int main() {
     testUserPresetListGenerationBumpsOnSaveAndRestore();
     testEmptyUserPresetNamesAreRejectedInSaveAndRestore();
     testSaveUserPresetClearsFactoryPresetApplied();
+    testHostParameterFormattingAndParsing();
+    testUndoRedoTransactionsAndStateClear();
+    testABCompareToggleCopyAndStateRoundTrip();
+    testEditorSizePersistsAndClampsInState();
+    testDiskUserPresetsPersistAcrossInstancesAndDeleteSafely();
+    testResetParametersToDefaultPreservesBypass();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;
 }

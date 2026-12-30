@@ -96,18 +96,46 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
 
+    static constexpr int kMinEditorWidth = 820;
+    static constexpr int kMinEditorHeight = 560;
+    static constexpr int kMaxEditorWidth = 1180;
+    static constexpr int kMaxEditorHeight = 760;
+
+    // Declared before APVTS so parameters release their UndoManager listener before it dies.
+    mutable juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState parameters;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    struct ParameterSnapshot {
+        std::array<float, yinyeng::params::kAll.size()> values {};
+        bool valid = false;
+    };
+
+    juce::UndoManager& getUndoManager() noexcept { return undoManager; }
+    bool canUndo() const noexcept;
+    bool canRedo() const noexcept;
+    void performUndo();
+    void performRedo();
+    void beginUndoGesture();
+    void endUndoGesture();
+    bool isSlotBActive() const noexcept { return activeABSlot.load(std::memory_order_relaxed) == 1; }
+    void toggleABSlot();
+    void copyActiveSlotToOther();
+    juce::Point<int> getSavedEditorSize() const noexcept;
+    void setSavedEditorSize(int width, int height) noexcept;
+    void resetParametersToDefault();
+    static juce::File defaultUserPresetDirectory();
+    void setUserPresetDirectory(juce::File directory);
     float getInputPeak() const noexcept { return inputPeak.load(std::memory_order_relaxed); }
     float getOutputPeak() const noexcept { return outputPeak.load(std::memory_order_relaxed); }
     float getAutoGainCompensationDb() const noexcept { return autoGainCompensationDb.load(std::memory_order_relaxed); }
     std::uint32_t getFactoryPresetGeneration() const noexcept { return factoryPresetGeneration.load(std::memory_order_acquire); }
     // False until a factory preset is actually applied; the browser then shows no factory entry.
     bool isFactoryPresetApplied() const noexcept { return factoryPresetApplied.load(std::memory_order_relaxed); }
-    // Bumped whenever the user preset list may have changed (save, state restore).
+    // Bumped whenever the user preset list may have changed (save, delete, state restore).
     std::uint32_t getUserPresetListGeneration() const noexcept { return userPresetListGeneration.load(std::memory_order_relaxed); }
     void saveUserPreset(const juce::String& name);
     bool loadUserPreset(const juce::String& name);
+    bool deleteUserPreset(const juce::String& name);
     juce::StringArray listUserPresets() const;
 
 private:
@@ -182,6 +210,9 @@ private:
                       int numSamples, int channels) noexcept;
     void applyPreset(const yinyeng::presets::FactoryPreset& preset);
     void setParameterValue(juce::StringRef id, float value);
+    void applySnapshot(const ParameterSnapshot& snapshot, int slot);
+    void applyOrRecordSnapshot(const ParameterSnapshot& after, int afterSlot);
+    void flushPendingUndoClear() const;
     // Polls pendingPresetGeneration so the audio thread never posts to the message queue.
     void timerCallback() override;
     void flushPendingPresetNotifications();
@@ -189,6 +220,8 @@ private:
     static int qualityIndex(float value) noexcept;
     static std::pair<float, float> crossfadeGains(float fraction) noexcept;
     yinyeng::Parameters currentParameters() const;
+
+    ParameterSnapshot captureParameterSnapshot() const;
 
     // Cached parameter pointers avoid APVTS string-hash lookups on every processBlock.
     juce::RangedAudioParameter* yinParam = nullptr;
@@ -231,6 +264,11 @@ private:
     std::atomic<int> currentProgram { 0 };
     std::atomic<std::uint64_t> pendingPresetGeneration { 0 };
     std::uint64_t syncedPresetGeneration = 0; // message thread only
+    std::atomic<std::uint64_t> pendingUndoClearGeneration { 0 };
+    mutable std::uint64_t syncedUndoClearGeneration = 0; // message thread only
+    ParameterSnapshot pendingUndoBefore {};
+    int pendingUndoSlot = 0;
+    bool undoGestureActive = false;
     float bypassDryMix = 0.0f;
     float bypassMixStep = 1.0f;
     float meterDecay = 0.0f;
@@ -240,7 +278,12 @@ private:
     std::atomic<bool> factoryPresetApplied { false };
     std::atomic<std::uint32_t> factoryPresetGeneration { 0 };
     std::atomic<std::uint32_t> userPresetListGeneration { 0 };
-    // Guards the PRESETS subtree; take it before any APVTS call with its own lock, never on the audio thread.
+    std::atomic<int> activeABSlot { 0 };
+    std::atomic<int> savedEditorWidth { kMinEditorWidth };
+    std::atomic<int> savedEditorHeight { kMinEditorHeight };
+    std::array<ParameterSnapshot, 2> abSnapshots {};
+    juce::File userPresetDirectory { defaultUserPresetDirectory() };
+    // Guards PRESETS, abSnapshots and userPresetDirectory; take before APVTS locks, never on the audio thread.
     mutable juce::CriticalSection presetStateLock;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(YinYengAudioProcessor)
 };

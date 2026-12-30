@@ -3,13 +3,17 @@
 #include <JuceHeader.h>
 
 // Slim vertical level meter with a slow-falling peak marker.
-class YinYengMeter final : public juce::Component {
+class YinYengMeter final : public juce::Component,
+                           public juce::SettableTooltipClient {
 public:
     explicit YinYengMeter(bool isOutput);
     void setLevel(float linearPeak) noexcept;
+    void clearPeakAndClip() noexcept;
     static float yForDb(float db, int height) noexcept;
     bool isClipping() const noexcept { return clipFrames > 0; }
+    float getHold() const noexcept { return hold; }
     void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
 
 private:
     static constexpr int cells = 30;
