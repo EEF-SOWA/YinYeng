@@ -31,6 +31,7 @@ bool sameParams(const HarmonicPreview::Params& a, const HarmonicPreview::Params&
 YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& p)
     : juce::AudioProcessorEditor(&p), processor(p),
       presetBrowserController(p, *this, presetBrowser, savePreset) {
+    setOpaque(true);
     setLookAndFeel(&lookAndFeel);
     tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 520);
 
@@ -40,7 +41,10 @@ YinYengAudioProcessorEditor::YinYengAudioProcessorEditor(YinYengAudioProcessor& 
     bindParameters();
     configureValueFormatting();
     // setTextBoxStyle() recreates the macro value Labels after bindParameters() ran its refresh.
-    refreshMacroState();
+    lastMacroLinked = -1;
+    lastMacroDimmed = -1;
+    lastLinkedYinValue = -1.0;
+    syncLinkedYang();
     refreshMatchReadout();
     connectCallbacks();
     presetBrowserController.refreshSelection();
@@ -207,7 +211,13 @@ void YinYengAudioProcessorEditor::bindParameters() {
     // The waveform, balance emblem and MATCH well live in the editor's own paint(),
     // so every attached parameter invalidates them when drag, automation or recall moves it.
     yinMacro.onValueChange = [this] { syncLinkedYang(); refreshPreview(); };
-    for (auto* slider : { &yangMacro, &inputTrim, &mix })
+    yangMacro.onValueChange = [this] {
+        // Host automation or recall on YANG calls updateText(); restore YIN's text while linked.
+        lastLinkedYinValue = -1.0;
+        syncLinkedYang();
+        refreshPreview();
+    };
+    for (auto* slider : { &inputTrim, &mix })
         slider->onValueChange = [this] { refreshPreview(); };
     outputTrim.onValueChange = [this] {
         refreshOutputTapeCaption();
@@ -298,6 +308,12 @@ void YinYengAudioProcessorEditor::refreshMacroState() {
     // Value boxes stay visible and clickable at rest; linked YANG and BYPASSED dim them like their dials.
     const auto linked = linkKnob.getToggleState();
     const auto dimmed = bypass.getToggleState();
+    const auto linkedInt = linked ? 1 : 0;
+    const auto dimmedInt = dimmed ? 1 : 0;
+    if (linkedInt == lastMacroLinked && dimmedInt == lastMacroDimmed)
+        return;
+    lastMacroLinked = linkedInt;
+    lastMacroDimmed = dimmedInt;
     for (auto* macro : { &yinMacro, &yangMacro }) {
         if (auto* label = sliderTextBox(*macro)) {
             const auto dim = dimmed || (macro == &yangMacro && linked);
@@ -326,6 +342,10 @@ void YinYengAudioProcessorEditor::refreshOutputTapeCaption() {
 
 void YinYengAudioProcessorEditor::refreshMatchReadout() {
     const auto on = autoGain.getToggleState();
+    const auto onInt = on ? 1 : 0;
+    if (onInt == lastMatchAutoGain)
+        return;
+    lastMatchAutoGain = onInt;
     const auto colour = on ? lookAndFeel.getPalette().text
                            : lookAndFeel.getPalette().textMuted.withAlpha(0.45f);
     compensationReadout.setColour(juce::Label::textColourId, colour);
@@ -335,24 +355,28 @@ void YinYengAudioProcessorEditor::refreshMatchReadout() {
 void YinYengAudioProcessorEditor::syncLinkedYang() {
     const auto linked = linkKnob.getToggleState();
     const auto wasLinked = !yangMacro.isEnabled();
-    yangMacro.setEnabled(!linked);
+    const auto yinValue = yinMacro.getValue();
     if (linked != wasLinked) {
+        yangMacro.setEnabled(!linked);
         // The visible box follows YIN while linked; the stored parameter is untouched.
         if (linked) {
             if (auto* label = sliderTextBox(yangMacro))
-                label->setText(yinMacro.getTextFromValue(yinMacro.getValue()), juce::dontSendNotification);
+                label->setText(yinMacro.getTextFromValue(yinValue), juce::dontSendNotification);
+            lastLinkedYinValue = yinValue;
         } else {
             yangMacro.updateText();
+            lastLinkedYinValue = -1.0;
         }
-    } else if (linked) {
+    } else if (linked && (lastLinkedYinValue < 0.0 || !juce::approximatelyEqual(yinValue, lastLinkedYinValue))) {
+        lastLinkedYinValue = yinValue;
         if (auto* label = sliderTextBox(yangMacro)) {
-            const auto text = yinMacro.getTextFromValue(yinMacro.getValue());
+            const auto text = yinMacro.getTextFromValue(yinValue);
             if (label->getText() != text)
                 label->setText(text, juce::dontSendNotification);
         }
     }
     // The stored YANG value stays put for unlinking; only the drawn knob follows YIN.
-    const auto position = linked ? static_cast<float>(yinMacro.valueToProportionOfLength(yinMacro.getValue())) : -1.0f;
+    const auto position = linked ? static_cast<float>(yinMacro.valueToProportionOfLength(yinValue)) : -1.0f;
     if (!juce::approximatelyEqual(position, lookAndFeel.getLinkedYangPosition())) {
         lookAndFeel.setLinkedYangPosition(position);
         yangMacro.repaint();
@@ -381,31 +405,55 @@ void YinYengAudioProcessorEditor::repaintBalance() {
 
 void YinYengAudioProcessorEditor::timerCallback() {
     presetBrowserController.syncUserPresetListIfNeeded();
-    inputMeter.setLevel(processor.getInputPeak());
-    outputMeter.setLevel(processor.getOutputPeak());
+    const auto inPeak = processor.getInputPeak();
+    const auto outPeak = processor.getOutputPeak();
+    inputMeter.setLevel(inPeak);
+    outputMeter.setLevel(outPeak);
 
     // About 6 Hz: numbers changing at the 30 Hz meter rate cannot be read.
     if (--levelReadoutTicks <= 0) {
         levelReadoutTicks = 5;
-        const auto inDb = juce::Decibels::gainToDecibels(processor.getInputPeak(), -100.0f);
-        const auto outDb = juce::Decibels::gainToDecibels(processor.getOutputPeak(), -100.0f);
+        const auto inDb = juce::Decibels::gainToDecibels(inPeak, -100.0f);
+        const auto outDb = juce::Decibels::gainToDecibels(outPeak, -100.0f);
+        const auto inTenths = inDb <= -60.0f ? kReadoutSilent : juce::roundToInt(inDb * 10.0f);
+        const auto outTenths = outDb <= -60.0f ? kReadoutSilent : juce::roundToInt(outDb * 10.0f);
+        const auto delta = outDb - inDb;
+        const auto deltaTenths = (inDb <= -60.0f || outDb <= -60.0f)
+            ? kReadoutSilent : juce::roundToInt(delta * 10.0f);
+
         const auto dbText = [](float value) {
             return value <= -60.0f ? juce::String("-- dB") : juce::String(value, 1) + " dB";
         };
-        inputReadout.setText("IN " + dbText(inDb), juce::dontSendNotification);
-        outputReadout.setText("OUT " + dbText(outDb), juce::dontSendNotification);
-        const auto delta = outDb - inDb;
-        deltaReadout.setText(juce::String::fromUTF8("\xce\x94 ")
-                                 + (inDb <= -60.0f || outDb <= -60.0f
-                                        ? juce::String("-- dB")
-                                        : (delta >= 0.0f ? "+" : "") + juce::String(delta, 1) + " dB"),
-                             juce::dontSendNotification);
+        if (inTenths != lastInTenths) {
+            lastInTenths = inTenths;
+            inputReadout.setText("IN " + dbText(inDb), juce::dontSendNotification);
+        }
+        if (outTenths != lastOutTenths) {
+            lastOutTenths = outTenths;
+            outputReadout.setText("OUT " + dbText(outDb), juce::dontSendNotification);
+        }
+        const auto deltaNeg = delta < 0.0f;
+        if (deltaTenths != lastDeltaTenths || (deltaTenths != kReadoutSilent && deltaNeg != lastDeltaNeg)) {
+            lastDeltaTenths = deltaTenths;
+            lastDeltaNeg = deltaNeg;
+            deltaReadout.setText(juce::String::fromUTF8("\xce\x94 ")
+                                     + (deltaTenths == kReadoutSilent
+                                            ? juce::String("-- dB")
+                                            : (delta >= 0.0f ? "+" : "") + juce::String(delta, 1) + " dB"),
+                                 juce::dontSendNotification);
+        }
     }
 
     const auto db = processor.getAutoGainCompensationDb();
     const auto safe = std::isfinite(db) ? juce::jlimit(-24.0f, 24.0f, db) : 0.0f;
-    compensationReadout.setText((safe >= 0.0f ? "+" : "") + juce::String(safe, 1) + " dB",
-                                juce::dontSendNotification);
+    const auto compTenths = juce::roundToInt(safe * 10.0f);
+    const auto compNeg = safe < 0.0f;
+    if (compTenths != lastCompTenths || compNeg != lastCompNeg) {
+        lastCompTenths = compTenths;
+        lastCompNeg = compNeg;
+        compensationReadout.setText((safe >= 0.0f ? "+" : "") + juce::String(safe, 1) + " dB",
+                                    juce::dontSendNotification);
+    }
     presetBrowserController.refreshSelection();
     syncLinkedYang();
     refreshOutputTapeCaption();

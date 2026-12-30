@@ -11,13 +11,35 @@ using namespace yinyeng::ui::tokens;
 constexpr int sampleCount = 64;
 constexpr double pi = 3.14159265358979323846;
 
+struct TrigTable {
+    std::array<double, sampleCount> sinVal {};
+    std::array<double, sampleCount> cosVal {};
+    std::array<float, sampleCount> drySine {};
+
+    TrigTable() noexcept {
+        for (int k = 0; k < sampleCount; ++k) {
+            const auto angle = 2.0 * pi * k / sampleCount;
+            sinVal[static_cast<std::size_t>(k)] = std::sin(angle);
+            cosVal[static_cast<std::size_t>(k)] = std::cos(angle);
+            drySine[static_cast<std::size_t>(k)] = static_cast<float>(sinVal[static_cast<std::size_t>(k)]);
+        }
+    }
+};
+
+const TrigTable& trigTable() noexcept {
+    static const TrigTable table;
+    return table;
+}
+
 // A sine transform at harmonic n: odd n only sees odd functions, even n only even ones.
-double harmonicMagnitude(const std::array<double, sampleCount>& samples, int n) {
+double harmonicMagnitude(const std::array<double, sampleCount>& samples, int n) noexcept {
+    const auto& trig = trigTable();
     double re = 0.0, im = 0.0;
     for (int k = 0; k < sampleCount; ++k) {
-        const auto angle = 2.0 * pi * n * k / sampleCount;
-        re += samples[static_cast<std::size_t>(k)] * std::cos(angle);
-        im += samples[static_cast<std::size_t>(k)] * std::sin(angle);
+        const auto idx = static_cast<std::size_t>((n * k) & (sampleCount - 1));
+        const auto s = samples[static_cast<std::size_t>(k)];
+        re += s * trig.cosVal[idx];
+        im += s * trig.sinVal[idx];
     }
     return std::sqrt(re * re + im * im) / sampleCount;
 }
@@ -40,10 +62,7 @@ double softCeiling(double value) {
 
 HarmonicPreview::Snapshot HarmonicPreview::compute(const Params& p) noexcept {
     Snapshot snapshot;
-    for (int k = 0; k < sampleCount; ++k) {
-        const auto s = std::sin(2.0 * pi * k / sampleCount);
-        snapshot.dryWave[static_cast<std::size_t>(k)] = static_cast<float>(s);
-    }
+    snapshot.dryWave = trigTable().drySine;
     if (p.bypassed) {
         snapshot.wetWave = snapshot.dryWave;
         return snapshot;
@@ -166,11 +185,7 @@ void HarmonicPreview::paint(juce::Graphics& g, juce::Rectangle<int> bounds,
         juce::Graphics::ScopedSaveState clipped(g);
         g.reduceClipRegion(plot);
         g.setColour(dimmed ? palette.textMuted.withAlpha(0.5f) : palette.textMuted.withAlpha(0.85f));
-        const auto dryPath = buildPath(snapshot.dryWave);
-        float dashLengths[] { 2.6f, 2.4f };
-        juce::Path dashed;
-        juce::PathStrokeType(1.0f).createDashedStroke(dashed, dryPath, dashLengths, 2);
-        g.fillPath(dashed);
+        g.fillPath(lookAndFeel.getCachedDryWavePath(plotArea, snapshot.dryWave));
         // Wet trace leans celadon when YIN dominates, gilt when YANG dominates, hanji when balanced.
         const auto yinLean = std::abs(p.yin);
         const auto yangLean = std::abs(p.yang);

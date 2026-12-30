@@ -86,7 +86,8 @@ void PresetBrowser::refreshSelection() {
     // Nothing factory-applied yet: show no selection so the first pick applies.
     if (!processor.isFactoryPresetApplied()) {
         lastProgram = -1;
-        browser.setSelectedId(0, juce::dontSendNotification);
+        if (browser.getSelectedId() != 0)
+            browser.setSelectedId(0, juce::dontSendNotification);
         return;
     }
     if (program == lastProgram)

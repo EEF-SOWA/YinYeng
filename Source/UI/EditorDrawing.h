@@ -41,6 +41,7 @@ private:
     const YinYengLookAndFeel& lookAndFeel;
     const EditorLayout& layout;
     State state;
+    juce::Rectangle<int> clip;
 };
 
 } // namespace yinyeng::ui

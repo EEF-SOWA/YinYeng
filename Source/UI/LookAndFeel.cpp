@@ -29,7 +29,61 @@ juce::Font minchoFont(const juce::Typeface::Ptr& face, float size) {
     // Shippori's line box is 1.45 em; its own 0.88/0.12 em box keeps the size.
     return juce::Font(juce::FontOptions(face).withHeight(size).withAscentOverride(0.88f).withDescentOverride(0.12f));
 }
+
+constexpr int kMacroTickCount = 21;
+constexpr float kDefaultRotaryStart = juce::MathConstants<float>::pi * 1.25f;
+constexpr float kDefaultRotaryEnd   = juce::MathConstants<float>::pi * 2.75f;
+
+const std::array<juce::Point<float>, kMacroTickCount>& defaultMacroTickDirs() noexcept {
+    static const auto dirs = [] {
+        std::array<juce::Point<float>, kMacroTickCount> out {};
+        for (int i = 0; i < kMacroTickCount; ++i) {
+            const auto t = static_cast<float>(i) / static_cast<float>(kMacroTickCount - 1);
+            const auto a = kDefaultRotaryStart + t * (kDefaultRotaryEnd - kDefaultRotaryStart);
+            out[static_cast<std::size_t>(i)] = { std::sin(a), -std::cos(a) };
+        }
+        return out;
+    }();
+    return dirs;
+}
 } // namespace
+
+const juce::Image& YinYengLookAndFeel::getBackdropTile() const {
+    if (!backdropTile.isValid()) {
+        constexpr int kTileSize = 64;
+        // Opaque RGB image avoids per-pixel alpha blending across the full window.
+        backdropTile = juce::Image(juce::Image::RGB, kTileSize, kTileSize, false);
+        juce::Graphics bg(backdropTile);
+        bg.setGradientFill(juce::ColourGradient(palette.backgroundTop, { 0.0f, 0.0f },
+                                                palette.background, { static_cast<float>(kTileSize), static_cast<float>(kTileSize) },
+                                                false));
+        bg.fillRect(0, 0, kTileSize, kTileSize);
+    }
+    return backdropTile;
+}
+
+const juce::Path& YinYengLookAndFeel::getCachedDryWavePath(juce::Rectangle<float> plotArea,
+                                                           const std::array<float, 64>& dryWave) const {
+    if (cachedDryPlotArea != plotArea || cachedDryWavePath.isEmpty()) {
+        cachedDryPlotArea = plotArea;
+        const auto midY = plotArea.getCentreY();
+        const auto amplitude = plotArea.getHeight() * 0.5f - 1.0f;
+        juce::Path dryPath;
+        for (int k = 0; k <= 64; ++k) {
+            const auto t = static_cast<float>(k) / 64.0f;
+            const auto pt = juce::Point<float>(plotArea.getX() + plotArea.getWidth() * t,
+                                               midY - amplitude * dryWave[static_cast<std::size_t>(k % 64)] * 0.78f);
+            if (k == 0)
+                dryPath.startNewSubPath(pt);
+            else
+                dryPath.lineTo(pt);
+        }
+        cachedDryWavePath.clear();
+        float dashLengths[] { 2.6f, 2.4f };
+        juce::PathStrokeType(1.0f).createDashedStroke(cachedDryWavePath, dryPath, dashLengths, 2);
+    }
+    return cachedDryWavePath;
+}
 
 YinYengLookAndFeel::YinYengLookAndFeel()
     : mediumFace(juce::Typeface::createSystemTypefaceFor(YinYengFonts::BarlowMedium_ttf,
@@ -122,60 +176,115 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
         }
 
         // Calibrated 21-tick ring outside the arc channel: majors at 0/25/50/75/100 %.
-        constexpr int tickCount = 21;
-        for (int i = 0; i < tickCount; ++i) {
-            const auto t = static_cast<float>(i) / static_cast<float>(tickCount - 1);
-            const auto tickAngle = startAngle + t * (endAngle - startAngle);
-            const auto dir = dirAt(tickAngle);
+        const auto useDefaultTicks = std::abs(startAngle - kDefaultRotaryStart) < 1.0e-4f
+                                  && std::abs(endAngle - kDefaultRotaryEnd) < 1.0e-4f;
+        const auto& tickDirs = defaultMacroTickDirs();
+        const auto outer = radius - 1.5f;
+        for (int i = 0; i < kMacroTickCount; ++i) {
+            const auto t = static_cast<float>(i) / static_cast<float>(kMacroTickCount - 1);
+            const auto dir = useDefaultTicks ? tickDirs[static_cast<std::size_t>(i)]
+                                             : dirAt(startAngle + t * (endAngle - startAngle));
             const auto major = (i % 5) == 0;
             const auto lit = sliderPos > 0.0005f && t <= sliderPos + 0.001f;
-            const auto outer = radius - 1.5f;
             const auto inner = outer - (major ? 6.5f : 3.5f);
             g.setColour(lit ? (isYang ? palette.yang : palette.yin).withAlpha(major ? 0.98f : 0.78f)
                             : (major ? palette.textMuted.withAlpha(0.98f) : palette.hairlineStrong.withAlpha(0.95f)));
             g.drawLine({ centre + dir * inner, centre + dir * outer }, major ? 1.6f : 1.1f);
         }
 
-        // Recessed dial well with a single top-left cast shadow.
+        // Static non-rotating knob face (well, bezel, ceramic cap, 5 gradients, centre pin),
+        // cached per side/scale/hover so dragging skips 7 CoreGraphics gradients and 11 ellipses.
         const auto wellRadius = arcRadius - 6.0f;
-        const auto well = juce::Rectangle<float>(wellRadius * 2.0f, wellRadius * 2.0f).withCentre(centre);
-        g.setColour(palette.surfaceWell);
-        g.fillEllipse(well);
-        g.setGradientFill(juce::ColourGradient(palette.shadow, well.getTopLeft(),
-                                               palette.hairlineStrong.withAlpha(0.35f), well.getBottomRight(), false));
-        g.drawEllipse(well.reduced(0.5f), 1.0f);
-
-        // Machined stepped outer bezel skirt.
         const auto bezelRadius = wellRadius - 3.0f;
-        const auto bezel = juce::Rectangle<float>(bezelRadius * 2.0f, bezelRadius * 2.0f).withCentre(centre);
-        g.setColour(palette.shadow.withAlpha(0.6f));
-        g.fillEllipse(bezel.translated(2.0f, 3.0f));
-        g.setGradientFill(juce::ColourGradient(hovered ? palette.controlHover : palette.controlTop,
-                                               bezel.getTopLeft(), palette.control, bezel.getBottomRight(), false));
-        g.fillEllipse(bezel);
-        g.setColour(palette.hairlineStrong);
-        g.drawEllipse(bezel.reduced(0.5f), 1.0f);
-
-        // Ceramic cap: matte sumi for YIN, warm kiln porcelain for YANG; one 45-degree light.
         const auto capRadius = bezelRadius - 4.0f;
+        const auto well = juce::Rectangle<float>(wellRadius * 2.0f, wellRadius * 2.0f).withCentre(centre);
         const auto cap = juce::Rectangle<float>(capRadius * 2.0f, capRadius * 2.0f).withCentre(centre);
-        g.setColour(palette.shadow.withAlpha(0.6f));
-        g.fillEllipse(cap.translated(1.0f, 2.0f).expanded(1.0f));
-        g.setGradientFill(juce::ColourGradient(hovered && isYang ? capTop.brighter(0.05f) : capTop,
-                                               cap.getTopLeft(), capBottom, cap.getBottomRight(), false));
-        g.fillEllipse(cap);
-        // Top-left catchlight and bottom-right shade rim.
-        g.setGradientFill(juce::ColourGradient(rimLight.withAlpha(isYang ? 0.9f : 0.55f), cap.getTopLeft(),
-                                               juce::Colours::transparentBlack, cap.getBottomRight(), false));
-        g.drawEllipse(cap.reduced(0.75f), 1.5f);
-        g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, cap.getTopLeft(),
-                                               rimShadow.withAlpha(0.55f), cap.getBottomRight(), false));
-        g.drawEllipse(cap.reduced(1.0f), 1.0f);
-        // Subtle top-left sheen on the cap crown.
-        g.setGradientFill(juce::ColourGradient((isYang ? juce::Colours::white : palette.text).withAlpha(isYang ? 0.20f : 0.05f),
-                                               cap.getTopLeft(),
-                                               juce::Colours::transparentBlack, centre, true));
-        g.fillEllipse(cap.reduced(capRadius * 0.16f));
+
+        // Snap cache bounds to the target physical pixel grid so 1x, 1.5x and 2x blit 1:1 with zero shift.
+        const auto scale = juce::jmax(1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        const auto* topLevel = slider.getTopLevelComponent();
+        const auto origin = topLevel != nullptr ? topLevel->getLocalPoint(&slider, juce::Point<int>(0, 0))
+                                                : juce::Point<int>(0, 0);
+        const auto ox = static_cast<float>(origin.x);
+        const auto oy = static_cast<float>(origin.y);
+        const auto physLeft = static_cast<int>(std::floor((ox + well.getX() - 4.0f) * scale));
+        const auto physTop = static_cast<int>(std::floor((oy + well.getY() - 4.0f) * scale));
+        const auto physRight = static_cast<int>(std::ceil((ox + well.getRight() + 5.0f) * scale));
+        const auto physBottom = static_cast<int>(std::ceil((oy + well.getBottom() + 5.0f) * scale));
+        const auto physW = juce::jmax(1, physRight - physLeft);
+        const auto physH = juce::jmax(1, physBottom - physTop);
+        const auto invScale = 1.0f / scale;
+        const auto drawX = static_cast<float>(physLeft) * invScale - ox;
+        const auto drawY = static_cast<float>(physTop) * invScale - oy;
+        const auto drawW = static_cast<float>(physW) * invScale;
+        const auto drawH = static_cast<float>(physH) * invScale;
+        const auto relCentre = juce::Point<float>(centre.x - drawX, centre.y - drawY);
+
+        auto& cache = macroDiscCaches[isYang ? 1u : 0u];
+        const auto cacheHit = cache.image.isValid()
+                           && cache.physW == physW && cache.physH == physH
+                           && cache.hovered == hovered
+                           && std::abs(cache.side - side) < 1.0e-3f
+                           && std::abs(cache.relCentreX - relCentre.x) < 1.0e-3f
+                           && std::abs(cache.relCentreY - relCentre.y) < 1.0e-3f;
+        if (!cacheHit) {
+            cache.image = juce::Image(juce::Image::ARGB, physW, physH, true);
+            cache.physW = physW;
+            cache.physH = physH;
+            cache.side = side;
+            cache.relCentreX = relCentre.x;
+            cache.relCentreY = relCentre.y;
+            cache.hovered = hovered;
+
+            juce::Graphics cg(cache.image);
+            cg.addTransform(juce::AffineTransform::scale(scale));
+            const auto localWell = juce::Rectangle<float>(wellRadius * 2.0f, wellRadius * 2.0f).withCentre(relCentre);
+            const auto localBezel = juce::Rectangle<float>(bezelRadius * 2.0f, bezelRadius * 2.0f).withCentre(relCentre);
+            const auto localCap = juce::Rectangle<float>(capRadius * 2.0f, capRadius * 2.0f).withCentre(relCentre);
+
+            // Recessed dial well with a single top-left cast shadow.
+            cg.setColour(palette.surfaceWell);
+            cg.fillEllipse(localWell);
+            cg.setGradientFill(juce::ColourGradient(palette.shadow, localWell.getTopLeft(),
+                                                    palette.hairlineStrong.withAlpha(0.35f), localWell.getBottomRight(), false));
+            cg.drawEllipse(localWell.reduced(0.5f), 1.0f);
+
+            // Machined stepped outer bezel skirt.
+            cg.setColour(palette.shadow.withAlpha(0.6f));
+            cg.fillEllipse(localBezel.translated(2.0f, 3.0f));
+            cg.setGradientFill(juce::ColourGradient(hovered ? palette.controlHover : palette.controlTop,
+                                                    localBezel.getTopLeft(), palette.control, localBezel.getBottomRight(), false));
+            cg.fillEllipse(localBezel);
+            cg.setColour(palette.hairlineStrong);
+            cg.drawEllipse(localBezel.reduced(0.5f), 1.0f);
+
+            // Ceramic cap: matte sumi for YIN, warm kiln porcelain for YANG; one 45-degree light.
+            cg.setColour(palette.shadow.withAlpha(0.6f));
+            cg.fillEllipse(localCap.translated(1.0f, 2.0f).expanded(1.0f));
+            cg.setGradientFill(juce::ColourGradient(hovered && isYang ? capTop.brighter(0.05f) : capTop,
+                                                    localCap.getTopLeft(), capBottom, localCap.getBottomRight(), false));
+            cg.fillEllipse(localCap);
+            cg.setGradientFill(juce::ColourGradient(rimLight.withAlpha(isYang ? 0.9f : 0.55f), localCap.getTopLeft(),
+                                                    juce::Colours::transparentBlack, localCap.getBottomRight(), false));
+            cg.drawEllipse(localCap.reduced(0.75f), 1.5f);
+            cg.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, localCap.getTopLeft(),
+                                                    rimShadow.withAlpha(0.55f), localCap.getBottomRight(), false));
+            cg.drawEllipse(localCap.reduced(1.0f), 1.0f);
+            cg.setGradientFill(juce::ColourGradient((isYang ? juce::Colours::white : palette.text).withAlpha(isYang ? 0.20f : 0.05f),
+                                                    localCap.getTopLeft(),
+                                                    juce::Colours::transparentBlack, relCentre, true));
+            cg.fillEllipse(localCap.reduced(capRadius * 0.16f));
+
+            // Small centre pin (inside pointerInner = 0.42 * capRadius, so never overlaps pointer).
+            cg.setColour(isYang ? palette.porcelainPointer.withAlpha(0.20f) : palette.hairlineStrong);
+            cg.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(relCentre));
+            cg.setColour(isYang ? palette.porcelainPointer.withAlpha(0.85f) : palette.textMuted);
+            cg.fillEllipse(juce::Rectangle<float>(2.0f, 2.0f).withCentre(relCentre));
+        }
+
+        // Restore full opacity: the tick loop above left an alpha < 1.0 on g.
+        g.setOpacity(1.0f);
+        g.drawImage(cache.image, juce::Rectangle<float>(drawX, drawY, drawW, drawH));
 
         // Recessed pointer channel on the cap.
         const auto pointerDir = dirAt(angle);
@@ -191,11 +300,6 @@ void YinYengLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
             g.setColour(palette.yin.brighter(0.25f));
             g.fillEllipse(juce::Rectangle<float>(2.6f, 2.6f).withCentre(pointerEnd));
         }
-        // Small centre pin.
-        g.setColour(isYang ? palette.porcelainPointer.withAlpha(0.20f) : palette.hairlineStrong);
-        g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(centre));
-        g.setColour(isYang ? palette.porcelainPointer.withAlpha(0.85f) : palette.textMuted);
-        g.fillEllipse(juce::Rectangle<float>(2.0f, 2.0f).withCentre(centre));
 
         if (slider.hasKeyboardFocus(false)) {
             g.setColour(palette.text);

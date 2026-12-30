@@ -2,6 +2,8 @@
 
 #include "Palette.h"
 
+#include <array>
+
 // Vector-only look and feel for the Yin & Yeng editor. Every control is drawn
 // flat with paths, lines and arcs so the plug-in ships without image assets.
 class YinYengLookAndFeel final : public juce::LookAndFeel_V4 {
@@ -9,6 +11,11 @@ public:
     YinYengLookAndFeel();
 
     const YinYengPalette& getPalette() const noexcept { return palette; }
+    // Cached 64x64 linear gradient texture (16 KiB) replacing the 4.6 ms full-frame CGGradient.
+    const juce::Image& getBackdropTile() const;
+    // Cached dashed dry-wave path for HarmonicPreview so knob drags skip dash tessellation.
+    const juce::Path& getCachedDryWavePath(juce::Rectangle<float> plotArea,
+                                           const std::array<float, 64>& dryWave) const;
     // Dial position the YANG knob draws while linked, or negative for its own value.
     void setLinkedYangPosition(float position) noexcept { linkedYangPosition = position; }
     float getLinkedYangPosition() const noexcept { return linkedYangPosition; }
@@ -46,6 +53,16 @@ public:
     static constexpr int macroYang = 2;
 
 private:
+    struct MacroDiscCache {
+        juce::Image image;
+        int physW = 0;
+        int physH = 0;
+        float side = 0.0f;
+        float relCentreX = 0.0f;
+        float relCentreY = 0.0f;
+        bool hovered = false;
+    };
+
     void applyPalette();
 
     juce::Typeface::Ptr mediumFace;
@@ -53,6 +70,10 @@ private:
     juce::Typeface::Ptr wordmarkFace;
 
     YinYengPalette palette = yinyeng::ui::defaultPalette();
+    mutable juce::Image backdropTile;
+    mutable std::array<MacroDiscCache, 2> macroDiscCaches;
+    mutable juce::Rectangle<float> cachedDryPlotArea;
+    mutable juce::Path cachedDryWavePath;
     float linkedYangPosition = -1.0f;
     bool bypassed = false;
 };

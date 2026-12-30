@@ -73,6 +73,18 @@ private:
     juce::Label deltaReadout;
     int levelReadoutTicks = 0;
     bool tapeCaptionShown = false;
+    // Quantized UI readout caches skip redundant String allocs and Label/alpha updates on steady ticks.
+    static constexpr int kReadoutSilent = -10000;
+    int lastInTenths = kReadoutSilent;
+    int lastOutTenths = kReadoutSilent;
+    int lastDeltaTenths = kReadoutSilent;
+    bool lastDeltaNeg = false;
+    int lastCompTenths = 0;
+    bool lastCompNeg = false;
+    int lastMatchAutoGain = -1;
+    int lastMacroLinked = -1;
+    int lastMacroDimmed = -1;
+    double lastLinkedYinValue = -1.0;
 
     std::unique_ptr<SliderAttachment> yinAttachment;
     std::unique_ptr<SliderAttachment> yangAttachment;

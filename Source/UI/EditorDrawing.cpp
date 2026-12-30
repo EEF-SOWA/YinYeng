@@ -37,29 +37,36 @@ void fillDiamond(juce::Graphics& g, juce::Point<float> centre, float halfSide, j
 
 EditorDrawing::EditorDrawing(juce::Graphics& graphics, const YinYengLookAndFeel& lf,
                              const EditorLayout& editorLayout, State editorState)
-    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(editorState) {}
+    : g(graphics), lookAndFeel(lf), layout(editorLayout), state(std::move(editorState)),
+      clip(graphics.getClipBounds()) {}
 
 void EditorDrawing::paint() {
     paintBackdrop();
-    paintHeader();
-    paintMacroTitles();
+    if (clip.intersects(layout.headerArea))
+        paintHeader();
+    if (clip.intersects(layout.yinTitleArea) || clip.intersects(layout.yangTitleArea))
+        paintMacroTitles();
     paintStageChrome();
-    paintStrip();
+    if (clip.intersects(layout.stripArea))
+        paintStrip();
     if (layout.hasContent()) {
-        paintBalance();
-        paintHarmonicPreview();
-        paintMeterScale();
+        if (clip.intersects(layout.balanceRow))
+            paintBalance();
+        if (clip.intersects(layout.previewWell))
+            paintHarmonicPreview();
+        if (clip.intersects(layout.inputMeter.getUnion(layout.outputMeter).expanded(2, 8)))
+            paintMeterScale();
     }
     paintCaptions();
 }
 
 void EditorDrawing::paintBackdrop() {
-    const auto& palette = lookAndFeel.getPalette();
     const auto b = layout.bounds.toFloat();
-    // Single 45-degree top-left sumi illumination.
-    g.setGradientFill(juce::ColourGradient(palette.backgroundTop, b.getTopLeft(),
-                                           palette.background, b.getBottomRight(), false));
-    g.fillRect(b);
+    // Stretched opaque 64x64 linear gradient texture with fast bilinear filtering.
+    juce::Graphics::ScopedSaveState saved(g);
+    g.setOpacity(1.0f);
+    g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
+    g.drawImage(lookAndFeel.getBackdropTile(), b);
 }
 
 void EditorDrawing::paintHeader() {
@@ -106,7 +113,7 @@ void EditorDrawing::paintMacroTitles() {
     const auto& palette = lookAndFeel.getPalette();
     const auto alpha = state.bypassed ? 0.55f : 1.0f;
     auto drawTitle = [&](juce::Rectangle<int> area, const char* latin, const juce::String& glyph, juce::Colour colour) {
-        if (area.isEmpty())
+        if (area.isEmpty() || !clip.intersects(area))
             return;
         const auto latinFont = lookAndFeel.captionFont(textBody, true);
         const auto hanjaFont = lookAndFeel.wordmarkFont(textBody + 1.0f);
@@ -131,20 +138,24 @@ void EditorDrawing::paintMacroTitles() {
 
 void EditorDrawing::paintStageChrome() {
     const auto& palette = lookAndFeel.getPalette();
-    const auto headerLeft = static_cast<float>(layout.headerArea.getX());
-    const auto headerRight = static_cast<float>(layout.headerArea.getRight());
-    const auto ruleY = static_cast<float>(layout.headerRuleY);
-    // 1 px gilt rule under the header with an architectural whitespace break around x = 68..74 %.
-    const auto breakStart = headerLeft + (headerRight - headerLeft) * 0.68f;
-    const auto breakEnd = headerLeft + (headerRight - headerLeft) * 0.74f;
-    g.setColour(palette.giltRule);
-    g.fillRect(headerLeft, ruleY, breakStart - headerLeft, 1.0f);
-    g.fillRect(breakEnd, ruleY, headerRight - breakEnd, 1.0f);
-    fillDiamond(g, { headerLeft + (headerRight - headerLeft) * 0.71f, ruleY + 0.5f }, 3.0f, palette.giltRule);
+    const auto headerRuleBounds = juce::Rectangle<int>(layout.headerArea.getX(), layout.headerRuleY - 4,
+                                                       layout.headerArea.getWidth(), 9);
+    if (clip.intersects(headerRuleBounds)) {
+        const auto headerLeft = static_cast<float>(layout.headerArea.getX());
+        const auto headerRight = static_cast<float>(layout.headerArea.getRight());
+        const auto ruleY = static_cast<float>(layout.headerRuleY);
+        // 1 px gilt rule under the header with an architectural whitespace break around x = 68..74 %.
+        const auto breakStart = headerLeft + (headerRight - headerLeft) * 0.68f;
+        const auto breakEnd = headerLeft + (headerRight - headerLeft) * 0.74f;
+        g.setColour(palette.giltRule);
+        g.fillRect(headerLeft, ruleY, breakStart - headerLeft, 1.0f);
+        g.fillRect(breakEnd, ruleY, headerRight - breakEnd, 1.0f);
+        fillDiamond(g, { headerLeft + (headerRight - headerLeft) * 0.71f, ruleY + 0.5f }, 3.0f, palette.giltRule);
+    }
 
     // Gilt separator with centred diamond between the harmonic preview tier and the level bridge.
-    const auto divider = layout.previewDivider.toFloat();
-    if (!divider.isEmpty()) {
+    if (!layout.previewDivider.isEmpty() && clip.intersects(layout.previewDivider.expanded(0, 6))) {
+        const auto divider = layout.previewDivider.toFloat();
         const auto lineY = divider.getCentreY() - 0.5f;
         const auto midX = divider.getCentreX();
         g.setColour(palette.giltRule);
@@ -320,6 +331,8 @@ void EditorDrawing::paintMeterScale() {
 void EditorDrawing::paintCaptions() {
     const auto& palette = lookAndFeel.getPalette();
     for (const auto& caption : layout.captions) {
+        if (!clip.intersects(caption.area))
+            continue;
         auto colour = palette.textMuted;
         auto text = caption.text;
         // OUTPUT above 0 dB drives the tape stage: the strip caption joins the gilt cue.

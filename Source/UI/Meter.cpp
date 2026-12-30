@@ -68,13 +68,16 @@ void YinYengMeter::paint(juce::Graphics& g) {
         }
     }
 
-    // Horizontal LED-ladder segmentation grooves across the meter well.
+    // Horizontal LED-ladder segmentation grooves across the meter well (batched into one rect list).
     g.setColour(palette.surfaceWell.withAlpha(0.78f));
     const auto step = inner.getHeight() / static_cast<float>(cells);
+    juce::RectangleList<float> grooves;
+    grooves.ensureStorageAllocated(cells - 1);
     for (int i = 1; i < cells; ++i) {
         const auto sy = inner.getY() + step * static_cast<float>(i);
-        g.fillRect(inner.getX(), sy, inner.getWidth(), 1.0f);
+        grooves.addWithoutMerging({ inner.getX(), sy, inner.getWidth(), 1.0f });
     }
+    g.fillRectList(grooves);
 
     // Resting 0 dBFS reference line inside the well; the editor paints the continuing gilt hairline across the scale.
     g.setColour(palette.giltRule);
