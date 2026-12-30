@@ -352,7 +352,6 @@ void Processor::setParameters(const Parameters& newParameters) {
     if (!smoothersInitialized) {
         initializeSmoothers();
     } else {
-        analogFinish = parameters.analogFinish;
         yinSmoother.setTarget(parameters.yin, smoothingSamples);
         yangSmoother.setTarget(parameters.yang, smoothingSamples);
         if (parameters.inputDb != cachedInputDb) {
@@ -412,7 +411,6 @@ void Processor::initializeSmoothers() noexcept {
     for (auto& state : shapingStates)
         state.finishActive = parameters.analogFinish;
     smoothersInitialized = true;
-    analogFinish = parameters.analogFinish;
 }
 
 Processor::SmoothedParameters Processor::nextSmoothedParameters() noexcept {

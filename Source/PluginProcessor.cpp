@@ -115,6 +115,23 @@ juce::ValueTree loadPresetXmlFromFile(const juce::File& file) {
         return {};
     return juce::ValueTree::fromXml(*xml);
 }
+
+bool writePresetAtomically(const juce::File& target, const juce::ValueTree& preset) {
+    const auto xml = preset.createXml();
+    if (xml == nullptr)
+        return false;
+    const auto text = xml->toString();
+    juce::TemporaryFile temporary(target, juce::TemporaryFile::useHiddenFile);
+    {
+        // An unbuffered stream reports short writes before the target is touched.
+        juce::FileOutputStream stream(temporary.getFile(), 0);
+        if (!stream.openedOk() || !stream.writeText(text, false, false, nullptr))
+            return false;
+    }
+    if (temporary.getFile().loadFileAsString() != text)
+        return false;
+    return temporary.overwriteTargetFileWithTemporary();
+}
 }
 
 void YinYengAudioProcessor::IntegerDelay::prepare(int channels, int delaySamples) {
@@ -747,6 +764,8 @@ void YinYengAudioProcessor::flushPendingUndoClear() const {
     const auto generation = pendingUndoClearGeneration.load(std::memory_order_acquire);
     if (generation != syncedUndoClearGeneration) {
         undoManager.clearUndoHistory();
+        undoGestureActive = false;
+        pendingUndoParameterId.clear();
         syncedUndoClearGeneration = generation;
     }
 }
@@ -765,6 +784,8 @@ void YinYengAudioProcessor::performUndo() {
     const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
     if (messageManager != nullptr && messageManager->isThisTheMessageThread()) {
         flushPendingUndoClear();
+        undoGestureActive = false;
+        pendingUndoParameterId.clear();
         undoManager.undo();
     }
 }
@@ -773,6 +794,8 @@ void YinYengAudioProcessor::performRedo() {
     const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
     if (messageManager != nullptr && messageManager->isThisTheMessageThread()) {
         flushPendingUndoClear();
+        undoGestureActive = false;
+        pendingUndoParameterId.clear();
         undoManager.redo();
     }
 }
@@ -787,16 +810,44 @@ void YinYengAudioProcessor::applySnapshot(const ParameterSnapshot& snapshot, int
     activeABSlot.store(slot == 1 ? 1 : 0, std::memory_order_relaxed);
 }
 
-void YinYengAudioProcessor::applyOrRecordSnapshot(const ParameterSnapshot& after, int afterSlot) {
+YinYengAudioProcessor::PresetSelection YinYengAudioProcessor::capturePresetSelection() const {
+    const juce::ScopedLock lock(presetStateLock);
+    PresetSelection selection;
+    selection.factoryApplied = factoryPresetApplied.load(std::memory_order_relaxed);
+    selection.factoryProgram = currentProgram.load(std::memory_order_relaxed);
+    if (!selection.factoryApplied)
+        selection.userPresetName = selectedUserPresetName;
+    return selection;
+}
+
+void YinYengAudioProcessor::applyPresetSelection(const PresetSelection& selection) {
+    {
+        const juce::ScopedLock lock(presetStateLock);
+        selectedUserPresetName = selection.userPresetName;
+    }
+    currentProgram.store(selection.factoryProgram, std::memory_order_relaxed);
+    factoryPresetApplied.store(selection.factoryApplied, std::memory_order_relaxed);
+    factoryPresetGeneration.fetch_add(1, std::memory_order_release);
+}
+
+void YinYengAudioProcessor::applyOrRecordSnapshot(const ParameterSnapshot& after, int afterSlot,
+                                                  const PresetSelection& afterSelection) {
     const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
     if (messageManager == nullptr || !messageManager->isThisTheMessageThread()) {
         applySnapshot(after, afterSlot);
+        applyPresetSelection(afterSelection);
         return;
     }
     flushPendingUndoClear();
+    undoGestureActive = false;
+    pendingUndoParameterId.clear();
     const auto before = captureParameterSnapshot();
     const auto beforeSlot = activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0;
-    bool changed = (beforeSlot != afterSlot);
+    const auto beforeSelection = capturePresetSelection();
+    const bool selectionChanged = beforeSelection.factoryApplied != afterSelection.factoryApplied
+        || beforeSelection.factoryProgram != afterSelection.factoryProgram
+        || beforeSelection.userPresetName != afterSelection.userPresetName;
+    bool changed = (beforeSlot != afterSlot) || selectionChanged;
     for (std::size_t i = 0; i < yinyeng::params::kAll.size() && !changed; ++i) {
         if (std::strcmp(yinyeng::params::kAll[i], yinyeng::params::kBypass) == 0)
             continue;
@@ -805,35 +856,44 @@ void YinYengAudioProcessor::applyOrRecordSnapshot(const ParameterSnapshot& after
     }
     if (!changed) {
         applySnapshot(after, afterSlot);
+        applyPresetSelection(afterSelection);
         return;
     }
     struct SnapshotUndoAction final : juce::UndoableAction {
-        SnapshotUndoAction(std::function<void(const ParameterSnapshot&, int)> applyFn,
-                           ParameterSnapshot beforeSnap, int beforeSlotIn,
-                           ParameterSnapshot afterSnap, int afterSlotIn)
+        SnapshotUndoAction(std::function<void(const ParameterSnapshot&, int,
+                                              const PresetSelection&)> applyFn,
+                           ParameterSnapshot beforeSnap, int beforeSlotIn, PresetSelection beforeSelectionIn,
+                           ParameterSnapshot afterSnap, int afterSlotIn, PresetSelection afterSelectionIn)
             : apply(std::move(applyFn)), before(beforeSnap), beforeSlot(beforeSlotIn),
-              after(afterSnap), afterSlot(afterSlotIn) {}
-        bool perform() override { apply(after, afterSlot); return true; }
-        bool undo() override { apply(before, beforeSlot); return true; }
-        std::function<void(const ParameterSnapshot&, int)> apply;
+              beforeSelection(std::move(beforeSelectionIn)),
+              after(afterSnap), afterSlot(afterSlotIn), afterSelection(std::move(afterSelectionIn)) {}
+        bool perform() override { apply(after, afterSlot, afterSelection); return true; }
+        bool undo() override { apply(before, beforeSlot, beforeSelection); return true; }
+        std::function<void(const ParameterSnapshot&, int, const PresetSelection&)> apply;
         ParameterSnapshot before;
         int beforeSlot = 0;
+        PresetSelection beforeSelection;
         ParameterSnapshot after;
         int afterSlot = 0;
+        PresetSelection afterSelection;
     };
     undoManager.beginNewTransaction();
     undoManager.perform(new SnapshotUndoAction(
-        [this](const ParameterSnapshot& snap, int slot) { applySnapshot(snap, slot); },
-        before, beforeSlot, after, afterSlot));
+        [this](const ParameterSnapshot& snap, int slot, const PresetSelection& selection) {
+            applySnapshot(snap, slot);
+            applyPresetSelection(selection);
+        },
+        before, beforeSlot, beforeSelection, after, afterSlot, afterSelection));
 }
 
-void YinYengAudioProcessor::beginUndoGesture() {
+void YinYengAudioProcessor::beginUndoGesture(juce::StringRef parameterId) {
     const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
     if (messageManager == nullptr || !messageManager->isThisTheMessageThread())
         return;
     flushPendingUndoClear();
-    pendingUndoBefore = captureParameterSnapshot();
-    pendingUndoSlot = activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0;
+    pendingUndoParameterId = juce::String(parameterId);
+    if (const auto* parameter = parameters.getParameter(parameterId))
+        pendingUndoValue = readParam(parameter);
     undoGestureActive = true;
 }
 
@@ -843,38 +903,37 @@ void YinYengAudioProcessor::endUndoGesture() {
         return;
     flushPendingUndoClear();
     undoGestureActive = false;
-    const auto after = captureParameterSnapshot();
-    const auto afterSlot = activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0;
-    bool changed = false;
-    for (std::size_t i = 0; i < yinyeng::params::kAll.size(); ++i) {
-        if (std::strcmp(yinyeng::params::kAll[i], yinyeng::params::kBypass) == 0)
-            continue;
-        if (std::abs(pendingUndoBefore.values[i] - after.values[i]) > 1.0e-6f) {
-            changed = true;
-            break;
-        }
-    }
-    if (!changed)
+    const auto parameterId = std::move(pendingUndoParameterId);
+    pendingUndoParameterId.clear();
+    if (parameterId.isEmpty() || parameterId == yinyeng::params::kBypass)
         return;
-    struct GestureUndoAction final : juce::UndoableAction {
-        GestureUndoAction(std::function<void(const ParameterSnapshot&, int)> applyFn,
-                          ParameterSnapshot beforeSnap, int beforeSlotIn,
-                          ParameterSnapshot afterSnap, int afterSlotIn)
-            : apply(std::move(applyFn)), before(beforeSnap), beforeSlot(beforeSlotIn),
-              after(afterSnap), afterSlot(afterSlotIn) {}
-        bool perform() override { if (!firstRun) apply(after, afterSlot); firstRun = false; return true; }
-        bool undo() override { apply(before, beforeSlot); return true; }
-        std::function<void(const ParameterSnapshot&, int)> apply;
-        ParameterSnapshot before;
-        int beforeSlot = 0;
-        ParameterSnapshot after;
-        int afterSlot = 0;
+    const auto* parameter = parameters.getParameter(parameterId);
+    if (parameter == nullptr)
+        return;
+    const auto after = readParam(parameter);
+    if (std::abs(pendingUndoValue - after) <= 1.0e-6f)
+        return;
+    struct ParameterUndoAction final : juce::UndoableAction {
+        ParameterUndoAction(std::function<void(const juce::String&, float)> applyFn,
+                            juce::String idIn, float beforeIn, float afterIn)
+            : apply(std::move(applyFn)), id(std::move(idIn)), before(beforeIn), after(afterIn) {}
+        bool perform() override {
+            if (!firstRun)
+                apply(id, after);
+            firstRun = false;
+            return true;
+        }
+        bool undo() override { apply(id, before); return true; }
+        std::function<void(const juce::String&, float)> apply;
+        juce::String id;
+        float before = 0.0f;
+        float after = 0.0f;
         bool firstRun = true;
     };
     undoManager.beginNewTransaction();
-    undoManager.perform(new GestureUndoAction(
-        [this](const ParameterSnapshot& snap, int slot) { applySnapshot(snap, slot); },
-        pendingUndoBefore, pendingUndoSlot, after, afterSlot));
+    undoManager.perform(new ParameterUndoAction(
+        [this](const juce::String& id, float value) { setParameterValue(id, value); },
+        parameterId, pendingUndoValue, after));
 }
 
 YinYengAudioProcessor::ParameterSnapshot YinYengAudioProcessor::captureParameterSnapshot() const {
@@ -898,8 +957,9 @@ void YinYengAudioProcessor::toggleABSlot() {
             target = abSnapshots[static_cast<std::size_t>(currentSlot)];
         next = target;
     }
-    applyOrRecordSnapshot(next, nextSlot);
-    factoryPresetApplied.store(false, std::memory_order_relaxed);
+    auto afterSelection = capturePresetSelection();
+    afterSelection.factoryApplied = false;
+    applyOrRecordSnapshot(next, nextSlot, afterSelection);
 }
 
 void YinYengAudioProcessor::copyActiveSlotToOther() {
@@ -927,8 +987,10 @@ void YinYengAudioProcessor::resetParametersToDefault() {
         if (const auto* parameter = parameters.getParameter(id))
             after.values[i] = parameter->convertFrom0to1(parameter->getDefaultValue());
     }
-    applyOrRecordSnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0);
-    factoryPresetApplied.store(false, std::memory_order_relaxed);
+    auto afterSelection = capturePresetSelection();
+    afterSelection.factoryApplied = false;
+    afterSelection.userPresetName.clear();
+    applyOrRecordSnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0, afterSelection);
 }
 
 juce::File YinYengAudioProcessor::defaultUserPresetDirectory() {
@@ -954,7 +1016,7 @@ void YinYengAudioProcessor::setUserPresetDirectory(juce::File directory) {
     userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
 }
 
-void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& preset) {
+void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& preset, int index) {
     auto after = captureParameterSnapshot();
     for (std::size_t i = 0; i < yinyeng::params::kAll.size(); ++i) {
         const auto* id = yinyeng::params::kAll[i];
@@ -970,25 +1032,61 @@ void YinYengAudioProcessor::applyPreset(const yinyeng::presets::FactoryPreset& p
         // Factory presets store independent yin/yang values, so loading releases any link.
         else if (std::strcmp(id, yinyeng::params::kLink) == 0) after.values[i] = 0.0f;
     }
-    applyOrRecordSnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0);
+    const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
+    if (messageManager != nullptr && messageManager->isThisTheMessageThread()) {
+        PresetSelection afterSelection;
+        afterSelection.factoryApplied = true;
+        afterSelection.factoryProgram = index;
+        applyOrRecordSnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0, afterSelection);
+        return;
+    }
+    applySnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0);
+    currentProgram.store(index, std::memory_order_relaxed);
+    factoryPresetApplied.store(true, std::memory_order_relaxed);
+    factoryPresetGeneration.fetch_add(1, std::memory_order_release);
 }
 
 void YinYengAudioProcessor::setCurrentProgram(int index) {
     const auto presets = yinyeng::presets::all();
     if (index < 0 || index >= static_cast<int>(presets.size()))
         return;
-    currentProgram.store(index, std::memory_order_relaxed);
-    factoryPresetApplied.store(true, std::memory_order_relaxed);
-    applyPreset(presets[static_cast<std::size_t>(index)]);
-    factoryPresetGeneration.fetch_add(1, std::memory_order_release);
+    applyPreset(presets[static_cast<std::size_t>(index)], index);
 }
 
-void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
+bool YinYengAudioProcessor::saveUserPreset(const juce::String& name, bool selectInPresetBrowser) {
     const auto trimmed = name.trim();
     if (trimmed.isEmpty())
-        return;
+        return false;
     juce::ValueTree preset("PRESET");
+    preset.setProperty("name", trimmed, nullptr);
+    for (const auto* id : yinyeng::params::kAll)
+        preset.setProperty(id, getParam(parameters, id), nullptr);
     juce::File diskDir;
+    {
+        const juce::ScopedLock lock(presetStateLock);
+        diskDir = userPresetDirectory;
+    }
+    if (diskDir != juce::File{}) {
+        if (!diskDir.createDirectory().wasOk())
+            return false;
+        const auto baseName = presetFileNameFor(trimmed).dropLastCharacters(9); // strip ".yypreset"
+        auto targetFile = diskDir.getChildFile(baseName + ".yypreset");
+        for (int suffix = 2; targetFile.existsAsFile(); ++suffix) {
+            const auto existing = loadPresetXmlFromFile(targetFile);
+            if (!existing.isValid() || existing.getProperty("name").toString().trim() == trimmed)
+                break;
+            targetFile = diskDir.getChildFile(baseName + "_" + juce::String(suffix) + ".yypreset");
+        }
+        if (!writePresetAtomically(targetFile, preset))
+            return false;
+        for (const auto& existing : diskDir.findChildFiles(juce::File::findFiles, false, "*.yypreset")) {
+            if (existing == targetFile)
+                continue;
+            const auto parsed = loadPresetXmlFromFile(existing);
+            if (parsed.isValid() && parsed.getProperty("name").toString().trim() == trimmed)
+                existing.deleteFile();
+        }
+    }
     {
         const juce::ScopedLock lock(presetStateLock);
         auto presetTree = parameters.state.getChildWithName("PRESETS");
@@ -1000,35 +1098,25 @@ void YinYengAudioProcessor::saveUserPreset(const juce::String& name) {
             if (presetTree.getChild(index).getProperty("name").toString().trim() == trimmed)
                 presetTree.removeChild(index, nullptr);
         }
-        preset.setProperty("name", trimmed, nullptr);
-        for (const auto* id : yinyeng::params::kAll)
-            preset.setProperty(id, getParam(parameters, id), nullptr);
         presetTree.addChild(preset, -1, nullptr);
-        diskDir = userPresetDirectory;
-    }
-    if (diskDir != juce::File{} && diskDir.createDirectory().wasOk()) {
-        if (const auto xml = preset.createXml()) {
-            const auto baseName = presetFileNameFor(trimmed).dropLastCharacters(9); // strip ".yypreset"
-            auto targetFile = diskDir.getChildFile(baseName + ".yypreset");
-            for (int suffix = 2; targetFile.existsAsFile(); ++suffix) {
-                const auto existing = loadPresetXmlFromFile(targetFile);
-                if (!existing.isValid() || existing.getProperty("name").toString().trim() == trimmed)
-                    break;
-                targetFile = diskDir.getChildFile(baseName + "_" + juce::String(suffix) + ".yypreset");
-            }
-            if (targetFile.replaceWithText(xml->toString())) {
-                for (const auto& existing : diskDir.findChildFiles(juce::File::findFiles, false, "*.yypreset")) {
-                    if (existing == targetFile)
-                        continue;
-                    const auto parsed = loadPresetXmlFromFile(existing);
-                    if (parsed.isValid() && parsed.getProperty("name").toString().trim() == trimmed)
-                        existing.deleteFile();
-                }
-            }
-        }
+        selectedUserPresetName = selectInPresetBrowser ? trimmed : juce::String{};
     }
     factoryPresetApplied.store(false, std::memory_order_relaxed);
     userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
+juce::String YinYengAudioProcessor::getSelectedUserPresetName() const {
+    if (factoryPresetApplied.load(std::memory_order_relaxed))
+        return {};
+    const juce::ScopedLock lock(presetStateLock);
+    return selectedUserPresetName;
+}
+
+void YinYengAudioProcessor::clearSelectedUserPreset(juce::StringRef name) {
+    const juce::ScopedLock lock(presetStateLock);
+    if (selectedUserPresetName == name)
+        selectedUserPresetName.clear();
 }
 
 bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
@@ -1040,24 +1128,21 @@ bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
     {
         const juce::ScopedLock lock(presetStateLock);
         diskDir = userPresetDirectory;
-    }
-    if (diskDir != juce::File{} && diskDir.isDirectory()) {
-        for (const auto& file : diskDir.findChildFiles(juce::File::findFiles, false, "*.yypreset")) {
-            const auto candidate = loadPresetXmlFromFile(file);
-            if (candidate.isValid() && candidate.getProperty("name").toString().trim() == trimmed) {
-                preset = candidate;
-                break;
-            }
-        }
-    }
-    if (!preset.isValid()) {
-        const juce::ScopedLock lock(presetStateLock);
         const auto presetTree = parameters.state.getChildWithName("PRESETS");
         for (int index = 0; index < presetTree.getNumChildren() && !preset.isValid(); ++index) {
             const auto child = presetTree.getChild(index);
             if (child.getType() == juce::Identifier("PRESET")
                 && child.getProperty("name").toString().trim() == trimmed)
                 preset = child.createCopy();
+        }
+    }
+    if (!preset.isValid() && diskDir != juce::File{} && diskDir.isDirectory()) {
+        for (const auto& file : diskDir.findChildFiles(juce::File::findFiles, false, "*.yypreset")) {
+            const auto candidate = loadPresetXmlFromFile(file);
+            if (candidate.isValid() && candidate.getProperty("name").toString().trim() == trimmed) {
+                preset = candidate;
+                break;
+            }
         }
     }
     if (!preset.isValid())
@@ -1074,8 +1159,10 @@ bool YinYengAudioProcessor::loadUserPreset(const juce::String& name) {
             after.values[i] = sanitizeParameterValue(*parameter, raw);
         }
     }
-    applyOrRecordSnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0);
-    factoryPresetApplied.store(false, std::memory_order_relaxed);
+    PresetSelection afterSelection;
+    afterSelection.factoryProgram = currentProgram.load(std::memory_order_relaxed);
+    afterSelection.userPresetName = trimmed;
+    applyOrRecordSnapshot(after, activeABSlot.load(std::memory_order_relaxed) == 1 ? 1 : 0, afterSelection);
     return true;
 }
 
@@ -1112,8 +1199,14 @@ bool YinYengAudioProcessor::deleteUserPreset(const juce::String& name) {
             }
         }
     }
-    if (removed)
+    if (removed) {
+        if (!diskFailed) {
+            const juce::ScopedLock lock(presetStateLock);
+            if (selectedUserPresetName == trimmed)
+                selectedUserPresetName.clear();
+        }
         userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
+    }
     return removed && !diskFailed;
 }
 
@@ -1269,8 +1362,12 @@ void YinYengAudioProcessor::getStateInformation(juce::MemoryBlock& destinationDa
             if (const auto* parameter = parameters.getParameter(id))
                 child.setProperty("value", parameter->convertFrom0to1(parameter->getValue()), nullptr);
         }
-        state.setProperty("selectedFactoryPreset", currentProgram.load(std::memory_order_relaxed), nullptr);
-        state.setProperty("factoryPresetApplied", factoryPresetApplied.load(std::memory_order_relaxed), nullptr);
+        const auto savedProgram = currentProgram.load(std::memory_order_relaxed);
+        const auto savedFactoryApplied = factoryPresetApplied.load(std::memory_order_relaxed);
+        state.setProperty("selectedFactoryPreset", savedProgram, nullptr);
+        state.setProperty("factoryPresetApplied", savedFactoryApplied, nullptr);
+        state.setProperty("selectedUserPresetName",
+                          savedFactoryApplied ? juce::String{} : selectedUserPresetName, nullptr);
         state.setProperty("editorWidth", savedEditorWidth.load(std::memory_order_relaxed), nullptr);
         state.setProperty("editorHeight", savedEditorHeight.load(std::memory_order_relaxed), nullptr);
         if (!state.getChildWithName("PRESETS").isValid())
@@ -1300,6 +1397,12 @@ void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInByte
         const auto state = juce::ValueTree::fromXml(*xml);
         if (state.isValid() && state.getType() == parameters.state.getType()) {
             const auto sanitized = validatedState(state);
+            const auto restoredFactoryApplied = static_cast<bool>(sanitized.getProperty("factoryPresetApplied", false));
+            const auto restoredProgram = juce::jlimit(0, getNumPrograms() - 1,
+                                                      static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0)));
+            const auto restoredUserPresetName = restoredFactoryApplied
+                ? juce::String{}
+                : sanitized.getProperty("selectedUserPresetName", "").toString().trim();
             {
                 const juce::ScopedLock lock(presetStateLock);
                 parameters.replaceState(sanitized);
@@ -1323,6 +1426,9 @@ void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInByte
                     }
                 }
                 activeABSlot.store(restoredSlot, std::memory_order_relaxed);
+                selectedUserPresetName = restoredUserPresetName.isNotEmpty()
+                    && listUserPresets().contains(restoredUserPresetName)
+                    ? restoredUserPresetName : juce::String{};
                 savedEditorWidth.store(juce::jlimit(kMinEditorWidth, kMaxEditorWidth,
                                                     static_cast<int>(sanitized.getProperty("editorWidth", kMinEditorWidth))),
                                        std::memory_order_relaxed);
@@ -1330,17 +1436,13 @@ void YinYengAudioProcessor::setStateInformation(const void* data, int sizeInByte
                                                      static_cast<int>(sanitized.getProperty("editorHeight", kMinEditorHeight))),
                                         std::memory_order_relaxed);
             }
+            pendingUndoClearGeneration.fetch_add(1, std::memory_order_release);
             if (const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
                 messageManager != nullptr && messageManager->isThisTheMessageThread())
-                undoManager.clearUndoHistory();
-            else
-                pendingUndoClearGeneration.fetch_add(1, std::memory_order_release);
-            const auto program = juce::jlimit(0, getNumPrograms() - 1,
-                                              static_cast<int>(sanitized.getProperty("selectedFactoryPreset", 0)));
-            const auto previousProgram = currentProgram.exchange(program, std::memory_order_relaxed);
-            const auto applied = static_cast<bool>(sanitized.getProperty("factoryPresetApplied", false));
-            const auto previousApplied = factoryPresetApplied.exchange(applied, std::memory_order_relaxed);
-            if (program != previousProgram || (applied && !previousApplied))
+                flushPendingUndoClear();
+            const auto previousProgram = currentProgram.exchange(restoredProgram, std::memory_order_relaxed);
+            const auto previousApplied = factoryPresetApplied.exchange(restoredFactoryApplied, std::memory_order_relaxed);
+            if (restoredProgram != previousProgram || (restoredFactoryApplied && !previousApplied))
                 factoryPresetGeneration.fetch_add(1, std::memory_order_release);
             userPresetListGeneration.fetch_add(1, std::memory_order_relaxed);
         }

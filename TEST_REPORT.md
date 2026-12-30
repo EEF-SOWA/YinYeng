@@ -1,5 +1,12 @@
 # Yin & Yeng test report
 
+## 2026-12-31 — Preset and Undo Review Fixes
+
+- 사용자 프리셋 저장은 임시 파일에 쓴 뒤 내용을 검증하고 교체한다. 저장 실패 시 기존 파일·세션 목록·브라우저를 바꾸지 않고 오류 대화상자를 표시한다. 세션에 포함된 동명 프리셋을 디스크 복사본보다 먼저 읽고, 다른 인스턴스가 저장한 프리셋은 팝업 메뉴를 열 때 다시 읽는다. 다른 인스턴스가 선택된 프리셋을 지우면 오래된 선택을 지운다.
+- 노브·토글·QUALITY는 각 파라미터만 Undo/Redo하고, 프리셋 선택·수정 기준은 스냅샷 Undo에 함께 넣었다. 드래그 중 상태 복원은 진행 중인 기록을 무효화한다. 사용자 프리셋 선택은 세션 상태에 저장하고 유효한 경우에만 복원한다. 클립보드는 표시 형식과 별도로 정밀도를 유지한다.
+- 불필요한 DSP `analogFinish` 상태를 제거했고, 두 README의 사용자 프리셋 경로를 실제 경로(`~/Library/EON Audio/YinYeng/Presets`)에 맞췄다.
+- 회귀 검증: `build-v018` CTest 14/14 통과(`13.92 sec`, exit `0`), `tools/ui-golden.sh build-v018` 7/7 통과(`differing=0`, exit `0`).
+
 ## 2026-12-30 — Commercial-Grade Upgrade
 
 상용 UX·안정성 마감 작업을 `1bff6c4` 기준으로 반영했다. 공개 APVTS 파라미터 ID·순서·범위·기본값, `aufx Yy01 Eons`, `com.eonaudio.yinyeng`, 기존 XML 상태 키(`PARAMETERS`, `PARAM`, `PRESETS`, `PRESET`, `selectedFactoryPreset`, `factoryPresetApplied`)는 유지했다.
@@ -7,7 +14,7 @@
 ### 주요 변경
 
 - DSP: `ANALOG`(`analogFinish`) 토글에 스무딩(`analogFinishSmoother`, `finishActive`)을 추가하고 scalar/NEON 경로와 무음 스킵 경로를 정렬해 클릭 없는 전환을 검증했다.
-- 프로세서: `%`/`dB` 파라미터 포맷·파싱(`AudioParameterFloatAttributes`, `-0.0 dB` 방지), APVTS와 분리된 메시지 스레드 전용 `UndoManager`(`SnapshotUndoAction`/`GestureUndoAction`, `pendingUndoClearGeneration`), `A/B` 비교·복사(`<AB_COMPARE>`), 창 크기 기억(`editorWidth`/`editorHeight`), `.yypreset` 디스크 전역 사용자 프리셋(저장·덮어쓰기·삭제, `YINYENG_USER_PRESET_DIR` 지원 및 테스트용 `none`), `Default (Init)`(bypass 유지)을 추가했다.
+- 프로세서: `%`/`dB` 파라미터 포맷·파싱(`AudioParameterFloatAttributes`, `-0.0 dB` 방지), APVTS와 분리된 메시지 스레드 전용 `UndoManager`(`SnapshotUndoAction`/`ParameterUndoAction`, `pendingUndoClearGeneration`), `A/B` 비교·복사(`<AB_COMPARE>`), 창 크기 기억(`editorWidth`/`editorHeight`), `.yypreset` 디스크 전역 사용자 프리셋(저장·덮어쓰기·삭제, `YINYENG_USER_PRESET_DIR` 지원 및 테스트용 `none`), `Default (Init)`(bypass 유지)을 추가했다.
 - UI: 벡터 `juce::Path` 아이콘 기반 헤더 캡슐(`‹ | PRESET | ›`, `SAVE`, `↩ | ↪`, `A/B | →`, `BYPASS`), 프리셋 수정 표시 점, 다크 테마 `AlertWindow`, 미터 `+12/0` 간격 보호 및 클릭 홀드 초기화, `RotarySlider` `Alt+클릭` 초기화·우클릭 메뉴, `Cmd+Z`/`Shift+Cmd+Z`/`Ctrl+Y` 단축키를 반영했다. 골든 이미지 7장 및 `docs/yinyeng-ui.png`를 갱신했다.
 
 ### 검증 결과
@@ -42,7 +49,7 @@
 참고 및 미검증 항목:
 
 - `build-v018/final-build.log` 경고 27건은 기존 `chowdsp_wdf`, `PluginProcessor.h:27:80`, `PluginEditor.h:60:28` 경고만 확인됐다.
-- 소소한 비차단 잔여 사항: 토글/콤보 클릭·더블클릭 초기화·`Enter Value...` 텍스트 편집은 현재 undo 트랜잭션을 만들지 않음; `deleteDialog`는 프리셋 스텝 시 자동 닫히지 않음; `820x560`에서 wordmark-seal 간격 `5 px`(`980`/`1180`은 `9 px`); `PRESET` 캡션이 `<` 위 좌측 정렬; `bypass.png`에서 활성 `AUTO GAIN` 테두리가 밝게 유지됨.
+- 소소한 비차단 잔여 사항: 호스트 바이패스는 스위치 성격을 유지해 Undo 대상에서 제외; `deleteDialog`는 프리셋 스텝 시 자동 닫히지 않음; `820x560`에서 wordmark-seal 간격 `5 px`(`980`/`1180`은 `9 px`); `PRESET` 캡션이 `<` 위 좌측 정렬; `bypass.png`에서 활성 `AUTO GAIN` 테두리가 밝게 유지됨.
 - 미수행/미검증: 실제 DAW 로드 및 프로젝트 저장·재오픈, Apple Developer ID 서명·공증, Windows DAW 테스트, 사람 청취, hover/focus/clip 인터랙션 스크린샷, `linecheck`의 `Not covered` 범위. `rust/` 변경이 없어 `cargo test`/`cargo clippy`는 이번 최종 라운드에서 재실행하지 않았다.
 
 ## 2026-09-02 — Global Audio Quality Gate MVP

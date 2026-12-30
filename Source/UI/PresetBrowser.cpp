@@ -158,7 +158,6 @@ void PresetBrowser::onSelectionChanged() {
             const auto chosen = userPresetNames[userIndex];
             if (processor.loadUserPreset(chosen)) {
                 // Park on the sentinel so the refresh timer keeps the user entry selected.
-                sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
                 lastProgram = userPresetSentinel;
                 activeUserPresetName = chosen;
                 captureSnapshotFromProcessor();
@@ -229,16 +228,34 @@ void PresetBrowser::buildBrowser() {
 }
 
 void PresetBrowser::refreshSelection() {
-    // While a user preset owns the browser, stay put — unless the host changed
-    // the factory program, in which case the new program wins and the sentinel
-    // must be released so later ticks can track further changes.
-    if (lastProgram == userPresetSentinel) {
-        if (processor.getFactoryPresetGeneration() == sentinelFactoryGeneration) {
+    const auto selectedUser = processor.getSelectedUserPresetName();
+    if (selectedUser.isNotEmpty()) {
+        if (!userPresetNames.contains(selectedUser)) {
+            processor.clearSelectedUserPreset(selectedUser);
+            lastProgram = -1;
+            activeUserPresetName.clear();
+            hasPresetSnapshot = false;
+            if (browser.getSelectedId() != 0)
+                browser.setSelectedId(0, juce::dontSendNotification);
             updateModifiedState();
             return;
         }
+        if (lastProgram != userPresetSentinel || activeUserPresetName != selectedUser) {
+            lastProgram = userPresetSentinel;
+            activeUserPresetName = selectedUser;
+            const auto userIndex = userPresetNames.indexOf(selectedUser);
+            browser.setSelectedId(userIndex >= 0 ? userPresetIdBase + userIndex : 0,
+                                  juce::dontSendNotification);
+            captureSnapshotFromProcessor();
+        }
+        updateModifiedState();
+        return;
+    }
+    if (lastProgram == userPresetSentinel) {
         lastProgram = -1;
         activeUserPresetName.clear();
+        if (deleteItemPresent)
+            buildBrowser();
     }
     const auto program = processor.getCurrentProgram();
     // Nothing factory-applied yet: show no selection so the first pick applies.
@@ -273,6 +290,11 @@ void PresetBrowser::syncUserPresetListIfNeeded() {
     }
 }
 
+void PresetBrowser::refreshUserPresetList() {
+    syncUserPresetList();
+    seenUserPresetGeneration = processor.getUserPresetListGeneration();
+}
+
 void PresetBrowser::syncUserPresetList() {
     const auto selectedName = activeUserPresetName.isNotEmpty() ? activeUserPresetName : browser.getText();
     const auto userOwned = lastProgram == userPresetSentinel;
@@ -289,12 +311,12 @@ void PresetBrowser::syncUserPresetList() {
     refreshSelection();
 }
 
-void PresetBrowser::saveAs(const juce::String& name) {
+bool PresetBrowser::saveAs(const juce::String& name) {
     const auto trimmed = name.trim();
     if (trimmed.isEmpty())
-        return;
-    processor.saveUserPreset(trimmed);
-    sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
+        return false;
+    if (!processor.saveUserPreset(trimmed, true))
+        return false;
     lastProgram = userPresetSentinel;
     activeUserPresetName = trimmed;
     buildBrowser();
@@ -304,6 +326,7 @@ void PresetBrowser::saveAs(const juce::String& name) {
         browser.setSelectedId(userPresetIdBase + userIndex, juce::dontSendNotification);
     captureSnapshotFromProcessor();
     updateModifiedState();
+    return true;
 }
 
 void PresetBrowser::stepPreset(int delta) {
@@ -334,7 +357,6 @@ void PresetBrowser::stepPreset(int delta) {
     const auto& entry = entries[static_cast<std::size_t>(target)];
     if (entry.isUser) {
         if (processor.loadUserPreset(entry.userName)) {
-            sentinelFactoryGeneration = processor.getFactoryPresetGeneration();
             lastProgram = userPresetSentinel;
             activeUserPresetName = entry.userName;
             captureSnapshotFromProcessor();
@@ -405,16 +427,32 @@ void PresetBrowser::promptSave() {
                 return;
             auto* self = safeSelf.get();
             if (!self->processor.listUserPresets().contains(name)) {
-                self->saveAs(name);
+                if (!self->saveAs(name))
+                    self->showSaveError();
                 return;
             }
             self->showThemedConfirm("Overwrite user preset",
                                     "A user preset named \"" + name + "\" already exists. Overwrite it?",
                                     "Overwrite", "Cancel", self->overwriteDialog,
                                     [self, name](int overwrite) {
-                                        if (overwrite != 0)
-                                            self->saveAs(name);
+                                        if (overwrite != 0 && !self->saveAs(name))
+                                            self->showSaveError();
                                     });
+        }), true);
+}
+
+void PresetBrowser::showSaveError() {
+    dismissDialogs();
+    auto* dialog = new juce::AlertWindow("Save user preset",
+                                         "Could not save the preset file. Check the preset folder and try again.",
+                                         juce::MessageBoxIconType::WarningIcon, &parent);
+    dialog->setLookAndFeel(&parent.getLookAndFeel());
+    dialog->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    activeSaveDialog = dialog;
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safeDialog = juce::Component::SafePointer<juce::AlertWindow>(dialog)](int) {
+            if (safeDialog != nullptr)
+                safeDialog->setLookAndFeel(nullptr);
         }), true);
 }
 

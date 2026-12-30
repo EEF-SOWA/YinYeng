@@ -28,15 +28,8 @@ bool sameParams(const HarmonicPreview::Params& a, const HarmonicPreview::Params&
 
 void YinYengAudioProcessorEditor::RotarySlider::mouseDown(const juce::MouseEvent& event) {
     const auto applyWithGesture = [](RotarySlider& slider, double newValue) {
-        if (slider.onGestureBegin != nullptr)
-            slider.onGestureBegin();
-        if (slider.parameter != nullptr)
-            slider.parameter->beginChangeGesture();
+        const juce::Slider::ScopedDragNotification drag(slider);
         slider.setValue(newValue, juce::sendNotificationSync);
-        if (slider.parameter != nullptr)
-            slider.parameter->endChangeGesture();
-        if (slider.onGestureEnd != nullptr)
-            slider.onGestureEnd();
     };
     if (isEnabled()) {
         if (event.mods.isAltDown() && !event.mods.isPopupMenu() && isDoubleClickReturnEnabled()) {
@@ -64,7 +57,7 @@ void YinYengAudioProcessorEditor::RotarySlider::mouseDown(const juce::MouseEvent
                                            box->showEditor();
                                    } else if (result == 3) {
                                        juce::SystemClipboard::copyTextToClipboard(
-                                           safeSelf->getTextFromValue(safeSelf->getValue()));
+                                           safeSelf->clipboardText());
                                    } else if (result == 4) {
                                        applyWithGesture(*safeSelf, safeSelf->getValueFromText(clipboard));
                                    }
@@ -308,15 +301,12 @@ void YinYengAudioProcessorEditor::bindParameters() {
         { &outputTrim, yinyeng::params::kOutput }
     };
     for (const auto& [slider, id] : rotaryParams) {
-        slider->parameter = state.getParameter(id);
-        slider->onGestureBegin = [this] { processor.beginUndoGesture(); };
-        slider->onGestureEnd = [this] {
+        slider->onDragStart = [this, id] { processor.beginUndoGesture(id); };
+        slider->onDragEnd = [this] {
             processor.endUndoGesture();
             syncHeaderActionStates();
             presetBrowserController.refreshSelection();
         };
-        slider->onDragStart = slider->onGestureBegin;
-        slider->onDragEnd = slider->onGestureEnd;
     }
     // Seed from the restored value so opening above 0 dB and lowering it still repaints the caption.
     tapeCaptionShown = outputTrim.getValue() > 0.05;
@@ -346,6 +336,14 @@ void YinYengAudioProcessorEditor::bindParameters() {
     for (auto* button : { &punish, &analogFinish, &bypass, &linkKnob })
         button->onClick = refreshAll;
     autoGain.onClick = [this] { syncLinkedYang(); refreshPreview(); refreshMatchReadout(); };
+    const std::pair<UndoableToggleButton*, const char*> undoButtons[] = {
+        { &punish, yinyeng::params::kPunish }, { &analogFinish, yinyeng::params::kAnalogFinish },
+        { &linkKnob, yinyeng::params::kLink }, { &autoGain, yinyeng::params::kAutoGain }
+    };
+    for (const auto& [button, id] : undoButtons) {
+        button->onGestureBegin = [this, id] { processor.beginUndoGesture(id); };
+        button->onGestureEnd = [this] { processor.endUndoGesture(); };
+    }
     syncLinkedYang();
     refreshMatchReadout();
     refreshPreview();
@@ -361,6 +359,7 @@ void YinYengAudioProcessorEditor::configureValueFormatting() {
         percentSlider->valueFromTextFunction = [](const juce::String& text) {
             return juce::jlimit(0.0, 1.0, text.retainCharacters("0123456789.-").getDoubleValue() / 100.0);
         };
+        percentSlider->clipboardScale = 100.0;
     }
     for (auto* trimSlider : { &inputTrim, &outputTrim }) {
         trimSlider->textFromValueFunction = [](double value) {
@@ -376,7 +375,13 @@ void YinYengAudioProcessorEditor::configureValueFormatting() {
 }
 
 void YinYengAudioProcessorEditor::connectCallbacks() {
+    presetBrowser.onPopupOpening = [this] { presetBrowserController.refreshUserPresetList(); };
     presetBrowserController.connect();
+    quality.onBeforeChange = [this] { processor.beginUndoGesture(yinyeng::params::kQuality); };
+    quality.onChange = [this] {
+        processor.endUndoGesture();
+        syncHeaderActionStates();
+    };
     abToggle.onClick = [this] {
         processor.toggleABSlot();
         syncHeaderActionStates();

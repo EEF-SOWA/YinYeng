@@ -109,13 +109,18 @@ public:
         std::array<float, yinyeng::params::kAll.size()> values {};
         bool valid = false;
     };
+    struct PresetSelection {
+        bool factoryApplied = false;
+        int factoryProgram = 0;
+        juce::String userPresetName;
+    };
 
     juce::UndoManager& getUndoManager() noexcept { return undoManager; }
     bool canUndo() const noexcept;
     bool canRedo() const noexcept;
     void performUndo();
     void performRedo();
-    void beginUndoGesture();
+    void beginUndoGesture(juce::StringRef parameterId);
     void endUndoGesture();
     bool isSlotBActive() const noexcept { return activeABSlot.load(std::memory_order_relaxed) == 1; }
     void toggleABSlot();
@@ -133,7 +138,9 @@ public:
     bool isFactoryPresetApplied() const noexcept { return factoryPresetApplied.load(std::memory_order_relaxed); }
     // Bumped whenever the user preset list may have changed (save, delete, state restore).
     std::uint32_t getUserPresetListGeneration() const noexcept { return userPresetListGeneration.load(std::memory_order_relaxed); }
-    void saveUserPreset(const juce::String& name);
+    juce::String getSelectedUserPresetName() const;
+    void clearSelectedUserPreset(juce::StringRef name);
+    bool saveUserPreset(const juce::String& name, bool selectInPresetBrowser = false);
     bool loadUserPreset(const juce::String& name);
     bool deleteUserPreset(const juce::String& name);
     juce::StringArray listUserPresets() const;
@@ -208,10 +215,12 @@ private:
     void appendInputHistory(int numSamples, int channels);
     void updateMeters(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<float>& output,
                       int numSamples, int channels) noexcept;
-    void applyPreset(const yinyeng::presets::FactoryPreset& preset);
+    void applyPreset(const yinyeng::presets::FactoryPreset& preset, int index);
     void setParameterValue(juce::StringRef id, float value);
     void applySnapshot(const ParameterSnapshot& snapshot, int slot);
-    void applyOrRecordSnapshot(const ParameterSnapshot& after, int afterSlot);
+    PresetSelection capturePresetSelection() const;
+    void applyPresetSelection(const PresetSelection& selection);
+    void applyOrRecordSnapshot(const ParameterSnapshot& after, int afterSlot, const PresetSelection& afterSelection);
     void flushPendingUndoClear() const;
     // Polls pendingPresetGeneration so the audio thread never posts to the message queue.
     void timerCallback() override;
@@ -266,9 +275,9 @@ private:
     std::uint64_t syncedPresetGeneration = 0; // message thread only
     std::atomic<std::uint64_t> pendingUndoClearGeneration { 0 };
     mutable std::uint64_t syncedUndoClearGeneration = 0; // message thread only
-    ParameterSnapshot pendingUndoBefore {};
-    int pendingUndoSlot = 0;
-    bool undoGestureActive = false;
+    mutable juce::String pendingUndoParameterId;
+    float pendingUndoValue = 0.0f;
+    mutable bool undoGestureActive = false;
     float bypassDryMix = 0.0f;
     float bypassMixStep = 1.0f;
     float meterDecay = 0.0f;
@@ -282,6 +291,7 @@ private:
     std::atomic<int> savedEditorWidth { kMinEditorWidth };
     std::atomic<int> savedEditorHeight { kMinEditorHeight };
     std::array<ParameterSnapshot, 2> abSnapshots {};
+    juce::String selectedUserPresetName;
     juce::File userPresetDirectory { defaultUserPresetDirectory() };
     // Guards PRESETS, abSnapshots and userPresetDirectory; take before APVTS locks, never on the audio thread.
     mutable juce::CriticalSection presetStateLock;

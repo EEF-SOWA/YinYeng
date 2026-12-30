@@ -18,8 +18,19 @@
 
 struct EditorTestAccess {
     static void tick(YinYengAudioProcessorEditor& editor) { editor.timerCallback(); }
-    static void saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) {
-        editor.presetBrowserController.saveAs(name);
+    static bool saveAs(YinYengAudioProcessorEditor& editor, const juce::String& name) {
+        return editor.presetBrowserController.saveAs(name);
+    }
+    static void refreshPresetList(YinYengAudioProcessorEditor& editor) { editor.presetBrowser.onPopupOpening(); }
+    static void clickAnalogFinish(YinYengAudioProcessorEditor& editor) {
+        editor.analogFinish.internalClickCallback(juce::ModifierKeys{});
+    }
+    static void changeQuality(YinYengAudioProcessorEditor& editor, int itemId) {
+        editor.quality.onBeforeChange();
+        editor.quality.setSelectedId(itemId, juce::sendNotificationSync);
+    }
+    static juce::String clipboardText(YinYengAudioProcessorEditor& editor, bool macro) {
+        return macro ? editor.yinMacro.clipboardText() : editor.inputTrim.clipboardText();
     }
     static void stepPreset(YinYengAudioProcessorEditor& editor, int delta) {
         editor.presetBrowserController.stepPreset(delta);
@@ -1618,6 +1629,172 @@ void testAltClickResetsRotarySlider() {
     mix->mouseDown(altClick);
     require(std::abs(mix->getValue() - 1.0) < 1.0e-4, "Alt-click did not reset mix to default 1.0");
 }
+
+void testUndoOfSingleParameterAndFactorySelection() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* analog = dynamic_cast<juce::ToggleButton*>(findByIdRecursive(editor, "analogFinish"));
+    require(browser != nullptr && yin != nullptr && analog != nullptr, "undo controls missing");
+
+    {
+        const juce::Slider::ScopedDragNotification drag(*yin);
+        yin->setValue(0.4, juce::sendNotificationSync);
+    }
+    EditorTestAccess::clickAnalogFinish(editor);
+    require(analog->getToggleState(), "user click did not enable ANALOG");
+    processor.performUndo();
+    EditorTestAccess::tick(editor);
+    require(!analog->getToggleState() && std::abs(yin->getValue() - 0.4) < 1.0e-4,
+            "undoing ANALOG also changed YIN");
+    processor.performUndo();
+    EditorTestAccess::tick(editor);
+    require(std::abs(yin->getValue()) < 1.0e-4, "second undo did not restore YIN");
+
+    EditorTestAccess::changeQuality(editor, 1);
+    require(static_cast<int>(processor.parameters.getRawParameterValue("quality")->load()) == 0,
+            "setup: user quality selection did not reach the parameter");
+    processor.performUndo();
+    EditorTestAccess::tick(editor);
+    require(static_cast<int>(processor.parameters.getRawParameterValue("quality")->load()) == 1
+                && std::abs(yin->getValue()) < 1.0e-4,
+            "undoing QUALITY changed YIN or failed to restore Normal");
+
+    require(EditorTestAccess::saveAs(editor, "TemporaryUndo"), "setup: save failed unexpectedly");
+    browser->setSelectedId(1, juce::sendNotificationSync);
+    browser->setSelectedId(2, juce::sendNotificationSync);
+    processor.performUndo();
+    EditorTestAccess::tick(editor);
+    require(processor.getCurrentProgram() == 0 && processor.isFactoryPresetApplied(),
+            "undo did not restore Presence selection");
+    require(browser->getSelectedId() == 1 && !EditorTestAccess::isPresetModified(editor),
+            "undo left the factory selection or modified marker stale");
+    require(std::abs(yin->getValue() - yinyeng::presets::all()[0].yin) < 1.0e-4,
+            "undo restored the wrong factory sound");
+    processor.performRedo();
+    EditorTestAccess::tick(editor);
+    require(processor.getCurrentProgram() == 1 && browser->getSelectedId() == 2
+                && !EditorTestAccess::isPresetModified(editor),
+            "redo did not restore Body without a modified marker");
+}
+
+void testUndoSurvivesPresetToUserRoundTrip() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+    require(EditorTestAccess::saveAs(editor, "Original"), "setup: save failed unexpectedly");
+    processor.setCurrentProgram(2);
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == 3, "setup: factory selection failed");
+    processor.performUndo();
+    EditorTestAccess::tick(editor);
+    require(browser->getSelectedId() == 1000 && browser->getText() == "Original",
+            "undo did not restore the user preset selection");
+    require(!processor.isFactoryPresetApplied() && processor.getSelectedUserPresetName() == "Original",
+            "undo did not restore the user preset identity");
+}
+
+void testPresetPopupSeesPresetSavedByAnotherInstance() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-editor-refresh-" + juce::String(juce::Time::getHighResolutionTicks()));
+    {
+        YinYengAudioProcessor viewed;
+        YinYengAudioProcessor other;
+        viewed.setUserPresetDirectory(tempDir);
+        other.setUserPresetDirectory(tempDir);
+        YinYengAudioProcessorEditor editor(viewed);
+        auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+        require(browser != nullptr, "preset browser missing");
+        require(other.saveUserPreset("From Other"), "setup: another instance failed to save");
+        require(browser->indexOfItemId(1000) < 0, "setup: preset was already in the list");
+        EditorTestAccess::refreshPresetList(editor);
+        require(browser->indexOfItemId(1000) >= 0 && browser->getItemText(browser->indexOfItemId(1000)) == "From Other",
+                "opening the preset menu did not refresh the disk list");
+    }
+    tempDir.deleteRecursively();
+}
+
+void testClipboardRoundTripKeepsParameterPrecision() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* yin = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "yinMacro"));
+    auto* input = dynamic_cast<juce::Slider*>(findByIdRecursive(editor, "input"));
+    require(yin != nullptr && input != nullptr, "clipboard sliders missing");
+    yin->setValue(0.624, juce::sendNotificationSync);
+    input->setValue(3.54, juce::sendNotificationSync);
+    const auto yinText = EditorTestAccess::clipboardText(editor, true);
+    const auto inputText = EditorTestAccess::clipboardText(editor, false);
+    require(std::abs(yin->getValueFromText(yinText) - 0.624) < 1.0e-6,
+            "copy/paste lost macro precision");
+    require(std::abs(input->getValueFromText(inputText) - 3.54) < 1.0e-6,
+            "copy/paste lost trim precision");
+}
+
+void testFailedSaveLeavesBrowserUnchanged() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-finish-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.createDirectory();
+    const auto blockingFile = tempDir.getChildFile("not-a-directory");
+    require(blockingFile.replaceWithText("blocked"), "setup: could not create blocking file");
+    {
+        YinYengAudioProcessor processor;
+        processor.setUserPresetDirectory(blockingFile);
+        YinYengAudioProcessorEditor editor(processor);
+        auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+        require(browser != nullptr, "preset browser missing");
+        require(!EditorTestAccess::saveAs(editor, "FailedSave"), "save succeeded into a file path");
+        require(browser->getSelectedId() == 0 && !EditorTestAccess::isPresetModified(editor),
+                "failed save changed browser selection or modified state");
+        require(!processor.listUserPresets().contains("FailedSave"), "failed save entered the session list");
+    }
+    tempDir.deleteRecursively();
+}
+
+void testQualityKeyboardChangesAreUndoable() {
+    YinYengAudioProcessor processor;
+    YinYengAudioProcessorEditor editor(processor);
+    auto* quality = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "quality"));
+    require(quality != nullptr, "quality control missing");
+    require(quality->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)),
+            "RIGHT did not change QUALITY");
+    quality->handleAsyncUpdate();
+    require(static_cast<int>(processor.parameters.getRawParameterValue("quality")->load()) == 2,
+            "keyboard change did not reach QUALITY");
+    processor.performUndo();
+    require(static_cast<int>(processor.parameters.getRawParameterValue("quality")->load()) == 1,
+            "undo did not revert keyboard QUALITY change");
+}
+
+void testDeletedUserPresetClearsBrowserSelection() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-deleted-preset-" + juce::String(juce::Time::getHighResolutionTicks()));
+    {
+        YinYengAudioProcessor owner;
+        YinYengAudioProcessor viewer;
+        owner.setUserPresetDirectory(tempDir);
+        viewer.setUserPresetDirectory(tempDir);
+        require(owner.saveUserPreset("Shared"), "setup: shared preset save failed");
+        YinYengAudioProcessorEditor editor(viewer);
+        auto* browser = dynamic_cast<juce::ComboBox*>(findByIdRecursive(editor, "presetBrowser"));
+        require(browser != nullptr, "preset browser missing");
+        EditorTestAccess::refreshPresetList(editor);
+        browser->setSelectedId(1000, juce::sendNotificationSync);
+        EditorTestAccess::tick(editor);
+        require(viewer.getSelectedUserPresetName() == "Shared", "setup: shared preset was not selected");
+        require(owner.deleteUserPreset("Shared"), "setup: shared preset delete failed");
+
+        EditorTestAccess::refreshPresetList(editor);
+        EditorTestAccess::tick(editor);
+        require(viewer.getSelectedUserPresetName().isEmpty() && browser->getSelectedId() == 0,
+                "deleting the selected preset elsewhere left a stale selection");
+        for (int tick = 0; tick < 10; ++tick)
+            EditorTestAccess::tick(editor);
+        require(browser->getSelectedId() == 0 && !EditorTestAccess::isPresetModified(editor),
+                "missing preset left the browser unstable");
+    }
+    tempDir.deleteRecursively();
+}
 }
 
 int main() {
@@ -1674,6 +1851,13 @@ int main() {
     testAlertWindowAndTextEditorUseDarkTheme();
     testMeterClickClearsClipAndHasTooltip();
     testAltClickResetsRotarySlider();
+    testUndoOfSingleParameterAndFactorySelection();
+    testUndoSurvivesPresetToUserRoundTrip();
+    testPresetPopupSeesPresetSavedByAnotherInstance();
+    testClipboardRoundTripKeepsParameterPrecision();
+    testFailedSaveLeavesBrowserUnchanged();
+    testQualityKeyboardChangesAreUndoable();
+    testDeletedUserPresetClearsBrowserSelection();
     std::cout << "PASS: editor contract\n";
     return EXIT_SUCCESS;
 }

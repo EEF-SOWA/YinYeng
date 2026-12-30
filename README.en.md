@@ -53,7 +53,7 @@ See `INSTALL.txt` in the ZIP for install steps. The macOS build is ad-hoc signed
 | PUNISH (逆鱗) | On/off | Drives the harmonic stage 12 dB harder and trims the added color back |
 | QUALITY | Eco, Normal, High | Oversampling tier. All tiers report the same latency: 51 samples at 48 kHz |
 
-The header provides `‹ / ›` preset stepping, `Default (Init)`, a modified indicator dot, disk-backed `.yypreset` user presets (save, overwrite, and delete under `~/Library/Application Support/EON Audio/YinYeng/Presets`), `A/B` compare/copy, and `Undo/Redo` (`Cmd+Z` / `Shift+Cmd+Z` / `Ctrl+Y`). Rotary knobs support `Alt+click` reset and a right-click menu (`Reset to Default`, `Enter Value...`, `Copy Value`, `Paste Value`), the editor remembers its window size in state, clicking a meter clears peak/clip hold, and host readouts format `YIN`/`YANG`/`MIX` as `%` and `INPUT`/`OUTPUT` as `dB`.
+The header provides `‹ / ›` preset stepping, `Default (Init)`, a modified indicator dot, disk-backed `.yypreset` user presets (save, overwrite, and delete under `~/Library/EON Audio/YinYeng/Presets`), `A/B` compare/copy, and `Undo/Redo` (`Cmd+Z` / `Shift+Cmd+Z` / `Ctrl+Y`). Rotary knobs support `Alt+click` reset and a right-click menu (`Reset to Default`, `Enter Value...`, `Copy Value`, `Paste Value`), the editor remembers its window size in state, clicking a meter clears peak/clip hold, and host readouts format `YIN`/`YANG`/`MIX` as `%` and `INPUT`/`OUTPUT` as `dB`.
 
 ## Build and test
 

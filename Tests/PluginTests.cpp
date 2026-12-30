@@ -15,6 +15,11 @@
 #include <thread>
 #include <vector>
 
+#ifndef _WIN32
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 struct PluginTestAccess {
@@ -1877,6 +1882,151 @@ void testDiskUserPresetsPersistAcrossInstancesAndDeleteSafely() {
     tempDir.deleteRecursively();
 }
 
+void testSingleParameterUndoAndRestoreDuringGesture() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    YinYengAudioProcessor processor;
+    processor.beginUndoGesture("yin");
+    setParameter(processor, "yin", 0.4f);
+    processor.endUndoGesture();
+    setParameter(processor, "analogFinish", 1.0f);
+    processor.performUndo();
+    require(std::abs(parameterWithId(processor, "yin").getValue()) < 1.0e-4f,
+            "undoing one parameter did not restore its prior value");
+    require(parameterWithId(processor, "analogFinish").getValue() > 0.5f,
+            "undoing YIN also cleared ANALOG");
+
+    YinYengAudioProcessor restoredSource;
+    setParameter(restoredSource, "yin", 0.8f);
+    juce::MemoryBlock state;
+    restoredSource.getStateInformation(state);
+    processor.beginUndoGesture("yin");
+    setParameter(processor, "yin", 0.25f);
+    std::thread restore([&] {
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    });
+    restore.join();
+    processor.endUndoGesture();
+    require(!processor.canUndo(), "state restore left an in-flight gesture in undo history");
+    processor.performUndo();
+    require(std::abs(parameterWithId(processor, "yin").getValue() - 0.8f) < 1.0e-4f,
+            "undo after state restore brought back an old value");
+}
+
+void testFailedPresetWritePreservesExistingFileAndSession() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-write-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    {
+        YinYengAudioProcessor writer;
+        writer.setUserPresetDirectory(tempDir);
+        setParameter(writer, "yin", 0.72f);
+        require(writer.saveUserPreset("ShortWrite"), "setup: preset save failed");
+        const auto files = tempDir.findChildFiles(juce::File::findFiles, false, "*.yypreset");
+        require(files.size() == 1, "setup: saved preset file missing");
+        const auto target = files[0];
+        const auto original = target.loadFileAsString();
+        setParameter(writer, "yin", 0.14f);
+
+#ifndef _WIN32
+        struct rlimit previousLimit {};
+        require(getrlimit(RLIMIT_FSIZE, &previousLimit) == 0, "could not read test file limit");
+        auto shortLimit = previousLimit;
+        shortLimit.rlim_cur = 64;
+        const auto previousAction = std::signal(SIGXFSZ, SIG_IGN);
+        require(setrlimit(RLIMIT_FSIZE, &shortLimit) == 0, "could not set test file limit");
+        const auto savedUnderLimit = writer.saveUserPreset("ShortWrite");
+        const auto restoreResult = setrlimit(RLIMIT_FSIZE, &previousLimit);
+        const auto oldAction = std::signal(SIGXFSZ, previousAction);
+        require(restoreResult == 0 && oldAction != SIG_ERR, "could not restore test file limit");
+        require(!savedUnderLimit, "short write reported a successful save");
+        require(target.loadFileAsString() == original, "failed overwrite changed the existing preset file");
+#endif
+
+        require(writer.listUserPresets().contains("ShortWrite")
+                    && writer.loadUserPreset("ShortWrite"),
+                "failed overwrite removed the session preset");
+        require(std::abs(parameterWithId(writer, "yin").convertFrom0to1(
+                             parameterWithId(writer, "yin").getValue())) >= 0.7f,
+                "failed overwrite replaced the session preset");
+        YinYengAudioProcessor reader;
+        reader.setUserPresetDirectory(tempDir);
+        require(reader.loadUserPreset("ShortWrite")
+                    && std::abs(parameterWithId(reader, "yin").convertFrom0to1(
+                                    parameterWithId(reader, "yin").getValue())) >= 0.7f,
+                "failed overwrite corrupted the loadable preset");
+    }
+    tempDir.deleteRecursively();
+
+    const auto blockedDir = tempDir;
+    require(blockedDir.createDirectory().wasOk(), "setup: blocked dir failed");
+    const auto blockingFile = blockedDir.getChildFile("blocked");
+    require(blockingFile.replaceWithText("file"), "setup: blocking file failed");
+    YinYengAudioProcessor blocked;
+    blocked.setUserPresetDirectory(blockingFile);
+    require(!blocked.saveUserPreset("CannotSave"), "save succeeded under a file path");
+    require(!blocked.listUserPresets().contains("CannotSave"), "failed save changed session list");
+    blockedDir.deleteRecursively();
+}
+
+void testSessionPresetWinsOverStaleDiskCopy() {
+    const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("yinyeng-preset-precedence-" + juce::String(juce::Time::getHighResolutionTicks()));
+    tempDir.deleteRecursively();
+    {
+        YinYengAudioProcessor diskWriter;
+        diskWriter.setUserPresetDirectory(tempDir);
+        setParameter(diskWriter, "yin", 0.14f);
+        require(diskWriter.saveUserPreset("Mine"), "setup: disk preset save failed");
+
+        YinYengAudioProcessor source;
+        setParameter(source, "yin", 0.72f);
+        require(source.saveUserPreset("Mine"), "setup: session preset save failed");
+        juce::MemoryBlock state;
+        source.getStateInformation(state);
+
+        source.setUserPresetDirectory(tempDir);
+        source.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        setParameter(source, "yin", 0.9f);
+        require(source.loadUserPreset("Mine"), "could not load colliding preset");
+        require(std::abs(parameterWithId(source, "yin").convertFrom0to1(
+                             parameterWithId(source, "yin").getValue()) - 0.72f) < 1.0e-4f,
+                "stale disk preset replaced the preset embedded in the session");
+    }
+    tempDir.deleteRecursively();
+}
+
+void testAudioThreadProgramChangeDoesNotReviveOldUserSelection() {
+    juce::ScopedJuceInitialiser_GUI initialiseGui;
+    YinYengAudioProcessor processor;
+    require(processor.saveUserPreset("Old Selection", true), "setup: user preset save failed");
+    require(processor.getSelectedUserPresetName() == "Old Selection", "setup: user selection missing");
+    std::thread program([&] { processor.setCurrentProgram(2); });
+    program.join();
+    require(processor.getSelectedUserPresetName().isEmpty(), "factory program kept old user selection");
+    processor.toggleABSlot();
+    require(!processor.isFactoryPresetApplied() && processor.getSelectedUserPresetName().isEmpty(),
+            "A/B toggle revived the stale user preset selection");
+}
+
+void testUserPresetSelectionRoundTripsAndUnrelatedRestoreClearsIt() {
+    YinYengAudioProcessor source;
+    require(source.saveUserPreset("Session User", true), "setup: user preset save failed");
+    juce::MemoryBlock selectedState;
+    source.getStateInformation(selectedState);
+    YinYengAudioProcessor restored;
+    restored.setStateInformation(selectedState.getData(), static_cast<int>(selectedState.getSize()));
+    require(restored.getSelectedUserPresetName() == "Session User",
+            "state round trip lost the selected user preset");
+
+    YinYengAudioProcessor unrelated;
+    setParameter(unrelated, "yin", 0.9f);
+    juce::MemoryBlock unrelatedState;
+    unrelated.getStateInformation(unrelatedState);
+    restored.setStateInformation(unrelatedState.getData(), static_cast<int>(unrelatedState.getSize()));
+    require(restored.getSelectedUserPresetName().isEmpty(),
+            "unrelated state restore kept the previous user preset selection");
+}
+
 void testResetParametersToDefaultPreservesBypass() {
     YinYengAudioProcessor processor;
     setParameter(processor, "yin", 0.8f);
@@ -1949,6 +2099,11 @@ int main() {
     testABCompareToggleCopyAndStateRoundTrip();
     testEditorSizePersistsAndClampsInState();
     testDiskUserPresetsPersistAcrossInstancesAndDeleteSafely();
+    testSingleParameterUndoAndRestoreDuringGesture();
+    testFailedPresetWritePreservesExistingFileAndSession();
+    testSessionPresetWinsOverStaleDiskCopy();
+    testAudioThreadProgramChangeDoesNotReviveOldUserSelection();
+    testUserPresetSelectionRoundTripsAndUnrelatedRestoreClearsIt();
     testResetParametersToDefaultPreservesBypass();
     std::cout << "PASS: plugin public contract\n";
     return EXIT_SUCCESS;

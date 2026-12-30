@@ -58,7 +58,6 @@ public:
     // getParameters() reflects the flag. The next setParameters() call
     // commits the full parameter state as usual - last write wins.
     void setAnalogFinish(bool enable) noexcept {
-        analogFinish = enable;
         parameters.analogFinish = enable;
         if (smoothersInitialized)
             analogFinishSmoother.setTarget(enable ? 1.0f : 0.0f, smoothingSamples);
@@ -252,7 +251,6 @@ private:
     float finishOpenCoefficient = 0.0f;
     float finishCutoffLogRatio = 0.0f;
     float finishNoiseAmplitude = 0.0f;
-    bool analogFinish = false;
     bool fluxStageEnabled = true;
     float cachedInputDb = 0.0f;
     float cachedOutputDb = 0.0f;

@@ -50,7 +50,7 @@ YinYeng은 EON Audio의 macOS용 하모닉 컬러 플러그인입니다. 두 개
 | PUNISH (逆鱗) | On/off | 하모닉 스테이지를 12 dB 더 강하게 드라이브하고 추가된 컬러를 되감음 |
 | QUALITY | Eco, Normal, High | 오버샘플링 단계. 모든 단계가 동일한 레이턴시 보고: 48 kHz 기준 51샘플 |
 
-헤더에서는 프리셋 `‹ / ›` 이동, `Default (Init)`, 수정 표시 점, 전역 `.yypreset` 사용자 프리셋 저장·덮어쓰기·삭제(`~/Library/Application Support/EON Audio/YinYeng/Presets` 사용), `A/B` 비교·복사, `Undo/Redo`(`Cmd+Z` / `Shift+Cmd+Z` / `Ctrl+Y`)를 제공합니다. 노브는 `Alt+클릭`으로 기본값 초기화, 우클릭 메뉴(`Reset to Default`, `Enter Value...`, `Copy Value`, `Paste Value`)를 지원하며 창 크기는 세션 상태에 저장됩니다. 미터 클릭 시 피크/클립 홀드가 초기화되고, DAW에는 `YIN`/`YANG`/`MIX`가 `%`, `INPUT`/`OUTPUT`이 `dB` 형식으로 표시됩니다.
+헤더에서는 프리셋 `‹ / ›` 이동, `Default (Init)`, 수정 표시 점, 전역 `.yypreset` 사용자 프리셋 저장·덮어쓰기·삭제(`~/Library/EON Audio/YinYeng/Presets` 사용), `A/B` 비교·복사, `Undo/Redo`(`Cmd+Z` / `Shift+Cmd+Z` / `Ctrl+Y`)를 제공합니다. 노브는 `Alt+클릭`으로 기본값 초기화, 우클릭 메뉴(`Reset to Default`, `Enter Value...`, `Copy Value`, `Paste Value`)를 지원하며 창 크기는 세션 상태에 저장됩니다. 미터 클릭 시 피크/클립 홀드가 초기화되고, DAW에는 `YIN`/`YANG`/`MIX`가 `%`, `INPUT`/`OUTPUT`이 `dB` 형식으로 표시됩니다.
 
 ## 빌드 및 테스트
 

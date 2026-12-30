@@ -24,12 +24,54 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
 
 private:
+    class PopupComboBox final : public juce::ComboBox {
+    public:
+        void showPopup() override {
+            if (onPopupOpening != nullptr)
+                onPopupOpening();
+            beginChange();
+            juce::ComboBox::showPopup();
+        }
+        bool keyPressed(const juce::KeyPress& key) override {
+            if (key == juce::KeyPress::upKey || key == juce::KeyPress::leftKey
+                || key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey)
+                beginChange();
+            return juce::ComboBox::keyPressed(key);
+        }
+        void beginChange() {
+            if (isEnabled() && onBeforeChange != nullptr)
+                onBeforeChange();
+        }
+        std::function<void()> onPopupOpening;
+        std::function<void()> onBeforeChange;
+    };
+
+    class UndoableToggleButton final : public juce::ToggleButton {
+    public:
+        explicit UndoableToggleButton(const juce::String& text = {}) : juce::ToggleButton(text) {}
+
+    protected:
+        friend struct EditorTestAccess;
+        void internalClickCallback(const juce::ModifierKeys& modifiers) override {
+            if (isEnabled() && onGestureBegin != nullptr)
+                onGestureBegin();
+            juce::ToggleButton::internalClickCallback(modifiers);
+            if (onGestureEnd != nullptr)
+                onGestureEnd();
+        }
+
+    public:
+        std::function<void()> onGestureBegin;
+        std::function<void()> onGestureEnd;
+    };
+
     class RotarySlider final : public juce::Slider {
     public:
         void mouseDown(const juce::MouseEvent&) override;
-        juce::RangedAudioParameter* parameter = nullptr;
-        std::function<void()> onGestureBegin;
-        std::function<void()> onGestureEnd;
+        juce::String clipboardText() const {
+            return juce::String(getValue() * clipboardScale, 8) + (clipboardScale > 1.0 ? " %" : " dB");
+        }
+        double clipboardScale = 1.0;
     };
 
     friend struct EditorTestAccess;
@@ -66,10 +108,10 @@ private:
     RotarySlider inputTrim;
     RotarySlider mix;
     RotarySlider outputTrim;
-    juce::ComboBox quality;
-    juce::ToggleButton analogFinish;
+    PopupComboBox quality;
+    UndoableToggleButton analogFinish;
     juce::TextButton presetPrev;
-    juce::ComboBox presetBrowser;
+    PopupComboBox presetBrowser;
     juce::TextButton presetNext;
     juce::TextButton savePreset { "SAVE" };
     juce::TextButton undoButton;
@@ -77,10 +119,10 @@ private:
     juce::TextButton abToggle;
     juce::TextButton abCopy;
     yinyeng::ui::PresetBrowser presetBrowserController;
-    juce::ToggleButton autoGain { "AUTO GAIN" };
-    juce::ToggleButton bypass { "BYPASS" };
-    juce::ToggleButton linkKnob { "LINK" };
-    juce::ToggleButton punish;
+    UndoableToggleButton autoGain { "AUTO GAIN" };
+    UndoableToggleButton bypass { "BYPASS" };
+    UndoableToggleButton linkKnob { "LINK" };
+    UndoableToggleButton punish;
     juce::Label compensationReadout;
     YinYengMeter inputMeter { false };
     YinYengMeter outputMeter { true };

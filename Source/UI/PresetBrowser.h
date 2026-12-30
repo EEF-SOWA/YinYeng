@@ -24,9 +24,11 @@ public:
     void connect();
     // Rebuilds the user list if the processor's user preset list changed.
     void syncUserPresetListIfNeeded();
+    // Rescans disk when the menu opens, so presets saved by another instance appear.
+    void refreshUserPresetList();
     // Keeps the browser on the host's factory program unless a user preset owns it.
     void refreshSelection();
-    void saveAs(const juce::String& name);
+    bool saveAs(const juce::String& name);
     void stepPreset(int delta);
     void deleteActiveUserPreset();
     bool isModified() const noexcept { return presetModified; }
@@ -36,6 +38,7 @@ private:
     void onSelectionChanged();
     void syncUserPresetList();
     void promptSave();
+    void showSaveError();
     void promptDeleteCurrent();
     void captureSnapshotFromProcessor();
     void captureSnapshotFromFactory(int index);
@@ -61,8 +64,6 @@ private:
     int lastProgram = -1;
     // Lets the timer notice a state restore or save that changed the user list.
     std::uint32_t seenUserPresetGeneration = 0;
-    // Factory recall generation captured when a user preset took over the browser.
-    std::uint32_t sentinelFactoryGeneration = 0;
     std::array<float, 11> presetSnapshot {};
     bool hasPresetSnapshot = false;
     bool presetModified = false;
