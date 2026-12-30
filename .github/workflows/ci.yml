@@ -21,3 +21,16 @@ jobs:
       au_type: aufx
       au_subtype: Yy01
       au_manufacturer: Eons
+
+  rust-and-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust tests and clippy
+        run: |
+          cargo test --manifest-path rust/Cargo.toml
+          cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+      - name: Python tool and AQG tests
+        run: |
+          python3 tools/golden_compare.py --selftest
+          PYTHONPATH=tools/audio-quality-gate/src python3 -m unittest discover -s tools/audio-quality-gate/tests

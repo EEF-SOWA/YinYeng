@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag to upload to (created if missing)
         required: false
-        default: v0.1.0
+        default: v0.2.0
   push:
     tags: ['v*']
 
@@ -18,7 +18,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     env:
-      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'v0.1.0' }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'v0.2.0' }}
       GH_TOKEN: ${{ github.token }}
     defaults:
       run:

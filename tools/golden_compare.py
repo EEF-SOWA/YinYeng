@@ -16,15 +16,25 @@ def read_png(path):
         raise ValueError(f"{path}: not a PNG")
     idat = bytearray()
     header = None
+    saw_iend = False
     pos = 8
     while pos + 8 <= len(data):
         length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        if pos + 12 + length > len(data):
+            raise ValueError(f"{path}: truncated {ctype!r} chunk")
         body = data[pos + 8:pos + 8 + length]
         if ctype == b"IHDR":
+            if length != 13:
+                raise ValueError(f"{path}: invalid IHDR length {length}")
             header = struct.unpack(">IIBBBBB", body)
         elif ctype == b"IDAT":
             idat += body
+        elif ctype == b"IEND":
+            saw_iend = True
+            break
         pos += 12 + length
+    if not saw_iend:
+        raise ValueError(f"{path}: missing IEND")
     if header is None:
         raise ValueError(f"{path}: missing IHDR")
     width, height, depth, color, _, _, interlace = header
@@ -35,8 +45,14 @@ def read_png(path):
     if channels is None:
         raise ValueError(f"{path}: colour type {color} unsupported")
 
-    raw = zlib.decompress(bytes(idat))
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error as error:
+        raise ValueError(f"{path}: corrupt IDAT stream ({error})") from error
     stride = width * channels
+    expected_bytes = height * (1 + stride)
+    if len(raw) != expected_bytes:
+        raise ValueError(f"{path}: expected {expected_bytes} image bytes, got {len(raw)}")
     previous = bytearray(stride)
     rows = []
     pos = 0
@@ -167,35 +183,37 @@ def selftest():
         for x in range(width):
             base += bytes((x * 4 % 256, y * 8 % 256, (x + y) % 256, 255))
     import tempfile, os
-    directory = tempfile.mkdtemp()
-    first = os.path.join(directory, "a.png")
-    second = os.path.join(directory, "b.png")
-    third = os.path.join(directory, "c.png")
-    write_png(first, width, height, base)
-    assert read_png(first)[:3] == (width, height, 4), "roundtrip header"
-    assert compare(first, first, 3, 0.0)["differing"] == 0, "identical must pass"
-    changed = bytearray(base)
-    changed[(5 * width + 7) * 4] ^= 0xFF
-    write_png(second, width, height, changed)
-    edited = compare(first, second, 3, 0.0)
-    assert not edited["pass"] and edited["differing"] == 1, "one pixel must fail"
-    assert edited["box"] == [7, 5, 7, 5], f"bbox {edited['box']}"
-    assert compare(first, second, 255, 0.0)["pass"], "max_delta 255 ignores all"
-    try:
-        compare(first, second, 3, 0.0, diff_path=third)
-    except ValueError:
-        pass
-    assert os.path.exists(third), "diff image written"
-    assert read_png(third)[:2] == (width, height), "diff image size"
-    wider = bytearray(base) + bytes(width * 4)
-    write_png(os.path.join(directory, "wide.png"), width, height + 1, wider)
-    try:
-        compare(first, os.path.join(directory, "wide.png"), 3, 0.0)
-        raise AssertionError("size mismatch must raise")
-    except ValueError as error:
-        assert "size mismatch" in str(error), error
-    assert main(["golden_compare.py", "--help"]) == 0, "help exits 0"
-    assert main(["golden_compare.py", "--unknown"]) == 2, "bare flag exits 2"
+    with tempfile.TemporaryDirectory() as directory:
+        first = os.path.join(directory, "a.png")
+        second = os.path.join(directory, "b.png")
+        third = os.path.join(directory, "c.png")
+        write_png(first, width, height, base)
+        assert read_png(first)[:3] == (width, height, 4), "roundtrip header"
+        assert compare(first, first, 3, 0.0)["differing"] == 0, "identical must pass"
+        changed = bytearray(base)
+        changed[(5 * width + 7) * 4] ^= 0xFF
+        write_png(second, width, height, changed)
+        edited = compare(first, second, 3, 0.0)
+        assert not edited["pass"] and edited["differing"] == 1, "one pixel must fail"
+        assert edited["box"] == [7, 5, 7, 5], f"bbox {edited['box']}"
+        assert compare(first, second, 255, 0.0)["pass"], "max_delta 255 ignores all"
+        diffed = compare(first, second, 3, 0.0, diff_path=third)
+        assert not diffed["pass"], "diff run must report fail"
+        assert os.path.exists(third), "diff image written"
+        assert read_png(third)[:2] == (width, height), "diff image size"
+        wider = bytearray(base) + bytes(width * 4)
+        write_png(os.path.join(directory, "wide.png"), width, height + 1, wider)
+        try:
+            compare(first, os.path.join(directory, "wide.png"), 3, 0.0)
+            raise AssertionError("size mismatch must raise")
+        except ValueError as error:
+            assert "size mismatch" in str(error), error
+        truncated = os.path.join(directory, "truncated.png")
+        open(truncated, "wb").write(open(first, "rb").read()[:-10])
+        assert main(["golden_compare.py", first, truncated]) == 2, "truncated PNG exits 2"
+        assert main(["golden_compare.py", "--help"]) == 0, "help exits 0"
+        assert main(["golden_compare.py", "--unknown"]) == 2, "bare flag exits 2"
+        assert main(["golden_compare.py", first, first, "--max_delta=5"]) == 2, "unknown --key=val exits 2"
     print("selftest OK")
 
 
@@ -209,6 +227,7 @@ def main(argv):
               "       golden_compare.py --selftest")
         return 0
     args = [a for a in argv[1:] if not a.startswith("-")]
+    known_options = {"--max-delta", "--max-percent", "--diff"}
     options = {}
     for a in argv[1:]:
         if a.startswith("--"):
@@ -216,6 +235,9 @@ def main(argv):
                 print(f"ERROR option requires value: {a}", file=sys.stderr)
                 return 2
             key, value = a.split("=", 1)
+            if key not in known_options:
+                print(f"ERROR unknown option: {key}", file=sys.stderr)
+                return 2
             options[key] = value
         elif a.startswith("-"):
             print(f"ERROR unknown option: {a}", file=sys.stderr)

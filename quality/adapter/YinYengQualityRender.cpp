@@ -51,7 +51,9 @@ std::unordered_map<std::string, std::string> parseArguments(int argc, char** arg
     for (int index = 1; index < argc; index += 2) {
         if (index + 1 >= argc || std::string_view(argv[index]).substr(0, 2) != "--")
             throw std::runtime_error("arguments must be --name value pairs");
-        result.emplace(std::string(argv[index] + 2), argv[index + 1]);
+        const auto [it, inserted] = result.emplace(std::string(argv[index] + 2), argv[index + 1]);
+        if (!inserted)
+            throw std::runtime_error("duplicate argument --" + it->first);
     }
     // An unknown switch used to be ignored silently, so a typo'd or
     // unsupported name rendered a different signal than the caller asked for
@@ -361,6 +363,8 @@ AudioData loadAudio(const Options& options) {
         throw std::runtime_error("input audio must contain one or two channels");
     if (reader->sampleRate < 8000.0 || reader->sampleRate > 768000.0)
         throw std::runtime_error("input sample rate is outside the supported range");
+    if (options.startSamples > static_cast<std::size_t>(std::numeric_limits<juce::int64>::max()))
+        throw std::runtime_error("input start exceeds supported sample offset");
     const auto start = static_cast<juce::int64>(options.startSamples);
     if (start >= reader->lengthInSamples)
         throw std::runtime_error("input start is beyond the end of the file");
@@ -368,6 +372,8 @@ AudioData loadAudio(const Options& options) {
     const auto frames = options.durationSamples == 0
         ? available
         : std::min(options.durationSamples, available);
+    if (frames > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::runtime_error("input duration exceeds JUCE AudioBuffer frame limit");
     juce::AudioBuffer<float> buffer(static_cast<int>(reader->numChannels), static_cast<int>(frames));
     if (!reader->read(&buffer, 0, static_cast<int>(frames), start, true, true))
         throw std::runtime_error("failed while decoding input audio: " + options.input.string());

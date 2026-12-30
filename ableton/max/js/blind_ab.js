@@ -77,7 +77,7 @@ function readVotes() {
     var result = {};
     for (var i = 1; i < lines.length; i++) {
         var parts = lines[i].split("\t");
-        if (parts.length < 4 || !/^t[0-9]+$/.test(parts[0]) || result[parts[0]]) {
+        if (parts.length != 4 || !/^t[0-9]+$/.test(parts[0]) || result[parts[0]]) {
             throw new Error("duplicate or malformed vote");
         }
         if (!(parts[1] == "A" || parts[1] == "B" || parts[1] == "tie") ||
@@ -87,7 +87,7 @@ function readVotes() {
         result[parts[0]] = {
             choice: parts[1],
             confidence: parseInt(parts[2], 10),
-            note: parts.slice(3).join("\t")
+            note: parts[3]
         };
     }
     return result;
@@ -162,6 +162,7 @@ function listen(side) {
     if (!trial) return;
     stopAudio();
     outlet(1, "set", bufferName(index, side));
+    outlet(1, 1);
     outlet(1, "startloop");
     selected = side;
     status("playing " + trial.id + " " + side);
@@ -196,6 +197,11 @@ function appendVote(choice) {
     selected = "";
     if (countVotes() == trials.length) {
         var marker = new File(joinPath(root, "closed"), "write");
+        if (!marker.isopen) {
+            marker.close();
+            status("could not write closed marker");
+            return;
+        }
         marker.writeline("complete");
         marker.close();
         closed = true;

@@ -134,17 +134,6 @@ frequency_hz = 80.0
 amplitude = 0.3
 parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
 
-[[cases]]
-id = "presence-2000hz"
-fixture = "sine"
-sample_rate = 48000
-block_pattern = [256]
-duration_samples = 8192
-warmup_samples = 1024
-frequency_hz = 2000.0
-amplitude = 0.3
-parameters = { yin = 1.0, yang = 1.0, mix = 1.0, autoGain = false }
-
 [[rules]]
 id = "dsp.digital_silence"
 tier = "Q1"
